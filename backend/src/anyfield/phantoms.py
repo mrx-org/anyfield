@@ -57,7 +57,10 @@ def subtree(phantoms: list, path: list[str]) -> list:
 
 
 class _Cached:
-    """Gateway answers cached for `ttl_s`, with concurrent identical calls merged."""
+    """Gateway answers cached for `ttl_s`, with concurrent identical calls merged.
+    Without a gateway every call raises `unavailable`."""
+
+    unavailable: type[Exception] = PhantomError
 
     def __init__(self, call: Call | None, ttl_s: float) -> None:
         self._call = call
@@ -71,7 +74,7 @@ class _Cached:
         if hit is not None and time.monotonic() - hit[0] < self.ttl_s:
             return hit[1]
         if self._call is None:
-            raise PhantomError("The MRX gateway is not available on this server.")
+            raise self.unavailable("The MRX gateway is not available on this server.")
         if key not in self._pending:
             self._pending[key] = asyncio.ensure_future(self._call(tool, arguments))
         try:

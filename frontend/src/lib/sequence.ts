@@ -13,7 +13,7 @@ export function casSeqType(name: string): CasSequence["type"] | null {
   return null;
 }
 
-/** A CAS file as sequence (without function: a .py's comes with the gateway's listing). */
+/** A CAS file as sequence (without function: a .py's is picked in the browser). */
 export const casSequence = (f: Pick<UserFile, "sha256" | "name">): CasSequence | null => {
   const type = casSeqType(f.name);
   return type ? { sha256: f.sha256, type, name: f.name, func: null } : null;
@@ -41,3 +41,18 @@ export const sequenceSource = (s: SequenceChoice) => (isCasSequence(s) ? `CAS ·
 
 /** File and function, e.g. "gre_seq.py · seq_gre". */
 export const sequenceLabel = (s: SequenceChoice) => (s.func ? `${s.name} · ${s.func}` : s.name);
+
+/** How the sequence tools (select_sequence, get_sequence_params) name a sequence. */
+export const sequenceArgs = (s: SequenceChoice): Record<string, string> => ({
+  ...(isCasSequence(s) ? { sha256: s.sha256 } : { source: s.source }),
+  name: s.name,
+  ...(s.func ? { func: s.func } : {}),
+});
+
+/** The first paragraph of a docstring (the rest repeats the parameters). */
+export const docSummary = (doc: string | null | undefined): string =>
+  (doc ?? "").trim().split(/\n\s*\n/)[0].replace(/\s+/g, " ");
+
+/** A parameter's default for display: JSON, but a number in short form. */
+export const formatDefault = (v: unknown): string =>
+  typeof v === "number" ? String(Number(v.toPrecision(6))) : typeof v === "string" ? v : JSON.stringify(v);

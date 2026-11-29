@@ -76,13 +76,13 @@ def build(
 ) -> FastMCP:
     """`gateway` serves the phantom catalog, CAS phantoms, maps and the user's
     files; tests pass `catalog`, `maps` and `files` instead. `sequences`: the
-    sequence sources (placeholders until the gateway lists them)."""
+    sequence sources (tests; else from the gateway)."""
     base_url = base_url.rstrip("/")
     call = gateway.call_tool if gateway else None
     catalog = catalog or Catalog(call)
     maps = maps or PhantomMaps(call)
     files = files or UserFiles(call, gateway.url if gateway else GATEWAY_URL)
-    sequences = sequences or SequenceCatalog()
+    sequences = sequences or SequenceCatalog(call)
     mcp = FastMCP(
         "anyfield",
         instructions=(

@@ -62,6 +62,31 @@ export interface SequenceFile {
   url: string;
   /** None for a .seq file (it is a sequence itself). */
   functions: string[];
+  /** First docstring line per function. */
+  docs?: Record<string, string>;
+  /** Set if the gateway could not read the file. */
+  error?: string;
+}
+
+/** The sequence functions of a .py or .ipynb file in the CAS (`list_sequences` with sha256). */
+export interface CasSequenceFunctions {
+  functions: string[];
+  docs?: Record<string, string>;
+}
+
+/** A parameter of a sequence function. Type "unknown": the default is no plain value. */
+export interface SequenceParam {
+  name: string;
+  type: string;
+  default: unknown;
+  doc?: string | null;
+}
+
+/** The properties of a sequence (`get_sequence_params`); a .seq file has none. */
+export interface SequenceParams {
+  sequence: SequenceChoice;
+  doc: string | null;
+  params: SequenceParam[];
 }
 
 /** A file of the user in the gateway's storage (`list_user_files`). */

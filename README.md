@@ -65,7 +65,7 @@ Gespeichert als `p:<id>`, `n:<projekt>:<hash>`, `s:<key>`, `o:<owner>` (Projekt-
 | Phantom (BIfTI) | `list_phantom_collections`, `list_phantoms`, `list_phantom_tissues`, `select_phantom`, `set_phantom_property`, `get_phantom_maps`, `open_phantom_browser`, `open_phantom_preview` |
 | Einstellungen | `get_user_settings`, `set_user_settings` (pro Nutzer, siehe unten) |
 | Workspace | `open_workspace` (Anordnung im Zustandsfeld `layout`, geändert mit `patch_state`) |
-| Sequenz | `list_sequence_sources`, `list_sequences`, `select_sequence`, `open_sequence_browser` (Quellen vorerst Platzhalter, siehe unten) |
+| Sequenz | `list_sequence_sources`, `list_sequences`, `get_sequence_params`, `select_sequence`, `open_sequence_browser` (alles vom Gateway, siehe unten) |
 
 Der Session-Zustand ist ein kleines JSON nur mit der Auswahl, keine Daten:
 
@@ -118,16 +118,19 @@ die Datei liegt, bei einem Modul der Python-Pfad; `func` die Sequenzfunktion dar
 **Sequenz-Browser** (`sequence_browser`, `open_sequence_browser`) oder mit
 `select_sequence`. Er hat einen Reiter je Quelle (Dateien und ihre Funktionen als Baum,
 mit Suche, schmal horizontal scrollbar) und einen Reiter **CAS** (Dateiliste im Modus
-`sequence`: `.seq`, `.py`, `.ipynb`). Oben lässt sich die Vorschau aufklappen.
+`sequence`: `.seq`, `.py`, `.ipynb`). Unter der Wahl stehen ihre **Eigenschaften**
+(zuklappbar): der erste Absatz des Docstrings und die Parameter mit Default, Typ und Doku
+im Tooltip (`get_sequence_params`; Typ `unknown`: kein einfacher Wert, bleibt beim
+Default). Eine CAS-`.py`/`.ipynb`, ohne Funktion gewählt (aus der Dateiliste), bekommt
+dort ihre Funktion. Parameter einstellen und bauen kommt später mit dem Simulationstool.
 
-Die Quellen (wie `sources.toml` in v3: GitHub-Ordner, einzelne Dateien, Python-Pakete) und
-ihre Sequenzen aufzulisten heißt Repositories holen, Python parsen und Pakete importieren:
-das wird ein Tool des Gateways, wie der BIfTI-Katalog. Bis es das gibt, liefert
-`backend/src/anyfield/sequences.py` Platzhalter in der Form, die das Gateway liefern soll:
-die Quellen aus v3, je mit einer Dummy-Datei `backend_not_ready_dummy` (URL unter
-`.invalid`). Funktionen einer CAS-Datei (`.py`, `.ipynb`) und die Vorschau (Dauer,
-Parameter) kommen ebenfalls mit dem Gateway. Eine `url` sollte dann auf einen Commit zeigen,
-nicht auf einen Branch, damit dieselbe Wahl denselben Code meint.
+Quellen, Dateien und Parameter kommen von den Sequenz-Tools des Gateways
+(`seq_list_sources`, `seq_list_sequences`, `seq_get_params`; `seq_build` nutzt anyfield
+nicht), gecacht 10 Minuten (`sequences.py`). Nichts davon führt Code aus, das Gateway liest
+den Quelltext. Eine `url` ist auf einen Commit gepinnt (bei einem Modul `pfad@version`),
+damit dieselbe Wahl denselben Code meint; ändert sich die Quelle, hat dieselbe Datei eine
+neue `url`. `select_sequence` nimmt ohne `func` die einzige Funktion einer Datei; eine Datei,
+die das Gateway nicht lesen kann, steht mit `error` in der Liste und ist nicht wählbar.
 
 Der **Workspace** (`workspace`, `open_workspace`) zeigt mehrere Tools in Panels
 ([dockview](https://dockview.dev)): als Reiter gestapelt, nebeneinander oder
@@ -241,7 +244,7 @@ backend/   Python (uv), FastMCP, Modal
   src/anyfield/history.py    Hash, geänderte Schlüssel, Zusammenfassen (rein)
   src/anyfield/phantoms.py   Katalog und Karten vom Gateway, FOV → Scan-Raster
   src/anyfield/phantom_tools.py  Phantom-Tool
-  src/anyfield/sequences.py  Sequenz-Quellen (Platzhalter, bis das Gateway sie listet)
+  src/anyfield/sequences.py  Sequenz-Quellen, Dateien und Parameter vom Gateway
   src/anyfield/seq_tools.py  Sequenz-Tool
   src/anyfield/layout.py     Workspace-Layout: Prüfung und Normierung
   src/anyfield/file_tools.py     Datei-Tools (Upload, Liste, Download über das Gateway)

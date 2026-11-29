@@ -1,6 +1,7 @@
 import { phantomArgs, phantomKey } from "../phantom";
+import { isCasSequence, sequenceArgs } from "../sequence";
 import type { FileMode } from "../files";
-import type { FovChange, History, PhantomChoice, PhantomCollection, PhantomMaps, PhantomTree, ProjectSummary, ScanGrid, SequenceFile, SequenceSource, Session, StatePatch, UserFile, Vec3 } from "../types";
+import type { CasSequenceFunctions, FovChange, History, PhantomChoice, PhantomCollection, PhantomMaps, PhantomTree, ProjectSummary, ScanGrid, SequenceChoice, SequenceFile, SequenceParams, SequenceSource, Session, StatePatch, UserFile, Vec3 } from "../types";
 import type { UserSettings } from "../settings.svelte";
 import type { Transport } from "./transport";
 
@@ -10,6 +11,7 @@ export type SessionPoll = Session | { rev: number; unchanged: true };
 export class AnyfieldClient {
   private maps = new Map<string, Promise<PhantomMaps>>();
   private tissues = new Map<string, Promise<string[]>>();
+  private seqParams = new Map<string, Promise<SequenceParams>>();
 
   constructor(readonly transport: Transport) {}
 
@@ -86,9 +88,24 @@ export class AnyfieldClient {
   listPhantoms = (collection: string, path?: string[]) =>
     this.call<PhantomTree>("list_phantoms", { collection, ...(path ? { path } : {}) });
 
-  // Sequences (sources: placeholders until the gateway lists them)
+  // Sequences (sources, files and parameters from the gateway)
   listSequenceSources = () => this.call<SequenceSource[]>("list_sequence_sources");
   listSequences = (source: string) => this.call<SequenceFile[]>("list_sequences", { source });
+  /** The functions of a .py or .ipynb file in the CAS. */
+  listCasSequenceFunctions = (sha256: string) =>
+    this.call<CasSequenceFunctions[]>("list_sequences", { sha256 }).then((r) => r[0] ?? { functions: [] });
+
+  /** Docstring and parameters of a sequence, cached per sequence (they are read from a pinned file). */
+  getSequenceParams(s: SequenceChoice): Promise<SequenceParams> {
+    const id = JSON.stringify([isCasSequence(s) ? s.sha256 : `${s.source}|${s.url}`, s.func ?? null]);
+    let p = this.seqParams.get(id);
+    if (!p) {
+      p = this.call<SequenceParams>("get_sequence_params", sequenceArgs(s));
+      p.catch(() => this.seqParams.delete(id));
+      this.seqParams.set(id, p);
+    }
+    return p;
+  }
 
   /** The tissue names of a phantom (null: the default), cached per phantom. */
   listTissues(phantom: PhantomChoice | null): Promise<string[]> {

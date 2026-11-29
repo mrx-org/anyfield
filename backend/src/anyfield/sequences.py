@@ -1,99 +1,69 @@
-"""Sequence sources: where sequences come from (folders on GitHub, single files,
-Python packages, as in v3's `sources.toml`) and the sequences in them (files and
-their sequence functions).
-
-Listing them means fetching repositories, parsing Python files and notebooks and
-importing packages: a job for a tool of the MRX gateway, like the BIfTI catalog.
-That tool does not exist yet. Until then `SequenceCatalog` answers with
-placeholders in the shape the gateway is to return: the v3 sources, each with one
-dummy file whose name says it is not real. Swap `_sources` and `_sequences` for
-gateway calls (`_Cached`, as in phantoms.py) once the tool is there.
+"""Sequence sources and their sequences, all from the MRX gateway's sequence tools:
+the sources (`seq_list_sources`: GitHub folders, single files, Python packages), the
+files of a source or of one CAS file with their sequence functions
+(`seq_list_sequences`) and the parameters of a function (`seq_get_params`). anyfield
+keeps no sequences of its own; it only shows what the gateway returns. Building a
+.seq (`seq_build`) is for the simulation tool, not the browser.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-from .models import SeqType, SourceSequence
-
-# Placeholder until the gateway lists the sources: v3's `pypulseq/sources.toml`
-PLACEHOLDER_SOURCES: list[dict[str, Any]] = [
-    {
-        "source": "anyseq",
-        "type": "folder",
-        "origin": "https://github.com/mrx-org/anyfield/tree/main/pypulseq/anyseq",
-        "description": "anyfield's own sequences (GRE, TSE, ...)",
-    },
-    {
-        "source": "builtin",
-        "type": "folder",
-        "origin": "https://github.com/mrx-org/anyfield/tree/main/pypulseq/built_in_seq",
-        "description": "Built-in helpers, e.g. the .seq interpreter",
-    },
-    {
-        "source": "mrseq.sequences",
-        "type": "module",
-        "origin": "mrseq.sequences",
-        "description": "PTB mrseq, as a Python package",
-    },
-    {
-        "source": "pypulseq_examples",
-        "type": "folder",
-        "origin": "https://github.com/imr-framework/pypulseq/tree/master/examples/scripts",
-        "description": "Examples of PyPulseq",
-    },
-    {
-        "source": "MRzero",
-        "type": "file",
-        "origin": "https://raw.githubusercontent.com/MRsources/MRzero-Core/refs/heads/main/"
-        "documentation/playground_mr0/mr0_EPI_2D_seq.ipynb",
-        "description": "MRzero playground notebook",
-    },
-    {
-        "source": "Educational",
-        "type": "folder",
-        "origin": "https://github.com/magdamd/MuT",
-        "description": "Educational sequences (magdamd/MuT)",
-    },
-]
-PLACEHOLDER_FILE = "backend_not_ready_dummy"
-PLACEHOLDER_FUNCTIONS = ["dummy_seq_gre", "dummy_seq_tse"]
+from .models import CasSequence, SeqType, Sequence, SourceSequence
+from .phantoms import Call, _Cached
 
 
 class SequenceError(ValueError):
     pass
 
 
-def _placeholder_files(source: dict[str, Any]) -> list[dict[str, Any]]:
-    """One dummy file per source, of the kind the source holds; its URL is on a
-    reserved, never resolving domain (.invalid)."""
-    name = source["source"]
-    if source["type"] == "module":
-        kind, file, url = "module", PLACEHOLDER_FILE, f"{source['origin']}.{PLACEHOLDER_FILE}"
-    else:
-        kind = "ipynb" if source["type"] == "file" else "py"
-        file = f"{PLACEHOLDER_FILE}.{kind}"
-        url = f"https://backend-not-ready.invalid/{name}/{file}"
-    return [{"name": file, "type": kind, "url": url, "functions": list(PLACEHOLDER_FUNCTIONS)}]
+def _result(answer: Any) -> Any:
+    """A list comes back from the gateway wrapped as `{"result": [...]}`."""
+    return answer.get("result", answer) if isinstance(answer, dict) and set(answer) == {"result"} else answer
 
 
-class SequenceCatalog:
-    """The sequence sources and their sequences (placeholders until the gateway
-    has a tool for them, see the module docstring)."""
+class SequenceCatalog(_Cached):
+    """The sequence sources and their sequences. `call(tool, arguments)` calls a
+    gateway tool. The gateway pins each file to a commit (or a package version),
+    and the sources change rarely, so answers are cached for 10 minutes."""
+
+    unavailable = SequenceError
+
+    def __init__(self, call: Call | None, ttl_s: float = 600) -> None:
+        super().__init__(call, ttl_s)
 
     async def sources(self) -> list[dict[str, Any]]:
         """`{source, type, origin, description}` per source; `type` is folder, file or module."""
-        return [dict(s) for s in PLACEHOLDER_SOURCES]
+        return list(_result(await self._cached("seq_list_sources", {})))
 
     async def sequences(self, source: str) -> list[dict[str, Any]]:
-        """The files of a source: `{name, type, url, functions}`. `type` is py, ipynb,
-        seq or module; `url` says where the file lives (for a module its dotted path);
-        `functions` are its sequence functions (none for a .seq file)."""
-        for s in PLACEHOLDER_SOURCES:
-            if s["source"] == source:
-                return _placeholder_files(s)
-        known = ", ".join(s["source"] for s in PLACEHOLDER_SOURCES)
-        raise SequenceError(f"Unknown sequence source {source!r}. Known: {known}")
+        """The files of a source: `{name, type, url, functions, docs}` (`error` for
+        one that could not be read). `type` is py, ipynb, seq or module; `url` is
+        pinned (for a module its dotted path and version); `docs` the first line of
+        each function's docstring."""
+        return list(_result(await self._cached("seq_list_sequences", {"source": source})))
+
+    async def cas_functions(self, sha256: str) -> dict[str, Any]:
+        """The sequence functions of a .py or .ipynb file in the CAS: `{functions, docs}`."""
+        files = _result(await self._cached("seq_list_sequences", {"sha256": sha256}))
+        f = files[0] if files else {}
+        if f.get("error"):
+            raise SequenceError(f"{f.get('name') or sha256}: {f['error']}")
+        return {"functions": list(f.get("functions", [])), "docs": dict(f.get("docs") or {})}
+
+    async def params(self, seq: Sequence) -> dict[str, Any]:
+        """`{doc, params}` of the sequence's function: per parameter its name, type,
+        default and doc. A .seq file is built already: no parameters."""
+        if seq.func is None:
+            if seq.type != "seq":
+                raise SequenceError(f"{seq.name!r}: give the sequence function.")
+            return {"doc": None, "params": []}
+        where = (
+            {"sha256": seq.sha256} if isinstance(seq, CasSequence) else {"source": seq.source, "url": seq.url}
+        )
+        answer = await self._cached("seq_get_params", {**where, "func": seq.func})
+        return {"doc": answer.get("doc"), "params": list(answer.get("params", []))}
 
     async def resolve(self, source: str, name: str, func: str | None) -> SourceSequence:
         """The sequence `func` of file `name` in `source`, or SequenceError. Without
@@ -103,19 +73,44 @@ class SequenceCatalog:
         if not match:
             raise SequenceError(f"No file {name!r} in sequence source {source!r}.")
         f = match[0]
-        functions: list[str] = f["functions"]
-        if func is None and len(functions) == 1:
-            func = functions[0]
-        if functions and func not in functions:
-            raise SequenceError(f"{name!r} has no sequence function {func!r}. It has: {', '.join(functions)}")
-        if not functions and func is not None:
-            raise SequenceError(f"{name!r} is a sequence itself: give no function.")
-        return SourceSequence(source=source, type=f["type"], url=f["url"], name=name, func=func)
+        if f.get("error"):
+            raise SequenceError(f"{name!r} in {source!r} cannot be read: {f['error']}")
+        return SourceSequence(
+            source=source, type=f["type"], url=f["url"], name=name, func=pick(name, f, func)
+        )
+
+    async def resolve_cas(self, sha256: str, name: str, func: str | None) -> CasSequence:
+        """A sequence file in the CAS; for a .py or .ipynb its function, checked
+        against the file (a single one is taken without `func`)."""
+        kind = cas_type(name)
+        if kind == "seq":
+            if func is not None:
+                raise SequenceError(f"{name!r} is a sequence itself: give no function.")
+            return CasSequence(sha256=sha256, type=kind, name=name)
+        return CasSequence(
+            sha256=sha256, type=kind, name=name, func=pick(name, await self.cas_functions(sha256), func)
+        )
 
     async def check(self, choice: SourceSequence) -> None:
         """SequenceError unless `choice` is a sequence of its source as listed."""
         if await self.resolve(choice.source, choice.name, choice.func) != choice:
             raise SequenceError(f"{choice.name!r} in {choice.source!r} is not at {choice.url!r}.")
+
+
+def pick(name: str, file: dict[str, Any], func: str | None) -> str | None:
+    """`func` if the file has it; without, its only function (or none for a .seq)."""
+    functions: list[str] = file.get("functions", [])
+    if func is None and len(functions) == 1:
+        return functions[0]
+    if not functions:
+        if func is not None:
+            raise SequenceError(f"{name!r} has no sequence functions.")
+        return None
+    if func is None:
+        raise SequenceError(f"{name!r} has several sequence functions: give one of {', '.join(functions)}")
+    if func not in functions:
+        raise SequenceError(f"{name!r} has no sequence function {func!r}. It has: {', '.join(functions)}")
+    return func
 
 
 def cas_type(name: str) -> SeqType:
