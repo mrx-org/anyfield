@@ -5,7 +5,7 @@
   // a .seq file) makes it the sequence (state field `sequence`). Sources, files and
   // the chosen sequence's properties (docstring, parameters with defaults) come from
   // the MRX gateway's sequence tools; a CAS .py/.ipynb picked without function gets
-  // its function picked here.
+  // its function picked here. "Sources" opens the sources as TOML text to edit.
   // Bound to a Selection: a session or local (MCP App without session, result back
   // to the chat).
   import { m } from "../../../paraglide/messages.js";
@@ -29,7 +29,9 @@
   import type { CasSequenceFunctions, SequenceChoice, SequenceFile, SequenceParams, SequenceSource } from "../../types";
   import FileList from "../files/FileList.svelte";
   import ToolFrame from "../ToolFrame.svelte";
+  import SourcesEditor from "./SourcesEditor.svelte";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import FileCog from "@lucide/svelte/icons/file-cog";
   import X from "@lucide/svelte/icons/x";
 
   let { sel }: { sel: Selection } = $props();
@@ -62,6 +64,8 @@
   /** Open tab: a source or the CAS; follows the sequence chosen (here, by the AI, elsewhere). */
   let tab = $state<string>("");
   let shownFor: string | null = null;
+  /** The sources editor (TOML) is open. */
+  let sourcesOpen = $state(false);
 
   const current = $derived<SequenceChoice | null>(sel.state?.sequence ?? null);
   const currentTab = $derived(current ? (isCasSequence(current) ? CAS : current.source) : null);
@@ -268,8 +272,20 @@
     {#if propsError}<p class="text-xs text-error-500">{propsError}</p>{/if}
   </section>
 
-  {#if sourcesError}<p class="text-xs text-error-500">{sourcesError}</p>{/if}
-  {#if !sources && !sourcesError}<p class="text-xs text-muted">{m.seq_loading_sources()}</p>{/if}
+  <div class="flex items-center gap-2">
+    {#if sourcesError}<p class="min-w-0 flex-1 text-xs text-error-500">{sourcesError}</p>{/if}
+    {#if !sources && !sourcesError}<p class="min-w-0 flex-1 text-xs text-muted">{m.seq_loading_sources()}</p>{/if}
+    <button
+      type="button"
+      class="btn btn-sm preset-tonal ml-auto shrink-0 text-xs"
+      title={m.seq_sources_title()}
+      onclick={() => (sourcesOpen = true)}
+    >
+      <FileCog class="size-4" aria-hidden="true" />
+      {m.seq_sources()}
+    </button>
+  </div>
+  <SourcesEditor client={sel.client} bind:open={sourcesOpen} />
 
   {#if tab}
     <Tabs value={tab} onValueChange={(d) => (tab = d.value)}>

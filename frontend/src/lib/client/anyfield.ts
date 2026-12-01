@@ -90,6 +90,9 @@ export class AnyfieldClient {
 
   // Sequences (sources, files and parameters from the gateway)
   listSequenceSources = () => this.call<SequenceSource[]>("list_sequence_sources");
+  /** The default sequence sources as TOML text (the registry the sources come from). */
+  getDefaultSequenceSources = () =>
+    this.call<{ toml: string }>("get_default_sequence_sources").then((r) => r.toml);
   listSequences = (source: string) => this.call<SequenceFile[]>("list_sequences", { source });
   /** The functions of a .py or .ipynb file in the CAS. */
   listCasSequenceFunctions = (sha256: string) =>
