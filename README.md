@@ -65,7 +65,7 @@ Gespeichert als `p:<id>`, `n:<projekt>:<hash>`, `s:<key>`, `o:<owner>` (Projekt-
 | Phantom (BIfTI) | `list_phantom_collections`, `list_phantoms`, `list_phantom_tissues`, `select_phantom`, `set_phantom_property`, `get_phantom_maps`, `open_phantom_browser`, `open_phantom_preview` |
 | Einstellungen | `get_user_settings`, `set_user_settings` (pro Nutzer, siehe unten) |
 | Workspace | `open_workspace` (Anordnung im Zustandsfeld `layout`, geändert mit `patch_state`) |
-| Sequenz | `list_sequence_sources`, `list_sequences`, `get_sequence_params`, `select_sequence`, `open_sequence_browser` (alles vom Gateway, siehe unten) |
+| Sequenz | `list_sequence_sources`, `get_default_sequence_sources`, `list_sequences`, `get_sequence_params`, `select_sequence`, `open_sequence_browser` (alles vom Gateway, siehe unten) |
 
 Der Session-Zustand ist ein kleines JSON nur mit der Auswahl, keine Daten:
 
@@ -125,8 +125,8 @@ Default). Eine CAS-`.py`/`.ipynb`, ohne Funktion gewählt (aus der Dateiliste), 
 dort ihre Funktion. Parameter einstellen und bauen kommt später mit dem Simulationstool.
 
 Quellen, Dateien und Parameter kommen von den Sequenz-Tools des Gateways
-(`seq_list_sources`, `seq_list_sequences`, `seq_get_params`; `seq_build` nutzt anyfield
-nicht), gecacht 10 Minuten (`sequences.py`). Nichts davon führt Code aus, das Gateway liest
+(`seq_list_sources`, `seq_get_default_sources`, `seq_list_sequences`, `seq_get_params`;
+`seq_build` nutzt anyfield nicht), gecacht 10 Minuten (`sequences.py`). Nichts davon führt Code aus, das Gateway liest
 den Quelltext. Eine `url` ist auf einen Commit gepinnt (bei einem Modul `pfad@version`),
 damit dieselbe Wahl denselben Code meint; ändert sich die Quelle, hat dieselbe Datei eine
 neue `url`. `select_sequence` nimmt ohne `func` die einzige Funktion einer Datei; eine Datei,

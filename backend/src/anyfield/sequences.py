@@ -1,5 +1,6 @@
 """Sequence sources and their sequences, all from the MRX gateway's sequence tools:
-the sources (`seq_list_sources`: GitHub folders, single files, Python packages), the
+the sources (`seq_list_sources`: GitHub folders, single files, Python packages; their
+registry as TOML text from `seq_get_default_sources`), the
 files of a source or of one CAS file with their sequence functions
 (`seq_list_sequences`) and the parameters of a function (`seq_get_params`). anyfield
 keeps no sequences of its own; it only shows what the gateway returns. Building a
@@ -36,6 +37,15 @@ class SequenceCatalog(_Cached):
     async def sources(self) -> list[dict[str, Any]]:
         """`{source, type, origin, description}` per source; `type` is folder, file or module."""
         return list(_result(await self._cached("seq_list_sources", {})))
+
+    async def default_sources(self) -> str:
+        """The gateway's default source registry as TOML text (`seq_get_default_sources`),
+        comments included: what the sources come from, and where editing them starts."""
+        answer = await self._cached("seq_get_default_sources", {})
+        toml = answer.get("toml") if isinstance(answer, dict) else None
+        if not isinstance(toml, str):
+            raise SequenceError("The gateway answered seq_get_default_sources without a 'toml' text.")
+        return toml
 
     async def sequences(self, source: str) -> list[dict[str, Any]]:
         """The files of a source: `{name, type, url, functions, docs}` (`error` for

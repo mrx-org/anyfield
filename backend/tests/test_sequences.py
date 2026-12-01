@@ -53,6 +53,7 @@ FILES = {
     ],
 }
 PARAMS = [{"name": "n_x", "type": "int", "default": 64, "doc": "Readout samples."}]
+DEFAULT_TOML = '# The source registry\n\n[[sources]]\nname = "pypulseq_examples"\n'
 CAS_FUNCTIONS = {PY: ["seq_mine"], TWO: ["a", "b"]}
 
 
@@ -73,6 +74,8 @@ class FakeGateway:
             }
         if tool == "seq_list_sources":
             return {"result": SOURCES}
+        if tool == "seq_get_default_sources":
+            return {"toml": DEFAULT_TOML}
         if tool == "seq_list_sequences":
             if "sha256" in arguments:
                 functions = CAS_FUNCTIONS.get(arguments["sha256"])
@@ -124,6 +127,12 @@ async def test_sources_and_sequences_come_from_the_gateway(client, gateway):
         await call(client, "list_sequences", source="nope")
     with pytest.raises(ToolError, match="exactly one"):
         await call(client, "list_sequences")
+
+
+async def test_default_sources_come_from_the_gateway_as_toml(client, gateway):
+    assert await call(client, "get_default_sequence_sources") == {"toml": DEFAULT_TOML}
+    await call(client, "get_default_sequence_sources")
+    assert sum(t == "seq_get_default_sources" for t, _ in gateway.calls) == 1
 
 
 async def test_select_a_source_sequence(client):

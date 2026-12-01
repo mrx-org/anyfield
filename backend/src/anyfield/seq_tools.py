@@ -108,6 +108,14 @@ def register(
         return await guard(catalog.sources())
 
     @mcp.tool(annotations={"readOnlyHint": True})
+    async def get_default_sequence_sources() -> dict[str, str]:
+        """The default sequence sources as TOML text (`toml`), comments included: one
+        [[sources]] table per source with `name`, `type` (folder, file or module),
+        `path`, `description`, `dependencies` (PEP 508) and optional `python`. The
+        sources list_sequence_sources returns, in the form they are written in."""
+        return {"toml": await guard(catalog.default_sources())}
+
+    @mcp.tool(annotations={"readOnlyHint": True})
     async def list_sequences(
         source: Annotated[str | None, Field(description="From list_sequence_sources")] = None,
         sha256: Annotated[
