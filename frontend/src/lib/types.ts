@@ -60,8 +60,11 @@ export interface SequenceFile {
   name: string;
   type: SeqType;
   url: string;
-  /** None for a .seq file (it is a sequence itself). */
+  /** None for a .seq file (it is a sequence itself). Protocols included, in file order. */
   functions: string[];
+  /** The protocols among `functions` (prot_*: other defaults, calling a sequence
+   * function): the sequence function each one calls, null if none of the file. */
+  protocols?: Record<string, string | null>;
   /** First docstring line per function. */
   docs?: Record<string, string>;
   /** Set if the gateway could not read the file. */

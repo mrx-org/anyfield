@@ -1,6 +1,6 @@
 // Helpers for the two kinds of sequence: one of a sequence source (a file at a URL
 // or a module, and the function in it) or a file in the gateway's CAS.
-import type { CasSequence, SequenceChoice, StatePatch, UserFile } from "./types";
+import type { CasSequence, SequenceChoice, SequenceFile, StatePatch, UserFile } from "./types";
 
 export const isCasSequence = (s: SequenceChoice): s is CasSequence => "sha256" in s;
 
@@ -56,3 +56,90 @@ export const docSummary = (doc: string | null | undefined): string =>
 /** A parameter's default for display: JSON, but a number in short form. */
 export const formatDefault = (v: unknown): string =>
   typeof v === "number" ? String(Number(v.toPrecision(6))) : typeof v === "string" ? v : JSON.stringify(v);
+
+/** A notebook without sequence functions is one sequence; the gateway names it so. */
+const NOTEBOOK_FUNC = "__notebook__";
+
+/**
+ * A node of a source's sequence tree. `seq` and `prot` can be chosen (`func` null: a
+ * .seq file); `file` cannot: a file with several sequences, or one that cannot be read.
+ */
+export interface SeqNode {
+  id: string;
+  name: string;
+  kind: "root" | "file" | "seq" | "prot";
+  file?: SequenceFile;
+  func?: string | null;
+  children?: SeqNode[];
+}
+
+/** The tree value of a sequence of a source: file, and function if any. */
+export const seqNodeId = (source: string, url: string, func?: string | null) =>
+  func ? `${source}|${url}|${func}` : `${source}|${url}`;
+
+/**
+ * A source's files as a tree. A file with one sequence is one node "file / function";
+ * with several, the file holds a node per function. A protocol hangs under the
+ * sequence it calls, one without one is a sequence of its own. The search keeps the
+ * shape (levels and names come from the whole file) and drops what does not match.
+ */
+export function sequenceTree(source: string, files: SequenceFile[], query = ""): SeqNode[] {
+  const needle = query.trim().toLowerCase();
+  const hit = (s: string) => !needle || s.toLowerCase().includes(needle);
+  const nodes: SeqNode[] = [];
+  for (const f of files) {
+    const fileHit = hit(f.name);
+    if (!f.functions.length) {
+      const choosable = f.type === "seq" && !f.error;
+      if (fileHit) nodes.push({ id: seqNodeId(source, f.url), name: f.name, kind: choosable ? "seq" : "file", file: f, func: null });
+      continue;
+    }
+    const parentOf = f.protocols ?? {};
+    const parent = (fn: string) => {
+      const p = parentOf[fn];
+      return p && p !== fn && f.functions.includes(p) && !parentOf[p] ? p : null;
+    };
+    const sequences = f.functions.filter((fn) => !parent(fn));
+    const seqNode = (fn: string, name: string): SeqNode | null => {
+      const all = f.functions.filter((p) => parent(p) === fn);
+      const whole = fileHit || hit(fn);
+      const shown = whole ? all : all.filter(hit);
+      if (!whole && !shown.length) return null;
+      return {
+        id: seqNodeId(source, f.url, fn),
+        name,
+        kind: "seq",
+        file: f,
+        func: fn,
+        children: shown.length
+          ? shown.map((p) => ({ id: seqNodeId(source, f.url, p), name: p, kind: "prot" as const, file: f, func: p }))
+          : undefined,
+      };
+    };
+    if (sequences.length === 1) {
+      const fn = sequences[0];
+      const node = seqNode(fn, fn === NOTEBOOK_FUNC ? f.name : `${f.name} / ${fn}`);
+      if (node) nodes.push(node);
+      continue;
+    }
+    const children = sequences.map((fn) => seqNode(fn, fn)).filter((n): n is SeqNode => !!n);
+    if (children.length) nodes.push({ id: seqNodeId(source, f.url), name: f.name, kind: "file", file: f, children });
+  }
+  return nodes;
+}
+
+/** The values of all nodes with children (to unfold them). */
+export function branchIds(nodes: SeqNode[]): string[] {
+  return nodes.flatMap((n) => (n.children ? [n.id, ...branchIds(n.children)] : []));
+}
+
+/** The values of the nodes above `id`, outermost first; empty if it is not in the tree. */
+export function ancestorIds(nodes: SeqNode[], id: string): string[] {
+  for (const n of nodes) {
+    if (n.id === id) return [];
+    if (!n.children) continue;
+    const below = ancestorIds(n.children, id);
+    if (below.length || n.children.some((c) => c.id === id)) return [n.id, ...below];
+  }
+  return [];
+}

@@ -48,8 +48,9 @@ class SequenceCatalog(_Cached):
         return toml
 
     async def sequences(self, source: str) -> list[dict[str, Any]]:
-        """The files of a source: `{name, type, url, functions, docs}` (`error` for
-        one that could not be read). `type` is py, ipynb, seq or module; `url` is
+        """The files of a source: `{name, type, url, functions, protocols, docs}`
+        (`error` for one that could not be read; `protocols` maps each protocol among
+        `functions` to the sequence function it calls). `type` is py, ipynb, seq or module; `url` is
         pinned (for a module its dotted path and version); `docs` the first line of
         each function's docstring."""
         return list(_result(await self._cached("seq_list_sequences", {"source": source})))

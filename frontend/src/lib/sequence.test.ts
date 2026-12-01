@@ -1,7 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { applyPatch, DEFAULT_STATE } from "./state/patch";
-import { casSequence, docSummary, formatDefault, sameSequence, sequenceArgs, sequencePatch } from "./sequence";
-import type { SourceSequence } from "./types";
+import {
+  ancestorIds,
+  branchIds,
+  casSequence,
+  docSummary,
+  formatDefault,
+  sameSequence,
+  sequenceArgs,
+  sequencePatch,
+  sequenceTree,
+  type SeqNode,
+} from "./sequence";
+import type { SequenceFile, SourceSequence } from "./types";
 
 const source: SourceSequence = { source: "anyseq", type: "py", url: "https://x.invalid/a.py", name: "a.py", func: "seq_a" };
 
@@ -34,6 +45,76 @@ describe("sequenceArgs", () => {
   it("names a sequence for the tools", () => {
     expect(sequenceArgs(source)).toEqual({ source: "anyseq", name: "a.py", func: "seq_a" });
     expect(sequenceArgs({ sha256: "c", type: "seq", name: "x.seq", func: null })).toEqual({ sha256: "c", name: "x.seq" });
+  });
+});
+
+describe("sequenceTree", () => {
+  const file = (name: string, functions: string[], protocols?: Record<string, string | null>): SequenceFile => ({
+    name,
+    type: "py",
+    url: `u/${name}`,
+    functions,
+    ...(protocols ? { protocols } : {}),
+  });
+  /** Names per level, children in brackets. */
+  const shape = (nodes: SeqNode[]): unknown[] =>
+    nodes.map((n) => (n.children ? { [`${n.kind}:${n.name}`]: shape(n.children) } : `${n.kind}:${n.name}`));
+
+  it("puts a file with one sequence on one level", () => {
+    expect(shape(sequenceTree("s", [file("gre.py", ["seq_gre"])]))).toEqual(["seq:gre.py / seq_gre"]);
+  });
+
+  it("puts a file with several sequences on two levels", () => {
+    expect(shape(sequenceTree("s", [file("two.py", ["seq_a", "seq_b"])]))).toEqual([
+      { "file:two.py": ["seq:seq_a", "seq:seq_b"] },
+    ]);
+  });
+
+  it("hangs protocols under their sequence, never joined into its name", () => {
+    const tse = file("tse.py", ["seq_TSE_2D", "prot_TSE_2D_FLAIR", "prot_TSE_2D_asym_ex"], {
+      prot_TSE_2D_FLAIR: "seq_TSE_2D",
+      prot_TSE_2D_asym_ex: "seq_TSE_2D",
+    });
+    const nodes = sequenceTree("s", [tse]);
+    expect(shape(nodes)).toEqual([{ "seq:tse.py / seq_TSE_2D": ["prot:prot_TSE_2D_FLAIR", "prot:prot_TSE_2D_asym_ex"] }]);
+    expect(nodes[0].func).toBe("seq_TSE_2D");
+    expect(nodes[0].children![0].func).toBe("prot_TSE_2D_FLAIR");
+  });
+
+  it("uses three levels for several sequences with protocols", () => {
+    const f = file("mix.py", ["seq_a", "prot_a_x", "seq_b"], { prot_a_x: "seq_a" });
+    expect(shape(sequenceTree("s", [f]))).toEqual([{ "file:mix.py": [{ "seq:seq_a": ["prot:prot_a_x"] }, "seq:seq_b"] }]);
+  });
+
+  it("treats a protocol without sequence as a sequence", () => {
+    const f = file("p.py", ["seq_a", "prot_lost"], { prot_lost: null });
+    expect(shape(sequenceTree("s", [f]))).toEqual([{ "file:p.py": ["seq:seq_a", "seq:prot_lost"] }]);
+  });
+
+  it("shows a notebook sequence and a .seq file by their file name", () => {
+    const nb = file("nb.ipynb", ["__notebook__"]);
+    const seq: SequenceFile = { name: "x.seq", type: "seq", url: "u/x.seq", functions: [] };
+    const broken: SequenceFile = { name: "bad.py", type: "py", url: "u/bad.py", functions: [], error: "SyntaxError" };
+    expect(shape(sequenceTree("s", [nb, seq, broken]))).toEqual(["seq:nb.ipynb", "seq:x.seq", "file:bad.py"]);
+  });
+
+  it("filters by name but keeps the levels", () => {
+    const f = file("tse.py", ["seq_TSE_2D", "prot_TSE_2D_FLAIR", "prot_TSE_2D_asym_ex"], {
+      prot_TSE_2D_FLAIR: "seq_TSE_2D",
+      prot_TSE_2D_asym_ex: "seq_TSE_2D",
+    });
+    expect(shape(sequenceTree("s", [f, file("gre.py", ["seq_gre"])], "flair"))).toEqual([
+      { "seq:tse.py / seq_TSE_2D": ["prot:prot_TSE_2D_FLAIR"] },
+    ]);
+  });
+
+  it("finds branches and the way to a node", () => {
+    const f = file("mix.py", ["seq_a", "prot_a_x", "seq_b"], { prot_a_x: "seq_a" });
+    const nodes = sequenceTree("s", [f]);
+    expect(branchIds(nodes)).toEqual(["s|u/mix.py", "s|u/mix.py|seq_a"]);
+    expect(ancestorIds(nodes, "s|u/mix.py|prot_a_x")).toEqual(["s|u/mix.py", "s|u/mix.py|seq_a"]);
+    expect(ancestorIds(nodes, "s|u/mix.py|seq_b")).toEqual(["s|u/mix.py"]);
+    expect(ancestorIds(nodes, "s|nowhere")).toEqual([]);
   });
 });
 

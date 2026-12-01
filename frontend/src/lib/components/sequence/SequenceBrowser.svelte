@@ -1,8 +1,9 @@
 <script lang="ts">
   // The sequence browser: a tab per sequence source (list_sequence_sources) with its
-  // files and their sequence functions as a tree, and a tab for the user's sequence
-  // files in the gateway's CAS (file_list fixed to sequences). Picking a function (or
-  // a .seq file) makes it the sequence (state field `sequence`). Sources, files and
+  // files, sequence functions and protocols as a tree (lib/sequence.ts sequenceTree),
+  // and a tab for the user's sequence files in the gateway's CAS (file_list fixed to
+  // sequences). Picking a sequence or a protocol (or a .seq file) makes it the
+  // sequence (state field `sequence`); a file is never picked. Sources, files and
   // the chosen sequence's properties (docstring, parameters with defaults) come from
   // the MRX gateway's sequence tools; a CAS .py/.ipynb picked without function gets
   // its function picked here. "Sources" opens the sources as TOML text to edit.
@@ -15,15 +16,20 @@
     TreeView,
     createTreeViewCollection,
   } from "@skeletonlabs/skeleton-svelte";
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import {
+    ancestorIds,
+    branchIds,
     docSummary,
     formatDefault,
     isCasSequence,
     sameSequence,
+    seqNodeId,
     sequenceLabel,
     sequencePatch,
     sequenceSource,
+    sequenceTree,
+    type SeqNode,
   } from "../../sequence";
   import type { Selection } from "../../state/selection";
   import type { CasSequenceFunctions, SequenceChoice, SequenceFile, SequenceParams, SequenceSource } from "../../types";
@@ -35,16 +41,6 @@
   import X from "@lucide/svelte/icons/x";
 
   let { sel }: { sel: Selection } = $props();
-
-  /** A tree node: a file of a source (branch, unless it is a sequence itself) or a function in it. */
-  interface Node {
-    id: string;
-    name: string;
-    kind: "root" | "file" | "func";
-    file?: SequenceFile;
-    func?: string;
-    children?: Node[];
-  }
 
   /** Value of the CAS tab (no source name starts with "@"). */
   const CAS = "@cas";
@@ -126,54 +122,38 @@
     sel.client.listSequences(source).then(
       (listed) => {
         files = { ...files, [source]: listed };
-        // Open every file: a source holds few, and the functions are what one picks
-        expanded = [...new Set([...expanded, ...listed.filter((f) => f.functions.length).map((f) => fileId(source, f))])];
+        // Unfold everything: a source holds few files, and the leaves are what one picks
+        expanded = [...new Set([...expanded, ...branchIds(sequenceTree(source, listed))])];
       },
       (e) => (filesError = { ...filesError, [source]: message(e) }),
     );
   });
 
-  const fileId = (source: string, f: SequenceFile) => `${source}|${f.url}`;
-
-  /** The tree of a source's files, narrowed to what matches the search. */
-  function treeOf(source: string, listed: SequenceFile[], q: string) {
-    const needle = q.trim().toLowerCase();
-    const children: Node[] = [];
-    for (const f of listed) {
-      const fileHit = !needle || f.name.toLowerCase().includes(needle);
-      const funcs = fileHit ? f.functions : f.functions.filter((fn) => fn.toLowerCase().includes(needle));
-      if (!fileHit && !funcs.length) continue;
-      const id = fileId(source, f);
-      children.push({
-        id,
-        name: f.name,
-        kind: "file",
-        file: f,
-        children: f.functions.length
-          ? funcs.map((fn) => ({ id: `${id}|${fn}`, name: fn, kind: "func" as const, file: f, func: fn }))
-          : undefined,
-      });
-    }
-    return createTreeViewCollection<Node>({
-      nodeToValue: (n) => n.id,
-      nodeToString: (n) => n.name,
-      isNodeDisabled: (n) => !!n.file?.error,
-      rootNode: { id: "root", name: "", kind: "root", children },
-    });
-  }
-
-  const tree = $derived(tab && tab !== CAS && files[tab] ? treeOf(tab, files[tab], query) : null);
-  const selected = $derived(
-    current && !isCasSequence(current)
-      ? [current.func ? `${current.source}|${current.url}|${current.func}` : `${current.source}|${current.url}`]
-      : [],
+  const nodes = $derived(tab && tab !== CAS && files[tab] ? sequenceTree(tab, files[tab], query) : null);
+  const tree = $derived(
+    nodes
+      ? createTreeViewCollection<SeqNode>({
+          nodeToValue: (n) => n.id,
+          nodeToString: (n) => n.name,
+          isNodeDisabled: (n) => !!n.file?.error,
+          rootNode: { id: "root", name: "", kind: "root", children: nodes },
+        })
+      : null,
   );
+  // Always the chosen sequence or protocol: a click on a file only folds it
+  const selected = $derived(current && !isCasSequence(current) ? [seqNodeId(current.source, current.url, current.func)] : []);
 
-  function choose(source: string, n: Node) {
-    if (!n.file) return;
-    // A file with functions is picked by one of them; a .seq file is a sequence itself;
-    // one the gateway could not read, not at all
-    if (n.kind === "file" && (n.file.functions.length || n.file.error || n.file.type !== "seq")) return;
+  // The chosen node stays visible, and a search shows its hits: unfold what holds them
+  $effect(() => {
+    if (!nodes) return;
+    const open = [...(selected[0] ? ancestorIds(nodes, selected[0]) : []), ...(query.trim() ? branchIds(nodes) : [])];
+    const now = untrack(() => expanded);
+    if (open.some((id) => !now.includes(id))) expanded = [...new Set([...now, ...open])];
+  });
+
+  function choose(source: string, n: SeqNode) {
+    // Files are not sequences; one the gateway could not read is not picked at all
+    if ((n.kind !== "seq" && n.kind !== "prot") || !n.file || n.file.error) return;
     const choice: SequenceChoice = { source, type: n.file.type, url: n.file.url, name: n.file.name, func: n.func ?? null };
     if (sameSequence(choice, current)) return;
     sel.patch({ sequence: sequencePatch(choice) });
@@ -342,14 +322,15 @@
   {/if}
 </div>
 
-{#snippet treeNode(node: Node, indexPath: number[])}
+{#snippet treeNode(node: SeqNode, indexPath: number[])}
+  {@const doc = (node.func && node.file?.docs?.[node.func]) || node.file?.url}
   <TreeView.NodeProvider value={{ node, indexPath }}>
     {#if node.children}
       <TreeView.Branch>
-        <TreeView.BranchControl class="py-1">
+        <TreeView.BranchControl class="py-1 data-selected:preset-tonal-primary">
           <TreeView.BranchIndicator />
-          <TreeView.BranchText class="min-w-0 flex-1" title={node.file?.url}>
-            <span class="truncate text-muted">{node.name}</span>
+          <TreeView.BranchText class="min-w-0 flex-1" title={doc}>
+            <span class="truncate {node.kind === 'file' ? 'text-muted' : ''}">{node.name}</span>
           </TreeView.BranchText>
         </TreeView.BranchControl>
         <TreeView.BranchContent>
@@ -364,10 +345,7 @@
         {node.name} <span class="text-error-500">· {node.file.error}</span>
       </TreeView.Item>
     {:else}
-      <TreeView.Item
-        class="truncate py-1 data-selected:preset-tonal-primary"
-        title={(node.func && node.file?.docs?.[node.func]) || node.file?.url}
-      >
+      <TreeView.Item class="truncate py-1 data-selected:preset-tonal-primary" title={doc}>
         {node.name}
       </TreeView.Item>
     {/if}

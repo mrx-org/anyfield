@@ -124,8 +124,9 @@ def register(
     ) -> list:
         """The sequence files of a source: `name`, `type` (seq, py, ipynb, module), `url`
         (pinned to a commit; for a module its dotted path and version), `functions` (its
-        sequence functions, none for .seq), `docs` (first docstring line per function)
-        and `error` for a file that cannot be read. With `sha256` instead: the one CAS
+        sequence functions and protocols, none for .seq), `protocols` (protocol function ->
+        the sequence function it calls with other defaults, null if none), `docs` (first
+        docstring line per function) and `error` for a file that cannot be read. With `sha256` instead: the one CAS
         file, `{functions, docs}`. Nothing is run, the source text is read."""
         if (source is None) == (sha256 is None):
             raise ToolError("Give exactly one of source and sha256.")
