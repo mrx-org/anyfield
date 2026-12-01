@@ -21,8 +21,21 @@ interface Open extends AskOptions {
 
 class Dialogs {
   current = $state<Open | null>(null);
+  /** MCP Apps: an open dialog makes the page tall enough for it (Dialogs `grow`). */
+  grow = $state(false);
 }
 export const dialogs = new Dialogs();
+
+/** While a dialog of `height` px is open: in an MCP App the page is at least that tall
+ * (plus the dialog's padding, border and the margin around it), so that a chat, which
+ * sizes the app's iframe to its content, makes room for it. Returns the undo. */
+export function fitPage(height: number): () => void {
+  if (!dialogs.grow || !height) return () => {};
+  document.body.style.minHeight = `${height + 72}px`;
+  return () => {
+    document.body.style.minHeight = "";
+  };
+}
 
 /** Ask: resolves with the text (or "" without a text field), null if cancelled. */
 export function ask(options: AskOptions): Promise<string | null> {

@@ -7,7 +7,7 @@
   import X from "@lucide/svelte/icons/x";
   import { Dialog, Portal } from "@skeletonlabs/skeleton-svelte";
   import { m } from "../../paraglide/messages.js";
-  import { dialogs } from "../dialog.svelte";
+  import { dialogs, fitPage } from "../dialog.svelte";
 
   let { grow = false }: { grow?: boolean } = $props();
 
@@ -18,13 +18,9 @@
   let height = $state(0);
 
   $effect(() => {
-    if (!grow || !d || !height) return;
-    // + the dialog's padding and border, and the margin around it (p-4 each)
-    document.body.style.minHeight = `${height + 72}px`;
-    return () => {
-      document.body.style.minHeight = "";
-    };
+    dialogs.grow = grow;
   });
+  $effect(() => (d ? fitPage(height) : undefined));
 
   // A new question: its text in the field, focused and selected
   $effect(() => {
