@@ -76,3 +76,21 @@ html.mcp-app.chat-theme {
   --color-text: var(--color-text-primary, var(--color-surface-950-50));
   --color-muted: var(--color-text-secondary, var(--color-surface-600-400));
 }
+
+/* Stack, low to high: the panels, dockview's resize lines (--z-sash, Workspace),
+   then every popup. In-panel UI stays at or below z-10 (sticky table headers).
+   Lines ship at z-index 99 and otherwise paint over menus and the modal
+   backdrop. Toasts set an inline z-index above this. */
+:root {
+  --z-sash: 20;
+  --z-popup: 50;
+}
+[data-scope="menu"][data-part="positioner"],
+[data-scope="popover"][data-part="positioner"],
+[data-scope="tooltip"][data-part="positioner"],
+[data-scope="combobox"][data-part="positioner"],
+[data-scope="date-picker"][data-part="positioner"],
+[data-scope="dialog"][data-part="positioner"],
+[data-scope="dialog"][data-part="backdrop"] {
+  z-index: var(--z-popup);
+}

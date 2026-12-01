@@ -313,4 +313,8 @@
   :global(.anyfield-dock .dv-tab) {
     font-family: var(--font-mono, ui-monospace, monospace);
   }
+  /* Above the panels, under popups (--z-popup in app.css). The stock value is 99. */
+  :global(.anyfield-dock .dv-split-view-container .dv-sash-container .dv-sash) {
+    z-index: var(--z-sash);
+  }
 </style>
