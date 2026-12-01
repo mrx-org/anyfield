@@ -3,7 +3,9 @@
   // files, sequence functions and protocols as a tree (lib/sequence.ts sequenceTree),
   // and a tab for the user's sequence files in the gateway's CAS (file_list fixed to
   // sequences). Picking a sequence or a protocol (or a .seq file) makes it the
-  // sequence (state field `sequence`); a file is never picked. Sources, files and
+  // sequence (state field `sequence`); a file is never picked. There is always one:
+  // without, the first sequence of the first source is chosen. Each entry has buttons
+  // to choose it and to show its docstring and source code. Sources, files and
   // the chosen sequence's properties (docstring, parameters with defaults) come from
   // the MRX gateway's sequence tools; a CAS .py/.ipynb picked without function gets
   // its function picked here. "Sources" opens the sources as TOML text to edit.
@@ -21,8 +23,10 @@
     ancestorIds,
     branchIds,
     docSummary,
+    firstChoosable,
     formatDefault,
     isCasSequence,
+    nodeChoice,
     sameSequence,
     seqNodeId,
     sequenceLabel,
@@ -35,10 +39,14 @@
   import type { CasSequenceFunctions, SequenceChoice, SequenceFile, SequenceParams, SequenceSource } from "../../types";
   import FileList from "../files/FileList.svelte";
   import ToolFrame from "../ToolFrame.svelte";
+  import SequenceDetail from "./SequenceDetail.svelte";
   import SourcesEditor from "./SourcesEditor.svelte";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import Circle from "@lucide/svelte/icons/circle";
+  import CircleDot from "@lucide/svelte/icons/circle-dot";
+  import Code from "@lucide/svelte/icons/code";
   import FileCog from "@lucide/svelte/icons/file-cog";
-  import X from "@lucide/svelte/icons/x";
+  import Info from "@lucide/svelte/icons/info";
 
   let { sel }: { sel: Selection } = $props();
 
@@ -62,6 +70,10 @@
   let shownFor: string | null = null;
   /** The sources editor (TOML) is open. */
   let sourcesOpen = $state(false);
+  /** The entry whose docstring or code is shown in a dialog. */
+  let detail = $state<{ source: string; node: SeqNode; mode: "info" | "code" } | null>(null);
+  /** Choosing the default sequence is under way. */
+  let defaulting = false;
 
   const current = $derived<SequenceChoice | null>(sel.state?.sequence ?? null);
   const currentTab = $derived(current ? (isCasSequence(current) ? CAS : current.source) : null);
@@ -153,11 +165,26 @@
 
   function choose(source: string, n: SeqNode) {
     // Files are not sequences; one the gateway could not read is not picked at all
-    if ((n.kind !== "seq" && n.kind !== "prot") || !n.file || n.file.error) return;
-    const choice: SequenceChoice = { source, type: n.file.type, url: n.file.url, name: n.file.name, func: n.func ?? null };
-    if (sameSequence(choice, current)) return;
+    const choice = nodeChoice(source, n);
+    if (!choice || sameSequence(choice, current)) return;
     sel.patch({ sequence: sequencePatch(choice) });
   }
+
+  // Never without a sequence (a new session, removed by the AI): the first of the first source
+  $effect(() => {
+    if (!sel.state || current || !sources?.length || defaulting) return;
+    defaulting = true;
+    const source = sources[0].source;
+    sel.client
+      .listSequences(source)
+      .then((listed) => {
+        const n = firstChoosable(sequenceTree(source, listed));
+        const choice = n && nodeChoice(source, n);
+        if (choice && !sel.state?.sequence) sel.patch({ sequence: sequencePatch(choice) });
+      })
+      .catch(() => {})
+      .finally(() => (defaulting = false));
+  });
 
   const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 </script>
@@ -166,22 +193,11 @@
   <section class="flex flex-col gap-2">
     <h2 class="text-xs font-semibold uppercase tracking-wide text-muted">{m.seq_heading()}</h2>
     {#if current}
-      <div class="flex items-center gap-2">
-        <div class="flex min-w-0 flex-1 flex-col">
-          <span class="truncate font-medium" title={sequenceLabel(current)}>{current.func ?? current.name}</span>
-          <span class="truncate text-xs text-muted" title={isCasSequence(current) ? current.sha256 : current.url}>
-            {sequenceSource(current)} · {current.name}
-          </span>
-        </div>
-        <button
-          type="button"
-          class="btn-icon btn-icon-sm hover:preset-tonal shrink-0"
-          aria-label={m.seq_deselect()}
-          title={m.seq_deselect()}
-          onclick={() => sel.patch({ sequence: null })}
-        >
-          <X class="size-4" aria-hidden="true" />
-        </button>
+      <div class="flex min-w-0 flex-col">
+        <span class="truncate font-medium" title={sequenceLabel(current)}>{current.func ?? current.name}</span>
+        <span class="truncate text-xs text-muted" title={isCasSequence(current) ? current.sha256 : current.url}>
+          {sequenceSource(current)} · {current.name}
+        </span>
       </div>
     {:else if sel.state}
       <span class="text-xs text-muted">{m.seq_none()}</span>
@@ -266,6 +282,13 @@
     </button>
   </div>
   <SourcesEditor client={sel.client} bind:open={sourcesOpen} />
+  <SequenceDetail
+    client={sel.client}
+    source={detail?.source ?? ""}
+    node={detail?.node ?? null}
+    mode={detail?.mode ?? "info"}
+    onclose={() => (detail = null)}
+  />
 
   {#if tab}
     <Tabs value={tab} onValueChange={(d) => (tab = d.value)}>
@@ -300,7 +323,7 @@
                 >
                   <TreeView.Tree class="w-full text-xs">
                     {#each tree.rootNode.children ?? [] as node, index (node.id)}
-                      {@render treeNode(node, [index])}
+                      {@render treeNode(s.source, node, [index])}
                     {/each}
                   </TreeView.Tree>
                 </TreeView>
@@ -322,7 +345,7 @@
   {/if}
 </div>
 
-{#snippet treeNode(node: SeqNode, indexPath: number[])}
+{#snippet treeNode(source: string, node: SeqNode, indexPath: number[])}
   {@const doc = (node.func && node.file?.docs?.[node.func]) || node.file?.url}
   <TreeView.NodeProvider value={{ node, indexPath }}>
     {#if node.children}
@@ -332,22 +355,77 @@
           <TreeView.BranchText class="min-w-0 flex-1" title={doc}>
             <span class="truncate {node.kind === 'file' ? 'text-muted' : ''}">{node.name}</span>
           </TreeView.BranchText>
+          {@render actions(source, node)}
         </TreeView.BranchControl>
         <TreeView.BranchContent>
           <TreeView.BranchIndentGuide />
           {#each node.children as child, childIndex (child.id)}
-            {@render treeNode(child, [...indexPath, childIndex])}
+            {@render treeNode(source, child, [...indexPath, childIndex])}
           {/each}
         </TreeView.BranchContent>
       </TreeView.Branch>
     {:else if node.kind === "file" && node.file?.error}
-      <TreeView.Item class="truncate py-1 text-muted" title={node.file.error}>
-        {node.name} <span class="text-error-500">· {node.file.error}</span>
+      <TreeView.Item class="py-1 text-muted" title={node.file.error}>
+        <span class="min-w-0 flex-1 truncate">{node.name} <span class="text-error-500">· {node.file.error}</span></span>
+        {@render actions(source, node)}
       </TreeView.Item>
     {:else}
-      <TreeView.Item class="truncate py-1 data-selected:preset-tonal-primary" title={doc}>
-        {node.name}
+      <TreeView.Item class="py-1 data-selected:preset-tonal-primary" title={doc}>
+        <span class="min-w-0 flex-1 truncate">{node.name}</span>
+        {@render actions(source, node)}
       </TreeView.Item>
     {/if}
   </TreeView.NodeProvider>
+{/snippet}
+
+<!-- Inline, inside the row: a click must not also reach the row (fold, choose) -->
+{#snippet actions(source: string, node: SeqNode)}
+  {@const choosable = !!nodeChoice(source, node)}
+  {@const chosen = choosable && selected[0] === node.id}
+  <span class="ml-auto flex shrink-0 items-center gap-0.5">
+    {#if choosable}
+      <button
+        type="button"
+        class="btn-icon size-6 p-0 hover:preset-tonal {chosen ? 'text-primary-500' : 'text-muted'}"
+        aria-label={chosen ? m.seq_chosen() : m.seq_choose()}
+        aria-pressed={chosen}
+        title={chosen ? m.seq_chosen() : m.seq_choose()}
+        onclick={(e) => {
+          e.stopPropagation();
+          choose(source, node);
+        }}
+        onkeydown={(e) => e.stopPropagation()}
+      >
+        {#if chosen}<CircleDot class="size-3.5" aria-hidden="true" />{:else}<Circle class="size-3.5" aria-hidden="true" />{/if}
+      </button>
+    {/if}
+    <button
+      type="button"
+      class="btn-icon size-6 p-0 text-muted hover:preset-tonal"
+      aria-label={m.seq_code()}
+      title={m.seq_code()}
+      onclick={(e) => {
+        e.stopPropagation();
+        detail = { source, node, mode: "code" };
+      }}
+      onkeydown={(e) => e.stopPropagation()}
+    >
+      <Code class="size-3.5" aria-hidden="true" />
+    </button>
+    {#if choosable}
+      <button
+        type="button"
+        class="btn-icon size-6 p-0 text-muted hover:preset-tonal"
+        aria-label={m.seq_info()}
+        title={m.seq_info()}
+        onclick={(e) => {
+          e.stopPropagation();
+          detail = { source, node, mode: "info" };
+        }}
+        onkeydown={(e) => e.stopPropagation()}
+      >
+        <Info class="size-3.5" aria-hidden="true" />
+      </button>
+    {/if}
+  </span>
 {/snippet}

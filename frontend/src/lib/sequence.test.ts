@@ -5,7 +5,9 @@ import {
   branchIds,
   casSequence,
   docSummary,
+  firstChoosable,
   formatDefault,
+  nodeChoice,
   sameSequence,
   sequenceArgs,
   sequencePatch,
@@ -106,6 +108,17 @@ describe("sequenceTree", () => {
     expect(shape(sequenceTree("s", [f, file("gre.py", ["seq_gre"])], "flair"))).toEqual([
       { "seq:tse.py / seq_TSE_2D": ["prot:prot_TSE_2D_FLAIR"] },
     ]);
+  });
+
+  it("finds the first sequence and what a node chooses", () => {
+    const broken: SequenceFile = { name: "bad.py", type: "py", url: "u/bad.py", functions: [], error: "x" };
+    const nodes = sequenceTree("s", [broken, file("mix.py", ["seq_a", "prot_a_x", "seq_b"], { prot_a_x: "seq_a" })]);
+    const first = firstChoosable(nodes)!;
+    expect(first.func).toBe("seq_a");
+    expect(nodeChoice("s", first)).toEqual({ source: "s", type: "py", url: "u/mix.py", name: "mix.py", func: "seq_a" });
+    expect(nodeChoice("s", nodes[0])).toBeNull();
+    expect(nodeChoice("s", nodes[1])).toBeNull();
+    expect(firstChoosable([])).toBeNull();
   });
 
   it("finds branches and the way to a node", () => {

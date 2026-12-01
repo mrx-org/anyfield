@@ -128,6 +128,22 @@ export function sequenceTree(source: string, files: SequenceFile[], query = ""):
   return nodes;
 }
 
+/** The sequence a node stands for; null for a file (or one that cannot be read). */
+export function nodeChoice(source: string, n: SeqNode): SequenceChoice | null {
+  if ((n.kind !== "seq" && n.kind !== "prot") || !n.file || n.file.error) return null;
+  return { source, type: n.file.type, url: n.file.url, name: n.file.name, func: n.func ?? null };
+}
+
+/** The first node that can be chosen, in the order shown. */
+export function firstChoosable(nodes: SeqNode[]): SeqNode | null {
+  for (const n of nodes) {
+    if (n.kind === "seq" && !n.file?.error) return n;
+    const below = n.children ? firstChoosable(n.children) : null;
+    if (below) return below;
+  }
+  return null;
+}
+
 /** The values of all nodes with children (to unfold them). */
 export function branchIds(nodes: SeqNode[]): string[] {
   return nodes.flatMap((n) => (n.children ? [n.id, ...branchIds(n.children)] : []));
