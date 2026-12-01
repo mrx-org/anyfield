@@ -12,7 +12,7 @@
   import { diffPatch } from "../../state/patch";
   import type { Selection } from "../../state/selection";
   import type { State, StatePatch } from "../../types";
-  import JsonEditor from "./JsonEditor.svelte";
+  import CodeEditor from "../CodeEditor.svelte";
 
   let { sel }: { sel: Selection } = $props();
 
@@ -82,7 +82,7 @@
   {#if base}
     <!-- A new editor per load: a reload to the same text still drops the edits -->
     {#key base}
-      <JsonEditor value={base.text} onchange={(t) => (text = t)} class="min-h-64 flex-1" />
+      <CodeEditor language="json" value={base.text} onchange={(t) => (text = t)} class="min-h-64 flex-1" />
     {/key}
     {#if error}
       <p class="whitespace-pre-wrap text-xs text-error-500" role="alert">{error}</p>

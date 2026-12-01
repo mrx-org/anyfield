@@ -1,23 +1,35 @@
+<script lang="ts" module>
+  export type CodeLanguage = "json" | "toml";
+</script>
+
 <script lang="ts">
-  // A JSON text editor (CodeMirror 6): syntax highlighting, brackets, undo, and syntax
-  // errors marked in the text. `value` sets the text from outside (e.g. after a
-  // reload); what the user types goes out through `onchange`.
+  // The page's text editor (CodeMirror 6), one for every text to edit: the session's
+  // state (JSON), the sequence sources (TOML). Line numbers, brackets, undo, search;
+  // for JSON also syntax highlighting and syntax errors marked in the text. TOML is
+  // plain text for now (highlighting would need @codemirror/legacy-modes).
+  // `value` sets the text from outside (e.g. after a reload); what the user types
+  // goes out through `onchange`.
   import { json, jsonParseLinter } from "@codemirror/lang-json";
   import { linter, lintGutter } from "@codemirror/lint";
-  import { Compartment, EditorState, Prec } from "@codemirror/state";
+  import { Compartment, EditorState, Prec, type Extension } from "@codemirror/state";
   import { oneDark } from "@codemirror/theme-one-dark";
   import { EditorView } from "@codemirror/view";
   import { basicSetup } from "codemirror";
   import { onMount } from "svelte";
-  import { theme } from "../../theme.svelte";
+  import { theme } from "../theme.svelte";
 
   let {
     value,
     onchange,
+    language,
+    label,
     class: cls = "",
   }: {
     value: string;
     onchange: (text: string) => void;
+    language: CodeLanguage;
+    /** Accessible name of the text field. */
+    label?: string;
     class?: string;
   } = $props();
 
@@ -35,6 +47,16 @@
     }),
   );
 
+  /** What the language adds: highlighting and a linter for its syntax. */
+  function languageSupport(lang: CodeLanguage): Extension[] {
+    switch (lang) {
+      case "json":
+        return [json(), linter(jsonParseLinter(), { delay: 300 }), lintGutter()];
+      case "toml":
+        return [];
+    }
+  }
+
   onMount(() => {
     view = new EditorView({
       parent: host,
@@ -42,11 +64,10 @@
         doc: value,
         extensions: [
           basicSetup,
-          json(),
-          linter(jsonParseLinter(), { delay: 300 }),
-          lintGutter(),
+          languageSupport(language),
           scheme.of(theme.dark ? oneDark : []),
           look,
+          label ? EditorView.contentAttributes.of({ "aria-label": label }) : [],
           EditorView.updateListener.of((u) => {
             if (u.docChanged) onchange(u.state.doc.toString());
           }),
