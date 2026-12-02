@@ -176,8 +176,8 @@ def register(
         """Show the interactive sequence browser: a tab per sequence source and one for
         the user's sequence files in the CAS, to pick a sequence (file and function).
         With a session the choice goes into the session; without one it comes back to
-        the chat. It shows the chosen sequence's parameters. In clients without MCP Apps
-        this returns the state."""
+        the chat. Its docstring and parameters: open_protocol. In clients without MCP
+        Apps this returns the state."""
         return await ctx.opened(session_key)
 
     @mcp.tool(app=AppConfig(resource_uri=PROTOCOL_APP_URI), annotations={"readOnlyHint": True})

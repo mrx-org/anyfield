@@ -5,15 +5,14 @@
   // sequences). Picking a sequence or a protocol (or a .seq file) makes it the
   // sequence (state field `sequence`); a file is never picked. There is always one:
   // without, the first sequence of the first source is chosen. Each entry has buttons
-  // to choose it and to show its docstring and source code. Sources, files and
-  // the chosen sequence's properties (docstring, parameters with defaults) come from
-  // the MRX gateway's sequence tools; a CAS .py/.ipynb picked without function gets
-  // its function picked here. "Sources" opens the sources as TOML text to edit.
+  // to choose it and to show its docstring and source code. Sources and files come
+  // from the MRX gateway's sequence tools; a CAS .py/.ipynb picked without function
+  // gets its function picked here; its docstring and parameters are the protocol
+  // tool's. "Sources" opens the sources as TOML text to edit.
   // Bound to a Selection: a session or local (MCP App without session, result back
   // to the chat).
   import { m } from "../../../paraglide/messages.js";
   import {
-    Collapsible,
     Tabs,
     TreeView,
     createTreeViewCollection,
@@ -22,9 +21,7 @@
   import {
     ancestorIds,
     branchIds,
-    docSummary,
     firstChoosable,
-    formatDefault,
     isCasSequence,
     nodeChoice,
     sameSequence,
@@ -36,12 +33,11 @@
     type SeqNode,
   } from "../../sequence";
   import type { Selection } from "../../state/selection";
-  import type { CasSequenceFunctions, SequenceChoice, SequenceFile, SequenceParams, SequenceSource } from "../../types";
+  import type { CasSequenceFunctions, SequenceChoice, SequenceFile, SequenceSource } from "../../types";
   import FileList from "../files/FileList.svelte";
   import ToolFrame from "../ToolFrame.svelte";
   import SequenceDetail from "./SequenceDetail.svelte";
   import SourcesEditor from "./SourcesEditor.svelte";
-  import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Circle from "@lucide/svelte/icons/circle";
   import CircleDot from "@lucide/svelte/icons/circle-dot";
   import Code from "@lucide/svelte/icons/code";
@@ -59,12 +55,9 @@
   let filesError = $state<Record<string, string>>({});
   let query = $state("");
   let expanded = $state<string[]>([]);
-  /** Properties folded out: per view (device), not in the state. */
-  let propsOpen = $state(true);
-  /** Properties of the chosen sequence, or the functions of a CAS file chosen without one. */
-  let seqProps = $state<SequenceParams | null>(null);
+  /** The functions of a CAS file chosen without one. */
   let casFunctions = $state<CasSequenceFunctions | null>(null);
-  let propsError = $state<string | null>(null);
+  let funcsError = $state<string | null>(null);
   /** Open tab: a source or the CAS; follows the sequence chosen (here, by the AI, elsewhere). */
   let tab = $state<string>("");
   let shownFor: string | null = null;
@@ -96,28 +89,23 @@
     tab = currentTab!;
   });
 
-  // The chosen sequence's properties; a CAS .py/.ipynb without function: its functions
+  // A CAS .py/.ipynb without function: its functions, to pick one
   const needsFunc = $derived(!!current && isCasSequence(current) && current.type !== "seq" && !current.func);
   $effect(() => {
     const s = current;
     const pickFunc = needsFunc;
-    seqProps = null;
     casFunctions = null;
-    propsError = null;
-    if (!s) return;
+    funcsError = null;
+    if (!s || !pickFunc || !isCasSequence(s)) return;
     let stale = false;
-    const fail = (e: unknown) => {
-      if (!stale) propsError = message(e);
-    };
-    if (pickFunc && isCasSequence(s)) {
-      sel.client.listCasSequenceFunctions(s.sha256).then((f) => {
+    sel.client.listCasSequenceFunctions(s.sha256).then(
+      (f) => {
         if (!stale) casFunctions = f;
-      }, fail);
-    } else {
-      sel.client.getSequenceParams(s).then((p) => {
-        if (!stale) seqProps = p;
-      }, fail);
-    }
+      },
+      (e) => {
+        if (!stale) funcsError = message(e);
+      },
+    );
     return () => {
       stale = true;
     };
@@ -221,51 +209,12 @@
               <span class="text-xs text-muted">{m.seq_no_functions()}</span>
             {/each}
           </div>
-        {:else if !propsError}
+        {:else if !funcsError}
           <span class="text-xs text-muted">{m.seq_loading()}</span>
         {/if}
       </div>
-    {:else if current}
-      <Collapsible open={propsOpen} onOpenChange={(d) => (propsOpen = d.open)}>
-        <Collapsible.Trigger class="btn btn-sm preset-outlined-surface-300-700 w-full justify-start text-xs">
-          <ChevronRight class="size-4 transition-transform {propsOpen ? 'rotate-90' : ''}" aria-hidden="true" />
-          {m.seq_properties()}
-        </Collapsible.Trigger>
-        <Collapsible.Content class="mt-2 flex flex-col gap-2">
-          {#if propsOpen}
-            {#if seqProps}
-              {#if docSummary(seqProps.doc)}<p class="text-xs text-muted">{docSummary(seqProps.doc)}</p>{/if}
-              {#if seqProps.params.length}
-                <table class="table text-xs">
-                  <thead>
-                    <tr><th>{m.seq_param()}</th><th>{m.common_default()}</th></tr>
-                  </thead>
-                  <tbody>
-                    {#each seqProps.params as p (p.name)}
-                      <tr title={[p.type, p.doc].filter(Boolean).join(" · ")}>
-                        <td class="font-mono">{p.name}</td>
-                        {#if p.type === "unknown"}
-                          <td class="font-mono text-muted italic" title={m.seq_unknown_default()}>
-                            {formatDefault(p.default)}
-                          </td>
-                        {:else}
-                          <td class="font-mono break-all">{formatDefault(p.default)}</td>
-                        {/if}
-                      </tr>
-                    {/each}
-                  </tbody>
-                </table>
-              {:else}
-                <p class="text-xs text-muted">{m.seq_no_params()}</p>
-              {/if}
-            {:else if !propsError}
-              <p class="text-xs text-muted">{m.seq_loading_params()}</p>
-            {/if}
-          {/if}
-        </Collapsible.Content>
-      </Collapsible>
     {/if}
-    {#if propsError}<p class="text-xs text-error-500">{propsError}</p>{/if}
+    {#if funcsError}<p class="text-xs text-error-500">{funcsError}</p>{/if}
   </section>
 
   <div class="flex items-center gap-2">

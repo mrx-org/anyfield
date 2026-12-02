@@ -52,7 +52,6 @@
   "seq_no_match": "Nada coincide con la búsqueda.",
   "seq_empty": "No hay secuencias.",
   "seq_loading": "Cargando secuencias …",
-  "seq_properties": "Propiedades",
   "seq_param": "Parámetro",
   "seq_no_params": "Sin parámetros: un .seq ya está construido.",
   "seq_loading_params": "Cargando parámetros …",
