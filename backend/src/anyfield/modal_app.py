@@ -26,6 +26,8 @@ STATIC_DIR = Path("/static")
 app = modal.App(APP_NAME)
 sessions_dict = modal.Dict.from_name("anyfield-sessions", create_if_missing=True)
 state_volume = modal.Volume.from_name("anyfield-state", create_if_missing=True, version=2)
+# The call log of each project (calllog.py): not durable, entries expire after 7 days unused
+logs_dict = modal.Dict.from_name("anyfield-logs", create_if_missing=True)
 
 image = modal.Image.debian_slim(python_version="3.13")
 if modal.is_local():
@@ -57,6 +59,7 @@ if modal.is_local():
 @modal.asgi_app()
 def web():
     from .auth import authkit_auth
+    from .calllog import CallLog, ModalKV
     from .gateway import GatewayClient
     from .migrations import migrate_modal_store
     from .server import build, http_app
@@ -73,5 +76,6 @@ def web():
             auth=auth,
             static_dir=STATIC_DIR,
             gateway=GatewayClient.from_env(),
+            call_log=CallLog(ModalKV(logs_dict)),
         )
     )

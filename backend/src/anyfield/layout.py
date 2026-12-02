@@ -51,6 +51,7 @@ TOOLS: dict[str, type[BaseModel]] = {
     "file_manager": _NoOptions,
     "state": _NoOptions,
     "history": _HistoryOptions,
+    "log_viewer": _NoOptions,
 }
 
 

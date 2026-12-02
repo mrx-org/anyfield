@@ -22,17 +22,18 @@ from starlette.routing import Mount
 from starlette.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from . import file_tools, phantom_tools, seq_tools
+from . import calllog, file_tools, log_tools, phantom_tools, seq_tools
 from . import fov as fov_ops
 from . import layout as layout_ops
 from . import settings as user_settings
 from .args import ExpectedRev, OptionalSessionKey, SessionKey, Vec3Arg
 from .auth import AuthProvider, make_login_on_demand, require_user
+from .calllog import CallLog, CallLogMiddleware, MemoryKV
 from .file_tools import UserFiles
 from .gateway import GATEWAY_URL, GatewayClient
 from .models import Layout, PhantomChoice, Project, Session, State, Vec3, merge_patch
 from .phantoms import PROPERTY_KEYS, Catalog, PhantomMaps
-from .projects import Projects
+from .projects import Projects, current_actor
 from .sequences import SequenceCatalog
 from .store import SessionStore
 
@@ -73,12 +74,14 @@ def build(
     gateway: GatewayClient | None = None,
     files: UserFiles | None = None,
     sequences: SequenceCatalog | None = None,
+    call_log: CallLog | None = None,
 ) -> FastMCP:
     """`gateway` serves the phantom catalog, CAS phantoms, maps and the user's
     files; tests pass `catalog`, `maps` and `files` instead. `sequences`: the
     sequence sources (tests; else from the gateway)."""
     base_url = base_url.rstrip("/")
-    call = gateway.call_tool if gateway else None
+    # Gateway calls are listed in the log entry of the tool call they are made for
+    call = calllog.traced(gateway.call_tool) if gateway else None
     catalog = catalog or Catalog(call)
     maps = maps or PhantomMaps(call)
     files = files or UserFiles(call, gateway.url if gateway else GATEWAY_URL)
@@ -99,6 +102,13 @@ def build(
         auth=auth,
     )
     projects = Projects(store)
+    call_log = call_log or CallLog(MemoryKV())
+
+    async def project_of(key: str) -> str | None:
+        s = await store.get(key)
+        return s.project if s else None
+
+    mcp.add_middleware(CallLogMiddleware(call_log, project_of, current_actor))
 
     def public(s: Session, project: Project | None = None) -> dict[str, Any]:
         return {
@@ -223,6 +233,7 @@ def build(
         async with projects.lock(project_id):
             project = await owned(project_id)
             await projects.delete_project(project)
+            await call_log.delete(project.id)
             ids = await store.owned_by(project.owner)
             await store.set_owned_by(project.owner, [i for i in ids if i != project.id])
         return f"Deleted project '{project.name}'."
@@ -401,6 +412,16 @@ def build(
         return await opened(session_key)
 
     app_html(mcp, STATE_APP_URI, "State", "state-app.html", base_url, static_dir)
+
+    # --- The log of the session's tool calls ---------------------------------
+
+    log_tools.register(
+        mcp,
+        call_log,
+        projects,
+        opened=lambda key: opened(key),
+        app_html=lambda uri, name, file: app_html(mcp, uri, name, file, base_url, static_dir),
+    )
 
     # --- Workspace: several tools in panels ---------------------------------
 

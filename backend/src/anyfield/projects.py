@@ -20,6 +20,7 @@ from fastmcp.exceptions import ToolError
 from fastmcp.server.dependencies import get_context
 from pydantic import ValidationError
 
+from . import calllog
 from .auth import current_user
 from .history import MERGE_S, changed_keys, children, newest, node_hash
 from .models import SESSION_COLORS, Node, NodeInfo, Project, Session, SessionRef, State, new_key
@@ -224,6 +225,7 @@ class Projects:
             project.nodes[h] = NodeInfo(parent=parent, change=keys, actor=actor, time=now)
             project.leaves.append(h)
             project.updated_at = now
+            calllog.note(change=keys)
             return await self._point(project, s, h, new, now)
 
     async def _point(
@@ -231,6 +233,7 @@ class Projects:
     ) -> Session:
         """Move session `s` to node `h` (with its state) and store both."""
         now = now or time.time()
+        calllog.note(node=h)
         s.head, s.state, s.rev, s.updated_at = h, state, s.rev + 1, now
         ref = project.sessions.get(s.key)
         if ref is None:
