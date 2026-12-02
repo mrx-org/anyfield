@@ -4,8 +4,9 @@
   // and a tab for the user's sequence files in the gateway's CAS (file_list fixed to
   // sequences). Picking a sequence or a protocol (or a .seq file) makes it the
   // sequence (state field `sequence`); a file is never picked. There is always one:
-  // without, the first sequence of the first source is chosen. Each entry has buttons
-  // to choose it and to show its docstring and source code. Sources and files come
+  // without, the first sequence of the first source is chosen. A click on a sequence
+  // or protocol chooses it; a file of the source has a button for its source code,
+  // a sequence or protocol one for its docstring. Sources and files come
   // from the MRX gateway's sequence tools; a CAS .py/.ipynb picked without function
   // gets its function picked here; its docstring and parameters are the protocol
   // tool's. "Sources" opens the sources as TOML text to edit.
@@ -39,11 +40,16 @@
   import ToolFrame from "../ToolFrame.svelte";
   import SequenceDetail from "./SequenceDetail.svelte";
   import SourcesEditor from "./SourcesEditor.svelte";
-  import Circle from "@lucide/svelte/icons/circle";
-  import CircleDot from "@lucide/svelte/icons/circle-dot";
+  import AudioWaveform from "@lucide/svelte/icons/audio-waveform";
   import Code from "@lucide/svelte/icons/code";
+  import FileChartLine from "@lucide/svelte/icons/file-chart-line";
+  import FileCode from "@lucide/svelte/icons/file-code";
   import FileCog from "@lucide/svelte/icons/file-cog";
+  import FileX from "@lucide/svelte/icons/file-x";
   import Info from "@lucide/svelte/icons/info";
+  import ListChecks from "@lucide/svelte/icons/list-checks";
+  import NotebookText from "@lucide/svelte/icons/notebook-text";
+  import Package from "@lucide/svelte/icons/package";
 
   let { sel }: { sel: Selection } = $props();
 
@@ -306,9 +312,10 @@
         <TreeView.BranchControl class="py-1 data-selected:preset-tonal-primary">
           <TreeView.BranchIndicator />
           <TreeView.BranchText class="min-w-0 flex-1" title={doc}>
-            <span class="truncate {node.kind === 'file' ? 'text-muted' : ''}">{label(node)}</span>
+            {@render icon(node)}
+            <span class="truncate">{label(node)}</span>
           </TreeView.BranchText>
-          {@render actions(source, node)}
+          {@render actions(source, node, indexPath)}
         </TreeView.BranchControl>
         <TreeView.BranchContent>
           <TreeView.BranchIndentGuide />
@@ -319,53 +326,60 @@
       </TreeView.Branch>
     {:else if node.kind === "file" && node.file?.error}
       <TreeView.Item class="py-1 text-muted" title={node.file.error}>
+        {@render icon(node)}
         <span class="min-w-0 flex-1 truncate">{label(node)} <span class="text-error-500">· {node.file.error}</span></span>
-        {@render actions(source, node)}
+        {@render actions(source, node, indexPath)}
       </TreeView.Item>
     {:else}
       <TreeView.Item class="py-1 data-selected:preset-tonal-primary" title={doc}>
+        {@render icon(node)}
         <span class="min-w-0 flex-1 truncate">{label(node)}</span>
-        {@render actions(source, node)}
+        {@render actions(source, node, indexPath)}
       </TreeView.Item>
     {/if}
   </TreeView.NodeProvider>
 {/snippet}
 
-<!-- Inline, inside the row: a click must not also reach the row (fold, choose) -->
-{#snippet actions(source: string, node: SeqNode)}
-  {@const choosable = !!nodeChoice(source, node)}
-  {@const chosen = choosable && selected[0] === node.id}
+<!-- Files by their kind, sequences and protocols as in the tools that show them -->
+{#snippet icon(node: SeqNode)}
+  {@const cls = "size-3.5 shrink-0 text-muted"}
+  {#if node.kind === "seq"}
+    <AudioWaveform class={cls} aria-hidden="true" />
+  {:else if node.kind === "prot"}
+    <ListChecks class={cls} aria-hidden="true" />
+  {:else if node.file?.error}
+    <FileX class={cls} aria-hidden="true" />
+  {:else if node.file?.type === "ipynb"}
+    <NotebookText class={cls} aria-hidden="true" />
+  {:else if node.file?.type === "seq"}
+    <FileChartLine class={cls} aria-hidden="true" />
+  {:else if node.file?.type === "module"}
+    <Package class={cls} aria-hidden="true" />
+  {:else}
+    <FileCode class={cls} aria-hidden="true" />
+  {/if}
+{/snippet}
+
+<!-- Inline, inside the row: a click must not also reach the row (fold, choose).
+     The source code belongs to a file of the source, the docstring to a function. -->
+{#snippet actions(source: string, node: SeqNode, indexPath: number[])}
   <span class="ml-auto flex shrink-0 items-center gap-0.5">
-    {#if choosable}
+    {#if node.kind === "file" && indexPath.length === 1}
       <button
         type="button"
-        class="btn-icon size-6 p-0 hover:preset-tonal {chosen ? 'text-primary-500' : 'text-muted'}"
-        aria-label={chosen ? m.seq_chosen() : m.seq_choose()}
-        aria-pressed={chosen}
-        title={chosen ? m.seq_chosen() : m.seq_choose()}
+        class="btn-icon size-6 p-0 text-muted hover:preset-tonal"
+        aria-label={m.seq_code()}
+        title={m.seq_code()}
         onclick={(e) => {
           e.stopPropagation();
-          choose(source, node);
+          detail = { source, node, mode: "code" };
         }}
         onkeydown={(e) => e.stopPropagation()}
       >
-        {#if chosen}<CircleDot class="size-3.5" aria-hidden="true" />{:else}<Circle class="size-3.5" aria-hidden="true" />{/if}
+        <Code class="size-3.5" aria-hidden="true" />
       </button>
     {/if}
-    <button
-      type="button"
-      class="btn-icon size-6 p-0 text-muted hover:preset-tonal"
-      aria-label={m.seq_code()}
-      title={m.seq_code()}
-      onclick={(e) => {
-        e.stopPropagation();
-        detail = { source, node, mode: "code" };
-      }}
-      onkeydown={(e) => e.stopPropagation()}
-    >
-      <Code class="size-3.5" aria-hidden="true" />
-    </button>
-    {#if choosable}
+    {#if node.kind === "seq" || node.kind === "prot"}
       <button
         type="button"
         class="btn-icon size-6 p-0 text-muted hover:preset-tonal"
