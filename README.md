@@ -76,7 +76,7 @@ Der Session-Zustand ist ein kleines JSON nur mit der Auswahl, keine Daten:
   "view": { "property": "T1" },
   "fov": { "center_mm": [0, 0, 10], "rotation_deg": [0, 0, 20], "size_mm": [220, 220, 60] },
   "matrix": [128, 128, 1],
-  "sequence": { "source": "anyseq", "type": "py", "url": "https://…/gre_seq.py", "name": "gre_seq.py", "func": "seq_gre" },
+  "sequence": { "source": "anyseq", "type": "py", "url": "https://…/gre_seq.py", "name": "gre_seq.py", "func": "seq_gre", "params": { "TE": 0.005 } },
   "layout": null
 }
 ```
@@ -119,20 +119,28 @@ die Datei liegt, bei einem Modul der Python-Pfad; `func` die Sequenzfunktion dar
 `select_sequence`. Er hat einen Reiter je Quelle (Dateien und ihre Funktionen als Baum,
 mit Suche, schmal horizontal scrollbar) und einen Reiter **CAS** (Dateiliste im Modus
 `sequence`: `.seq`, `.py`, `.ipynb`). Im Baum ist jede Datei aufklappbar, darunter ihre
-Sequenzfunktionen, darunter deren Protokolle; ein Klick auf eine Sequenz oder ein
-Protokoll (oder eine `.seq`-Datei) wählt sie. Sequenzen und Protokolle haben einen
-Info-Knopf (Docstring), die Dateien einen Quelltext-Knopf: Er öffnet die Datei im
+Sequenzfunktionen. Eine Sequenz mit Protokollen ist selbst nicht wählbar: unter ihr
+steht zuerst ihr Protokoll **Default** (die Sequenz mit ihren Defaults), dann die
+Protokolle; sie hat ein anderes Icon als eine Sequenz ohne Protokolle. Ein Klick auf
+eine Sequenz oder ein Protokoll (oder eine `.seq`-Datei) wählt sie. Sequenzen ohne
+Protokolle und Protokolle haben einen Info-Knopf (Docstring), die Dateien einen Quelltext-Knopf: Er öffnet die Datei im
 Editor (`get_sequence_code`); Speichern lädt die bearbeitete Kopie in die eigenen
 Dateien im CAS und wählt sie (mit der vorher gewählten Funktion, wenn es sie dort noch
 gibt). Die Quelle selbst bleibt unverändert. Eine CAS-`.py`/`.ipynb`, ohne Funktion
 gewählt (aus der Dateiliste), bekommt im Browser ihre Funktion.
 
 Das **Protokoll** (`protocol`, `open_protocol`) zeigt die gewählte Sequenz mit dem ersten
-Absatz ihres Docstrings und ihren Parametern, Default, Typ und Doku im Tooltip
-(`get_sequence_params`; Typ `unknown`: kein einfacher Wert, bleibt beim Default). Es zeigt
-nur an; gewählt wird im Sequenz-Browser. Mit Session ist es die Sequenz der Session; ohne
-gibt die KI die Sequenz wie bei `select_sequence` an (`source`, `name`, `func` oder
-`sha256`). Parameter einstellen und bauen kommt später mit dem Simulationstool.
+Absatz ihres Docstrings und einer Eingabe je Parameter, Typ und Doku im Tooltip
+(`get_sequence_params`): Zahlenfeld für `int`/`float`, Haken für `bool`, Textfeld für
+`str`, Zahlen mit Kommas für Listen (`list`, flaches `ndarray`; ganze Zahlen, wenn der
+Default nur ganze hat). Typ `unknown` mit Default (kein einfacher Wert) und
+verschachtelte Listen bleiben beim Default. Werte, die vom Default abweichen, stehen in
+`sequence.params` und haben einen Knopf zum Zurücksetzen; die KI setzt sie mit
+`patch_state` (`{"sequence": {"params": {"TE": 0.01}}}`, `null` setzt zurück). Der Server
+prüft Namen und Typen gegen `get_sequence_params`; eine andere Sequenz beginnt bei ihren
+Defaults. Gewählt wird im Sequenz-Browser. Mit Session ist es die Sequenz der Session;
+ohne gibt die KI die Sequenz wie bei `select_sequence` an (`source`, `name`, `func` oder
+`sha256`). Bauen kommt später mit dem Simulationstool.
 
 Quellen, Dateien und Parameter kommen von den Sequenz-Tools des Gateways
 (`seq_list_sources`, `seq_get_default_sources`, `seq_list_sequences`, `seq_get_params`,
