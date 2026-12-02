@@ -8,6 +8,7 @@ gateway's sequence tools (sequences.py)."""
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 from typing import Annotated, Any
@@ -146,8 +147,10 @@ def register(
         """The properties of a sequence (named as for select_sequence): the docstring of
         its function (`doc`) and its parameters (`params`: name, type, default, doc;
         type 'unknown' means the default is no plain value). Units are the sequence's
-        own (usually SI; flip angles in degrees). A .seq file has none. Read from the
-        source text, nothing is run."""
+        own (usually SI; flip angles in degrees). A .seq file has none. Values that
+        differ from the defaults go into the session's sequence: patch_state
+        {"sequence": {"params": {"TE": 0.01}}} (null resets one). Read from the source
+        text, nothing is run."""
         choice = await resolve(catalog, files, source, name, func, sha256)
         return {"sequence": choice.model_dump(), **await guard(catalog.params(choice))}
 
@@ -175,7 +178,8 @@ def register(
         list_sequences) or a file in the CAS (`sha256`, optionally `name`; `func` for a
         .py/.ipynb file). With a session it becomes the session's sequence (state field
         `sequence`), and everyone with the session key sees it. Returns the choice.
-        None at all: patch_state {"sequence": null}. Its parameters: get_sequence_params."""
+        None at all: patch_state {"sequence": null}. Its parameters: get_sequence_params;
+        a new choice starts from its defaults (`params` {})."""
         choice = await resolve(catalog, files, source, name, func, sha256)
         if session_key is None:
             return {"sequence": choice.model_dump()}
@@ -200,9 +204,10 @@ def register(
         func: FuncArg = None,
         sha256: SeqSha256Arg = None,
     ) -> dict[str, Any]:
-        """Show the protocol: the chosen sequence with its docstring and parameters
-        (defaults, types and docs, as get_sequence_params). Read only: the sequence is
-        chosen with select_sequence or in the sequence browser.
+        """Show the protocol: the chosen sequence with its docstring and an input per
+        parameter (as get_sequence_params), each with a reset to its default when it
+        differs. The values that differ are the sequence's `params` in the state. The
+        sequence is chosen with select_sequence or in the sequence browser.
         With a session: the session's sequence, leave out the other arguments.
         Without a session: the protocol of any sequence, named as for select_sequence.
         In clients without MCP Apps this returns the state."""
@@ -220,13 +225,57 @@ def register(
     app_html(mcp, PROTOCOL_APP_URI, "Protocol", "protocol-app.html", ctx.base_url, static_dir)
 
 
-async def check(catalog: SequenceCatalog, old: State, new: State) -> None:
-    """ToolError unless a newly chosen source sequence is one of its source (a CAS
-    file needs no check: its hash is the permission)."""
-    seq = new.sequence
-    if seq is None or isinstance(seq, CasSequence) or seq == old.sequence:
-        return
+async def check(catalog: SequenceCatalog, old: State, new: State) -> State:
+    """The new state, or ToolError unless a newly chosen source sequence is one of its
+    source (a CAS file needs no check: its hash is the permission) and its parameter
+    values are parameters of its function, of their types. Another sequence starts
+    from its defaults, unless values were set with it."""
+    seq, before = new.sequence, old.sequence
+    if seq is None or seq == before:
+        return new
+    other = before is None or _bare(seq) != _bare(before)
+    if other and before is not None and seq.params and seq.params == before.params:
+        seq = seq.model_copy(update={"params": {}})
+        new = new.model_copy(update={"sequence": seq})
     try:
-        await catalog.check(seq)
+        if other and not isinstance(seq, CasSequence):
+            await catalog.check(seq)
+        if seq.params:
+            check_params(seq.params, (await catalog.params(seq))["params"])
     except SequenceError as e:
         raise ToolError(str(e)) from e
+    return new
+
+
+def _bare(seq: Sequence) -> Sequence:
+    return seq.model_copy(update={"params": {}})
+
+
+_TYPES: dict[str, tuple[type, ...]] = {
+    "int": (int,),
+    "float": (int, float),
+    "bool": (bool,),
+    "str": (str,),
+    "list": (list,),
+    "ndarray": (list,),
+}
+
+
+def check_params(values: dict[str, Any], declared: list[dict[str, Any]]) -> None:
+    """ToolError unless every value is one of the function's parameters (get_sequence_params)
+    and of its type. 'unknown' with a default (no plain value) stays at that default;
+    without one it takes any JSON value."""
+    by_name = {p["name"]: p for p in declared}
+    for name, value in values.items():
+        p = by_name.get(name)
+        if p is None:
+            known = ", ".join(by_name) or "none"
+            raise ToolError(f"{name!r} is no parameter of the sequence. It has: {known}")
+        kind = p.get("type")
+        if kind == "unknown":
+            if p.get("default") is not None:
+                raise ToolError(f"{name!r} has no plain default ({p['default']}): it cannot be set.")
+            continue
+        types = _TYPES.get(kind)
+        if types and (not isinstance(value, types) or (kind != "bool" and isinstance(value, bool))):
+            raise ToolError(f"{name!r} must be of type {kind}, not {json.dumps(value)}.")

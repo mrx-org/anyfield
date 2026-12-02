@@ -136,7 +136,7 @@ def build(
             new = new.model_copy(update={"tissues": None})
         if new.view.property not in PROPERTY_KEYS:
             raise ToolError(f"Unknown property {new.view.property!r}. Known: {', '.join(PROPERTY_KEYS)}")
-        await seq_tools.check(sequences, old, new)
+        new = await seq_tools.check(sequences, old, new)
         if new.layout is not None and new.layout != old.layout:
             try:
                 new = new.model_copy(update={"layout": layout_ops.normalize(new.layout)})

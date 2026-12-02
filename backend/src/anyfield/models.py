@@ -69,6 +69,11 @@ class SourceSequence(BaseModel):
     url: str = Field(description="Where the file lives: its URL, for a module its dotted path")
     name: str = Field(description="File name, e.g. 'gre_seq.py'")
     func: str | None = Field(default=None, description="Sequence function in the file; none for .seq")
+    params: dict[str, Any] = Field(
+        default_factory=dict,
+        description="Parameter values that differ from the function's defaults (name -> JSON value, "
+        "names and types from get_sequence_params); {}: all defaults",
+    )
 
 
 class CasSequence(BaseModel):
@@ -81,6 +86,11 @@ class CasSequence(BaseModel):
     type: SeqType = Field(description="Kind of file: seq, py or ipynb")
     name: str = Field(description="File name, for display only")
     func: str | None = Field(default=None, description="Sequence function in the file; none for .seq")
+    params: dict[str, Any] = Field(
+        default_factory=dict,
+        description="Parameter values that differ from the function's defaults (name -> JSON value, "
+        "names and types from get_sequence_params); {}: all defaults",
+    )
 
 
 Sequence = SourceSequence | CasSequence

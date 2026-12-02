@@ -164,6 +164,7 @@ async def test_select_a_source_sequence(client):
             "url": "mrseq.sequences.epi2d_se@1",
             "name": "epi2d_se.py",
             "func": "main",
+            "params": {},
         }
     )
     seq = await call(client, "select_sequence", source="pypulseq_examples", name="ready.seq")
@@ -204,10 +205,10 @@ async def test_patch_state_checks_source_sequences(client):
 
 async def test_select_a_cas_sequence(client):
     r = await call(client, "select_sequence", session_key=client.key, sha256=SEQ)
-    assert r["sequence"] == {"sha256": SEQ, "type": "seq", "name": "my.seq", "func": None}
+    assert r["sequence"] == {"sha256": SEQ, "type": "seq", "name": "my.seq", "func": None, "params": {}}
     # A file with one function: that one
     r = await call(client, "select_sequence", sha256=PY)
-    assert r["sequence"] == {"sha256": PY, "type": "py", "name": "mine.py", "func": "seq_mine"}
+    assert r["sequence"] == {"sha256": PY, "type": "py", "name": "mine.py", "func": "seq_mine", "params": {}}
     with pytest.raises(ToolError, match="no sequence function 'x'"):
         await call(client, "select_sequence", sha256=PY, func="x")
     with pytest.raises(ToolError, match="give one of a, b"):
@@ -220,6 +221,50 @@ async def test_select_a_cas_sequence(client):
         await call(client, "select_sequence", sha256="0" * 64, name="x.zip")
     with pytest.raises(ToolError, match="64 hex digits"):
         await call(client, "select_sequence", sha256="nope")
+
+
+async def test_parameter_values_are_checked(client):
+    await call(
+        client, "select_sequence", session_key=client.key, source="pypulseq_examples", name="write_gre.py"
+    )
+    r = await call(
+        client, "patch_state", session_key=client.key, patch={"sequence": {"params": {"n_x": 128}}}
+    )
+    assert r["state"]["sequence"]["params"] == {"n_x": 128}
+    with pytest.raises(ToolError, match="no parameter"):
+        await call(client, "patch_state", session_key=client.key, patch={"sequence": {"params": {"nope": 1}}})
+    with pytest.raises(ToolError, match="must be of type int"):
+        await call(
+            client, "patch_state", session_key=client.key, patch={"sequence": {"params": {"n_x": 1.5}}}
+        )
+    with pytest.raises(ToolError, match="must be of type int"):
+        await call(
+            client, "patch_state", session_key=client.key, patch={"sequence": {"params": {"n_x": True}}}
+        )
+    r = await call(
+        client, "patch_state", session_key=client.key, patch={"sequence": {"params": {"n_x": None}}}
+    )
+    assert r["state"]["sequence"]["params"] == {}
+
+
+async def test_another_sequence_starts_from_its_defaults(client):
+    await call(
+        client, "select_sequence", session_key=client.key, source="pypulseq_examples", name="write_gre.py"
+    )
+    await call(client, "patch_state", session_key=client.key, patch={"sequence": {"params": {"n_x": 128}}})
+    r = await call(
+        client,
+        "patch_state",
+        session_key=client.key,
+        patch={
+            "sequence": {"func": "seq_mine", "sha256": PY, "name": "mine.py", "source": None, "url": None}
+        },
+    )
+    assert r["state"]["sequence"]["params"] == {}
+    r = await call(
+        client, "select_sequence", session_key=client.key, source="pypulseq_examples", name="write_gre.py"
+    )
+    assert r["sequence"]["params"] == {}
 
 
 async def test_sequence_params(client, gateway):
@@ -282,6 +327,12 @@ async def test_protocol_without_a_session(client):
     r = await call(client, "open_protocol", source="pypulseq_examples", name="write_gre.py")
     assert r["key"] is None and r["state"]["sequence"]["func"] == "main"
     r = await call(client, "open_protocol", sha256=PY)
-    assert r["state"]["sequence"] == {"sha256": PY, "type": "py", "name": "mine.py", "func": "seq_mine"}
+    assert r["state"]["sequence"] == {
+        "sha256": PY,
+        "type": "py",
+        "name": "mine.py",
+        "func": "seq_mine",
+        "params": {},
+    }
     with pytest.raises(ToolError, match="Give source and name"):
         await call(client, "open_protocol")

@@ -123,7 +123,9 @@ class SequenceCatalog(_Cached):
 
     async def check(self, choice: SourceSequence) -> None:
         """SequenceError unless `choice` is a sequence of its source as listed."""
-        if await self.resolve(choice.source, choice.name, choice.func) != choice:
+        if await self.resolve(choice.source, choice.name, choice.func) != choice.model_copy(
+            update={"params": {}}
+        ):
             raise SequenceError(f"{choice.name!r} in {choice.source!r} is not at {choice.url!r}.")
 
 
