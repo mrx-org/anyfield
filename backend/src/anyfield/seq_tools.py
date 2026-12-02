@@ -1,6 +1,7 @@
 """Sequence tools: browse the sequence sources and the caller's sequence files in the
-CAS and choose a sequence (sequence browser). With a session the choice is stored in
-its state (`sequence`); without one it goes back to the chat.
+CAS and choose a sequence (sequence browser), show its protocol (protocol). With a
+session the choice is stored in its state (`sequence`); without one it goes back to
+the chat.
 
 The sources, their sequences and the parameters of a sequence come from the MRX
 gateway's sequence tools (sequences.py)."""
@@ -24,6 +25,7 @@ from .phantoms import PhantomError
 from .sequences import SequenceCatalog, SequenceError
 
 SEQUENCE_APP_URI = "ui://anyfield/sequence-browser.html"
+PROTOCOL_APP_URI = "ui://anyfield/protocol.html"
 
 SourceArg = Annotated[str | None, Field(description="Sequence source, from list_sequence_sources")]
 SeqNameArg = Annotated[
@@ -178,7 +180,32 @@ def register(
         this returns the state."""
         return await ctx.opened(session_key)
 
+    @mcp.tool(app=AppConfig(resource_uri=PROTOCOL_APP_URI), annotations={"readOnlyHint": True})
+    async def open_protocol(
+        session_key: OptionalSessionKey = None,
+        source: SourceArg = None,
+        name: SeqNameArg = None,
+        func: FuncArg = None,
+        sha256: SeqSha256Arg = None,
+    ) -> dict[str, Any]:
+        """Show the protocol: the chosen sequence with its docstring and parameters
+        (defaults, types and docs, as get_sequence_params). Read only: the sequence is
+        chosen with select_sequence or in the sequence browser.
+        With a session: the session's sequence, leave out the other arguments.
+        Without a session: the protocol of any sequence, named as for select_sequence.
+        In clients without MCP Apps this returns the state."""
+        if session_key is not None:
+            if any(v is not None for v in (source, name, func, sha256)):
+                raise ToolError(
+                    "With a session the protocol shows the session's sequence: leave out source, "
+                    "name, func and sha256 (change it with select_sequence)."
+                )
+            return await ctx.opened(session_key)
+        choice = await resolve(catalog, files, source, name, func, sha256)
+        return {"key": None, "state": State(sequence=choice).model_dump()}
+
     app_html(mcp, SEQUENCE_APP_URI, "Sequence browser", "sequence-browser-app.html", ctx.base_url, static_dir)
+    app_html(mcp, PROTOCOL_APP_URI, "Protocol", "protocol-app.html", ctx.base_url, static_dir)
 
 
 async def check(catalog: SequenceCatalog, old: State, new: State) -> None:

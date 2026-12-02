@@ -246,3 +246,24 @@ async def test_sequence_browser_is_an_app(client):
     assert tool.meta["ui"]["resourceUri"] == "ui://anyfield/sequence-browser.html"
     r = await call(client, "open_sequence_browser", session_key=client.key)
     assert r["key"] == client.key and r["state"]["sequence"] is None
+
+
+async def test_protocol_is_an_app(client):
+    tool = next(t for t in await client.list_tools() if t.name == "open_protocol")
+    assert tool.meta["ui"]["resourceUri"] == "ui://anyfield/protocol.html"
+    await call(
+        client, "select_sequence", session_key=client.key, source="pypulseq_examples", name="write_gre.py"
+    )
+    r = await call(client, "open_protocol", session_key=client.key)
+    assert r["key"] == client.key and r["state"]["sequence"]["url"] == GRE_URL
+    with pytest.raises(ToolError, match="session's sequence"):
+        await call(client, "open_protocol", session_key=client.key, sha256=PY)
+
+
+async def test_protocol_without_a_session(client):
+    r = await call(client, "open_protocol", source="pypulseq_examples", name="write_gre.py")
+    assert r["key"] is None and r["state"]["sequence"]["func"] == "main"
+    r = await call(client, "open_protocol", sha256=PY)
+    assert r["state"]["sequence"] == {"sha256": PY, "type": "py", "name": "mine.py", "func": "seq_mine"}
+    with pytest.raises(ToolError, match="Give source and name"):
+        await call(client, "open_protocol")
