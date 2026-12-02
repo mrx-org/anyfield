@@ -65,7 +65,7 @@ Gespeichert als `p:<id>`, `n:<projekt>:<hash>`, `s:<key>`, `o:<owner>` (Projekt-
 | Phantom (BIfTI) | `list_phantom_collections`, `list_phantoms`, `list_phantom_tissues`, `select_phantom`, `set_phantom_property`, `get_phantom_maps`, `open_phantom_browser`, `open_phantom_preview` |
 | Einstellungen | `get_user_settings`, `set_user_settings` (pro Nutzer, siehe unten) |
 | Workspace | `open_workspace` (Anordnung im Zustandsfeld `layout`, geändert mit `patch_state`) |
-| Sequenz | `list_sequence_sources`, `get_default_sequence_sources`, `list_sequences`, `get_sequence_params`, `select_sequence`, `open_sequence_browser` (alles vom Gateway, siehe unten) |
+| Sequenz | `list_sequence_sources`, `get_default_sequence_sources`, `list_sequences`, `get_sequence_params`, `select_sequence`, `open_sequence_browser`, `open_protocol` (alles vom Gateway, siehe unten) |
 
 Der Session-Zustand ist ein kleines JSON nur mit der Auswahl, keine Daten:
 
@@ -118,11 +118,15 @@ die Datei liegt, bei einem Modul der Python-Pfad; `func` die Sequenzfunktion dar
 **Sequenz-Browser** (`sequence_browser`, `open_sequence_browser`) oder mit
 `select_sequence`. Er hat einen Reiter je Quelle (Dateien und ihre Funktionen als Baum,
 mit Suche, schmal horizontal scrollbar) und einen Reiter **CAS** (Dateiliste im Modus
-`sequence`: `.seq`, `.py`, `.ipynb`). Unter der Wahl stehen ihre **Eigenschaften**
-(zuklappbar): der erste Absatz des Docstrings und die Parameter mit Default, Typ und Doku
-im Tooltip (`get_sequence_params`; Typ `unknown`: kein einfacher Wert, bleibt beim
-Default). Eine CAS-`.py`/`.ipynb`, ohne Funktion gewählt (aus der Dateiliste), bekommt
-dort ihre Funktion. Parameter einstellen und bauen kommt später mit dem Simulationstool.
+`sequence`: `.seq`, `.py`, `.ipynb`). Eine CAS-`.py`/`.ipynb`, ohne Funktion gewählt
+(aus der Dateiliste), bekommt dort ihre Funktion.
+
+Das **Protokoll** (`protocol`, `open_protocol`) zeigt die gewählte Sequenz mit dem ersten
+Absatz ihres Docstrings und ihren Parametern, Default, Typ und Doku im Tooltip
+(`get_sequence_params`; Typ `unknown`: kein einfacher Wert, bleibt beim Default). Es zeigt
+nur an; gewählt wird im Sequenz-Browser. Mit Session ist es die Sequenz der Session; ohne
+gibt die KI die Sequenz wie bei `select_sequence` an (`source`, `name`, `func` oder
+`sha256`). Parameter einstellen und bauen kommt später mit dem Simulationstool.
 
 Quellen, Dateien und Parameter kommen von den Sequenz-Tools des Gateways
 (`seq_list_sources`, `seq_get_default_sources`, `seq_list_sequences`, `seq_get_params`;
@@ -136,7 +140,7 @@ Der **Workspace** (`workspace`, `open_workspace`) zeigt mehrere Tools in Panels
 ([dockview](https://dockview.dev)): als Reiter gestapelt, nebeneinander oder
 untereinander. Der Nutzer zieht Reiter und Trennlinien, schließt Panels und fügt Tools
 hinzu; die Anordnung steht im Zustand unter `layout` (`null`: die Standard-Anordnung,
-Phantom- und Sequenz-Browser links, visueller FOV-Planer, FOV-Planer). Die KI setzt sie
+Phantom- und Sequenz-Browser links, visueller FOV-Planer, rechts FOV-Planer und Protokoll). Die KI setzt sie
 mit `patch_state`, etwa um ein Ergebnis mit passenden Tools zu zeigen:
 
 ```json
