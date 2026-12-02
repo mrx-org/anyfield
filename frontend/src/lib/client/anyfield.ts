@@ -1,7 +1,7 @@
 import { phantomArgs, phantomKey } from "../phantom";
 import { isCasSequence, sequenceArgs } from "../sequence";
 import type { FileMode } from "../files";
-import type { CasSequenceFunctions, FovChange, History, PhantomChoice, PhantomCollection, PhantomMaps, PhantomTree, ProjectSummary, ScanGrid, SequenceChoice, SequenceFile, SequenceParams, SequenceSource, Session, StatePatch, UserFile, Vec3 } from "../types";
+import type { CasSequenceFunctions, FovChange, History, PhantomChoice, PhantomCollection, PhantomMaps, PhantomTree, ProjectSummary, ScanGrid, SequenceChoice, SequenceCode, SequenceFile, SequenceParams, SequenceSource, Session, StatePatch, UserFile, Vec3 } from "../types";
 import type { UserSettings } from "../settings.svelte";
 import type { Transport } from "./transport";
 
@@ -94,6 +94,8 @@ export class AnyfieldClient {
   getDefaultSequenceSources = () =>
     this.call<{ toml: string }>("get_default_sequence_sources").then((r) => r.toml);
   listSequences = (source: string) => this.call<SequenceFile[]>("list_sequences", { source });
+  /** The source text of a file of a source. */
+  getSequenceCode = (source: string, name: string) => this.call<SequenceCode>("get_sequence_code", { source, name });
   /** The functions of a .py or .ipynb file in the CAS. */
   listCasSequenceFunctions = (sha256: string) =>
     this.call<CasSequenceFunctions[]>("list_sequences", { sha256 }).then((r) => r[0] ?? { functions: [] });

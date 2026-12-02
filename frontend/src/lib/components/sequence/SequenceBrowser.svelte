@@ -5,8 +5,9 @@
   // sequences). Picking a sequence or a protocol (or a .seq file) makes it the
   // sequence (state field `sequence`); a file is never picked. There is always one:
   // without, the first sequence of the first source is chosen. A click on a sequence
-  // or protocol chooses it; a file of the source has a button for its source code,
-  // a sequence or protocol one for its docstring. Sources and files come
+  // or protocol chooses it; a file of the source has a button for its source code (an
+  // edited copy is saved to the CAS and chosen), a sequence or protocol one for its
+  // docstring. Sources and files come
   // from the MRX gateway's sequence tools; a CAS .py/.ipynb picked without function
   // gets its function picked here; its docstring and parameters are the protocol
   // tool's. "Sources" opens the sources as TOML text to edit.
@@ -38,6 +39,7 @@
   import type { CasSequenceFunctions, SequenceChoice, SequenceFile, SequenceSource } from "../../types";
   import FileList from "../files/FileList.svelte";
   import ToolFrame from "../ToolFrame.svelte";
+  import SequenceCode from "./SequenceCode.svelte";
   import SequenceDetail from "./SequenceDetail.svelte";
   import SourcesEditor from "./SourcesEditor.svelte";
   import AudioWaveform from "@lucide/svelte/icons/audio-waveform";
@@ -70,8 +72,10 @@
   let shownFor: string | null = null;
   /** The sources editor (TOML) is open. */
   let sourcesOpen = $state(false);
-  /** The entry whose docstring or code is shown in a dialog. */
-  let detail = $state<{ source: string; node: SeqNode; mode: "info" | "code" } | null>(null);
+  /** The sequence or protocol whose docstring is shown in a dialog. */
+  let detail = $state<{ source: string; node: SeqNode } | null>(null);
+  /** The file whose source code is open in the editor. */
+  let code = $state<{ source: string; file: SequenceFile } | null>(null);
   /** Choosing the default sequence is under way. */
   let defaulting = false;
 
@@ -241,13 +245,8 @@
     </button>
   </div>
   <SourcesEditor client={sel.client} bind:open={sourcesOpen} />
-  <SequenceDetail
-    client={sel.client}
-    source={detail?.source ?? ""}
-    node={detail?.node ?? null}
-    mode={detail?.mode ?? "info"}
-    onclose={() => (detail = null)}
-  />
+  <SequenceDetail client={sel.client} source={detail?.source ?? ""} node={detail?.node ?? null} onclose={() => (detail = null)} />
+  <SequenceCode {sel} source={code?.source ?? ""} file={code?.file ?? null} onclose={() => (code = null)} />
 
   {#if tab}
     <Tabs value={tab} onValueChange={(d) => (tab = d.value)}>
@@ -364,7 +363,8 @@
      The source code belongs to a file of the source, the docstring to a function. -->
 {#snippet actions(source: string, node: SeqNode, indexPath: number[])}
   <span class="ml-auto flex shrink-0 items-center gap-0.5">
-    {#if node.kind === "file" && indexPath.length === 1}
+    {#if node.kind === "file" && node.file && indexPath.length === 1}
+      {@const file = node.file}
       <button
         type="button"
         class="btn-icon size-6 p-0 text-muted hover:preset-tonal"
@@ -372,7 +372,7 @@
         title={m.seq_code()}
         onclick={(e) => {
           e.stopPropagation();
-          detail = { source, node, mode: "code" };
+          code = { source, file };
         }}
         onkeydown={(e) => e.stopPropagation()}
       >
@@ -387,7 +387,7 @@
         title={m.seq_info()}
         onclick={(e) => {
           e.stopPropagation();
-          detail = { source, node, mode: "info" };
+          detail = { source, node };
         }}
         onkeydown={(e) => e.stopPropagation()}
       >

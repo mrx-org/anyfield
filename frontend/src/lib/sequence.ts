@@ -36,6 +36,20 @@ export function sameSequence(a: SequenceChoice | null | undefined, b: SequenceCh
   return where(a) === where(b) && (a.func ?? null) === (b.func ?? null);
 }
 
+/** The CAS name of an edited copy of a source file (the extension tells its kind). */
+export const editedName = (name: string) => (casSeqType(name) ? name : `${name}.py`);
+
+/**
+ * The function to choose in an edited copy of the file at `url`: the one chosen
+ * before if it was from that file and is still there, else the only one; null
+ * leaves it to the user.
+ */
+export function editedFunc(functions: string[], previous: SequenceChoice | null, url: string): string | null {
+  const before = previous && !isCasSequence(previous) && previous.url === url ? previous.func : null;
+  if (before && functions.includes(before)) return before;
+  return functions.length === 1 ? functions[0] : null;
+}
+
 /** Where a sequence comes from, for display: its source, or "CAS · <hash>". */
 export const sequenceSource = (s: SequenceChoice) => (isCasSequence(s) ? `CAS · ${s.sha256.slice(0, 12)}…` : s.source);
 

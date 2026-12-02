@@ -5,6 +5,8 @@ import {
   branchIds,
   casSequence,
   docSummary,
+  editedFunc,
+  editedName,
   firstChoosable,
   formatDefault,
   nodeChoice,
@@ -32,6 +34,17 @@ describe("casSequence", () => {
   it("takes only sequence files", () => {
     expect(casSequence({ sha256: "b", name: "x.ipynb" })?.type).toBe("ipynb");
     expect(casSequence({ sha256: "b", name: "x.zip" })).toBeNull();
+  });
+});
+
+describe("editedName and editedFunc", () => {
+  it("names the copy and keeps the function chosen in the file", () => {
+    expect(editedName("a.py")).toBe("a.py");
+    expect(editedName("mrseq.sequences.epi2d_se")).toBe("mrseq.sequences.epi2d_se.py");
+    expect(editedFunc(["seq_a", "seq_b"], source, source.url)).toBe("seq_a");
+    expect(editedFunc(["seq_b"], source, source.url)).toBe("seq_b");
+    expect(editedFunc(["seq_a", "seq_b"], source, "u/other.py")).toBeNull();
+    expect(editedFunc(["seq_a", "seq_b"], null, source.url)).toBeNull();
   });
 });
 

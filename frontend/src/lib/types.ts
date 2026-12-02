@@ -72,6 +72,17 @@ export interface SequenceFile {
 }
 
 /** The sequence functions of a .py or .ipynb file in the CAS (`list_sequences` with sha256). */
+/** The source text of a sequence file of a source (`get_sequence_code`). */
+export interface SequenceCode {
+  name: string;
+  type: SequenceFile["type"];
+  url: string;
+  /** The file; a notebook's JSON. */
+  text: string;
+  /** A notebook's code cells as one Python script. */
+  script?: string;
+}
+
 export interface CasSequenceFunctions {
   functions: string[];
   docs?: Record<string, string>;
