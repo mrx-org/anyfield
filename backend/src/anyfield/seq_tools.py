@@ -151,6 +151,18 @@ def register(
         choice = await resolve(catalog, files, source, name, func, sha256)
         return {"sequence": choice.model_dump(), **await guard(catalog.params(choice))}
 
+    @mcp.tool(annotations={"readOnlyHint": True})
+    async def get_sequence_code(
+        source: Annotated[str, Field(description="From list_sequence_sources")],
+        name: Annotated[str, Field(description="File name in `source`, from list_sequences")],
+    ) -> dict[str, Any]:
+        """The source text of a sequence file of a source: `name`, `type`, `url` (pinned),
+        `text` (the file; a notebook's JSON) and for a notebook `script` (its code cells
+        as one Python script). An edited copy becomes a sequence of its own once it is
+        uploaded to the CAS (create_file_upload_url) and chosen by its sha256. A CAS
+        file needs none of this: download it. Read, nothing is run."""
+        return await guard(catalog.code(source, name))
+
     @mcp.tool
     async def select_sequence(
         session_key: OptionalSessionKey = None,

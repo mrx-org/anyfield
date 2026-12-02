@@ -2,7 +2,8 @@
 the sources (`seq_list_sources`: GitHub folders, single files, Python packages; their
 registry as TOML text from `seq_get_default_sources`), the
 files of a source or of one CAS file with their sequence functions
-(`seq_list_sequences`) and the parameters of a function (`seq_get_params`). anyfield
+(`seq_list_sequences`), the parameters of a function (`seq_get_params`) and the source
+text of a file (`seq_get_code`). anyfield
 keeps no sequences of its own; it only shows what the gateway returns. Building a
 .seq (`seq_build`) is for the simulation tool, not the browser.
 """
@@ -76,14 +77,32 @@ class SequenceCatalog(_Cached):
         answer = await self._cached("seq_get_params", {**where, "func": seq.func})
         return {"doc": answer.get("doc"), "params": list(answer.get("params", []))}
 
+    async def code(self, source: str, name: str) -> dict[str, Any]:
+        """The source text of file `name` in `source` (`seq_get_code`): `{name, type,
+        url, text}`, a notebook also `script` (its code cells as one script)."""
+        f = await self._file(source, name)
+        answer = await self._cached("seq_get_code", {"source": source, "url": f["url"]})
+        got = (answer.get("files") if isinstance(answer, dict) else None) or [{}]
+        text = got[0].get("text")
+        if not isinstance(text, str):
+            raise SequenceError(
+                f"{name!r} in {source!r}: {got[0].get('error') or 'the gateway sent no source text'}"
+            )
+        out = {"name": name, "type": f["type"], "url": f["url"], "text": text}
+        if isinstance(got[0].get("script"), str):
+            out["script"] = got[0]["script"]
+        return out
+
+    async def _file(self, source: str, name: str) -> dict[str, Any]:
+        match = [f for f in await self.sequences(source) if f["name"] == name]
+        if not match:
+            raise SequenceError(f"No file {name!r} in sequence source {source!r}.")
+        return match[0]
+
     async def resolve(self, source: str, name: str, func: str | None) -> SourceSequence:
         """The sequence `func` of file `name` in `source`, or SequenceError. Without
         `func`, a file with exactly one function means that one."""
-        files = await self.sequences(source)
-        match = [f for f in files if f["name"] == name]
-        if not match:
-            raise SequenceError(f"No file {name!r} in sequence source {source!r}.")
-        f = match[0]
+        f = await self._file(source, name)
         if f.get("error"):
             raise SequenceError(f"{name!r} in {source!r} cannot be read: {f['error']}")
         return SourceSequence(

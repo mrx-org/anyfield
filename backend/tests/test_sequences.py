@@ -85,6 +85,14 @@ class FakeGateway:
             if arguments["source"] not in FILES:
                 raise ToolError("Unknown source")
             return {"result": FILES[arguments["source"]]}
+        if tool == "seq_get_code":
+            if arguments["url"] == "https://x/broken.py":
+                return {"files": [{"name": "broken.py", "error": "larger than 1 MB"}]}
+            return {
+                "files": [
+                    {"name": "write_gre.py", "type": "py", "url": arguments["url"], "text": "def main(): ..."}
+                ]
+            }
         if tool == "seq_get_params":
             return {"func": arguments["func"], "doc": "Create a GRE.", "params": PARAMS}
         raise ToolError(tool)
@@ -227,6 +235,16 @@ async def test_sequence_params(client, gateway):
     assert gateway.calls[-1] == ("seq_get_params", {"sha256": PY, "func": "seq_mine"})
     r = await call(client, "get_sequence_params", sha256=SEQ, name="my.seq")
     assert r["params"] == [] and r["doc"] is None
+
+
+async def test_sequence_code(client, gateway):
+    r = await call(client, "get_sequence_code", source="pypulseq_examples", name="write_gre.py")
+    assert r == {"name": "write_gre.py", "type": "py", "url": GRE_URL, "text": "def main(): ..."}
+    assert gateway.calls[-1] == ("seq_get_code", {"source": "pypulseq_examples", "url": GRE_URL})
+    with pytest.raises(ToolError, match="larger than 1 MB"):
+        await call(client, "get_sequence_code", source="pypulseq_examples", name="broken.py")
+    with pytest.raises(ToolError, match="No file"):
+        await call(client, "get_sequence_code", source="pypulseq_examples", name="nope.py")
 
 
 async def test_without_gateway(as_user):
