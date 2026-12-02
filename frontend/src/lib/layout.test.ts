@@ -69,7 +69,7 @@ describe("layoutPatch", () => {
 describe("withPanel", () => {
   it("adds a tab to the first stack and shows it", () => {
     const l = withPanel(DEFAULT_LAYOUT, { id: "n", tool: "session" });
-    expect(panelsOf(l).map((p) => p.id)).toEqual(["phantom", "n", "sequence", "viewer", "planner"]);
+    expect(panelsOf(l).map((p) => p.id)).toEqual(["phantom", "n", "sequence", "viewer", "planner", "protocol"]);
     expect(withPanel({ root: null }, { id: "n", tool: "session" })).toEqual({ root: { tabs: [{ id: "n", tool: "session" }] } });
   });
 });

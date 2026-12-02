@@ -18,7 +18,10 @@ export const DEFAULT_LAYOUT: Layout = {
         children: [{ tabs: [{ id: "phantom", tool: "phantom_browser" }] }, { tabs: [{ id: "sequence", tool: "sequence_browser" }] }],
       },
       { tabs: [{ id: "viewer", tool: "fov_viewer" }] },
-      { tabs: [{ id: "planner", tool: "fov_planner" }] },
+      {
+        split: "column",
+        children: [{ tabs: [{ id: "planner", tool: "fov_planner" }] }, { tabs: [{ id: "protocol", tool: "protocol" }] }],
+      },
     ],
   },
 };
