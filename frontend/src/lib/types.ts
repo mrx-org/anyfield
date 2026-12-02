@@ -34,6 +34,8 @@ export interface SourceSequence {
   url: string;
   name: string;
   func?: string | null;
+  /** Parameter values that differ from the function's defaults; missing: all defaults. */
+  params?: Record<string, unknown>;
 }
 
 /** A sequence file in the gateway's CAS. The hash is the permission. */
@@ -42,6 +44,7 @@ export interface CasSequence {
   type: SeqType;
   name: string;
   func?: string | null;
+  params?: Record<string, unknown>;
 }
 
 export type SequenceChoice = SourceSequence | CasSequence;
@@ -181,6 +184,8 @@ export type StatePatch = {
     type?: SeqType;
     name?: string;
     func?: string | null;
+    /** Per parameter: its value, or null back to the default. */
+    params?: Record<string, unknown> | null;
   } | null;
   /** Merge patch: `layoutPatch` nulls the fields of the other kind of root node. */
   layout?: { root?: Record<string, unknown> | null } | null;

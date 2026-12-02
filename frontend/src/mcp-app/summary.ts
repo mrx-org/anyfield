@@ -49,9 +49,12 @@ export function sequenceSummary(s: State): string {
   return s.sequence ? `Chosen sequence: ${describeSequence(s.sequence)}.` : "No sequence chosen.";
 }
 
-/** What the protocol hands back to the chat. */
+/** What the protocol hands back to the chat: the sequence and the values that differ from its defaults. */
 export function protocolSummary(s: State): string {
-  return s.sequence ? `Protocol of ${describeSequence(s.sequence)}.` : "Protocol: no sequence chosen.";
+  if (!s.sequence) return "Protocol: no sequence chosen.";
+  const params = s.sequence.params ?? {};
+  const set = Object.keys(params).length ? ` with ${JSON.stringify(params)}` : " with its defaults";
+  return `Protocol of ${describeSequence(s.sequence)}${set}.`;
 }
 
 /** What the workspace hands back to the chat: its state, with the arrangement. */

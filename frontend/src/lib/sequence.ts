@@ -20,14 +20,14 @@ export const casSequence = (f: Pick<UserFile, "sha256" | "name">): CasSequence |
 };
 
 /**
- * The state patch that makes `s` the sequence. A merge patch merges objects, so the
- * fields of the other kind are removed explicitly (null), and so is a function the
- * new one lacks.
+ * The state patch that makes `s` the sequence, with its defaults. A merge patch merges
+ * objects, so the fields of the other kind are removed explicitly (null), and so are a
+ * function the new one lacks and the parameter values of the one before.
  */
 export const sequencePatch = (s: SequenceChoice): NonNullable<StatePatch["sequence"]> =>
   isCasSequence(s)
-    ? { sha256: s.sha256, type: s.type, name: s.name, func: s.func ?? null, source: null, url: null }
-    : { source: s.source, type: s.type, url: s.url, name: s.name, func: s.func ?? null, sha256: null };
+    ? { sha256: s.sha256, type: s.type, name: s.name, func: s.func ?? null, params: null, source: null, url: null }
+    : { source: s.source, type: s.type, url: s.url, name: s.name, func: s.func ?? null, params: null, sha256: null };
 
 /** The same sequence (file and function)? */
 export function sameSequence(a: SequenceChoice | null | undefined, b: SequenceChoice | null | undefined): boolean {
