@@ -8,6 +8,9 @@
 export interface Transport {
   /** Calls an MCP tool; resolves with its structured result, rejects with ToolCallError. */
   callTool(name: string, args?: Record<string, unknown>): Promise<unknown>;
+  /** Sent with every call as `_meta`, for the session's log (see `callMeta`): which
+   * app calls, which page or app instance, which session it shows. */
+  readonly context?: CallContext;
   /** In a chat (MCP App): post a message as the user. Absent elsewhere. */
   sendToChat?(text: string): Promise<void>;
   /** In a chat: tell the model something without a message (replaces the last). */
@@ -18,6 +21,30 @@ export interface Transport {
   fullscreen?(): { available: boolean; active: boolean };
   /** In a chat: ask the host for fullscreen (true) or back inline (false). */
   setFullscreen?(on: boolean): Promise<void>;
+}
+
+/** Who calls, for the server's call log (`get_session_log`). */
+export interface CallContext {
+  /** The anyfield app or tool, e.g. `fov_viewer` (absent on the website: one page, many panels). */
+  tool?: string;
+  /** One random id per page or MCP App, to tell two of them apart. */
+  instance: string;
+  /** The session the page or app shows: calls without a `session_key` (e.g. the maps) are logged there. */
+  session?: string | null;
+}
+
+export const newCallContext = (tool?: string): CallContext => ({
+  ...(tool ? { tool } : {}),
+  instance: Math.random().toString(36).slice(2, 10),
+});
+
+/** `_meta` of a tool call: the client's name and the call context. */
+export function callMeta(client: string, ctx?: CallContext): Record<string, string> {
+  const meta: Record<string, string> = { "anyfield/client": client };
+  if (ctx?.tool) meta["anyfield/tool"] = ctx.tool;
+  if (ctx?.instance) meta["anyfield/instance"] = ctx.instance;
+  if (ctx?.session) meta["anyfield/session"] = ctx.session;
+  return meta;
 }
 
 export class ToolCallError extends Error {

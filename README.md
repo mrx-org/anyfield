@@ -53,6 +53,38 @@ in diesen Baum, wie ein Git-Branch, mit Farbe; ein Projekt hat beliebig viele.
 
 Gespeichert als `p:<id>`, `n:<projekt>:<hash>`, `s:<key>`, `o:<owner>` (Projekt-IDs).
 
+## Log der Aufrufe (Debugging)
+
+Jeder Tool-Aufruf für eine Session landet im **Log ihres Projekts**, egal ob von der
+Website, einer MCP App oder einer KI (`calllog.py`, eine FastMCP-Middleware). Ein Eintrag
+nennt `tool`, `args` (ohne Key, je Argument höchstens 2000 Zeichen), `actor` (wie im
+Verlauf), `app` und `instance` (welche anyfield-App, welche Seite), `ms`, `rev`, `change`
+(geänderte Schlüssel), `node` (der Zustand im Verlauf, zu dem der Aufruf führte), `gateway`
+(die Aufrufe ans Gateway mit Dauer und Fehler) und `error` (mit `stack`, wenn es kein
+`ToolError` war).
+
+- Die Session eines Aufrufs ist sein `session_key`, sonst die Session, die die aufrufende
+  Seite oder App zeigt: Frontend schickt sie in `_meta` mit (`anyfield/session`, dazu
+  `anyfield/tool`, `anyfield/instance`; `CallContext` in `src/lib/client/transport.ts`).
+  So landen auch Aufrufe ohne Key im Log, z. B. `get_phantom_maps`. Ohne Session wird nichts
+  geloggt. Im Web-Workspace teilen sich die Panels eine Seite: welches Panel einen
+  `patch_state` auslöste, zeigt nur `change`.
+- Derselbe Aufruf kurz hintereinander (gleiches Tool, Akteur, Instanz, Ergebnis, < 5 s) ist
+  ein Eintrag mit `count`: ein FOV-Ziehen ist eine Zeile. Polls fehlen (`get_state` mit
+  `known_rev`, `get_history` aus der UI, das Log selbst).
+- **Ereignisse** ohne Tool-Aufruf meldet die UI mit `log_event` (`error`, `warning`, `info`,
+  `action`): nicht abgefangene Fehler im Browser, Karten, die NiiVue nicht laden konnte, der
+  Wechsel der Ebene im Viewer (`src/lib/events.ts`, `report()`; höchstens 30 pro Minute).
+  Eine KI kann so auch notieren, was sie vorhat.
+- Lesen: `get_session_log` (eigene Session oder `all_sessions`, Filter `tool`, `actor`,
+  `errors_only`; mit `cursor` nur Neues, mit `before` ältere). Anzeigen: `open_log_viewer`
+  bzw. Workspace-Panel `log_viewer`, live, mit Filter, Details und Sprung zum Zustand.
+- Gespeichert im Modal Dict `anyfield-logs`, nicht auf dem Volume: Chunks
+  `lc:<projekt>:<n>` zu 100 Einträgen, höchstens 100 pro Projekt; Einträge verfallen nach
+  7 Tagen ohne Zugriff. Jeder Container belegt seine Chunks atomar und schreibt sie höchstens
+  einmal pro Sekunde. Mit dem Projekt wird auch sein Log gelöscht. Kein Teil des
+  Session-Zustands, daher keine Migration.
+
 ## Tools
 
 | Tool | Tools |
@@ -64,6 +96,7 @@ Gespeichert als `p:<id>`, `n:<projekt>:<hash>`, `s:<key>`, `o:<owner>` (Projekt-
 | FOV-Planer | `set_fov`, `move_fov`, `rotate_fov`, `open_fov_planner`, `open_fov_viewer` |
 | Phantom (BIfTI) | `list_phantom_collections`, `list_phantoms`, `list_phantom_tissues`, `select_phantom`, `set_phantom_property`, `get_phantom_maps`, `open_phantom_browser`, `open_phantom_preview` |
 | Einstellungen | `get_user_settings`, `set_user_settings` (pro Nutzer, siehe unten) |
+| Log | `get_session_log`, `log_event`, `open_log_viewer` (siehe oben) |
 | Workspace | `open_workspace` (Anordnung im Zustandsfeld `layout`, geändert mit `patch_state`) |
 | Sequenz | `list_sequence_sources`, `get_default_sequence_sources`, `list_sequences`, `get_sequence_params`, `get_sequence_code`, `select_sequence`, `open_sequence_browser`, `open_protocol` (alles vom Gateway, siehe unten) |
 
@@ -261,6 +294,8 @@ backend/   Python (uv), FastMCP, Modal
   src/anyfield/migrations.py Migrationen gespeicherter Sessions (Schema-Versionen)
   src/anyfield/projects.py   Projekte, Sessions, Schreibpfad mit Verlauf (Undo, Redo, Abzweigen)
   src/anyfield/history.py    Hash, geänderte Schlüssel, Zusammenfassen (rein)
+  src/anyfield/calllog.py    Log der Aufrufe: Middleware, Speicher (Chunks), Lesen mit Cursor
+  src/anyfield/log_tools.py  Log-Tools (lesen, Ereignis, Log Viewer)
   src/anyfield/phantoms.py   Katalog und Karten vom Gateway, FOV → Scan-Raster
   src/anyfield/phantom_tools.py  Phantom-Tool
   src/anyfield/sequences.py  Sequenz-Quellen, Dateien und Parameter vom Gateway
@@ -275,6 +310,7 @@ frontend/  Svelte 5, TypeScript, Vite, NiiVue, Skeleton (UI), Lucide (Icons)
   src/lib/components/phantom/  Phantom-Browser, Phantom-Vorschau, Viewer-Baustein PhantomViewer
   src/lib/components/session/  Zustands-Editor (JSON, Tool `state`)
   src/lib/components/history/  History-Tool (Graph aus src/lib/history.ts)
+  src/lib/components/log/    Log Viewer (Helfer in src/lib/log.ts, Ereignisse aus src/lib/events.ts)
   src/lib/components/files/    Datei-Upload, Dateiliste, Dateimanager
   src/lib/components/sequence/ Sequenz-Browser
   src/lib/components/workspace/ Workspace (dockview), Verzeichnis der Tools in src/lib/tools.ts,

@@ -1,7 +1,7 @@
 import { phantomArgs, phantomKey } from "../phantom";
 import { isCasSequence, sequenceArgs } from "../sequence";
 import type { FileMode } from "../files";
-import type { CasSequenceFunctions, FovChange, History, PhantomChoice, PhantomCollection, PhantomMaps, PhantomTree, ProjectSummary, ScanGrid, SequenceChoice, SequenceCode, SequenceFile, SequenceParams, SequenceSource, Session, StatePatch, UserFile, Vec3 } from "../types";
+import type { CasSequenceFunctions, FovChange, History, LogEntry, LogEvent, PhantomChoice, PhantomCollection, PhantomMaps, PhantomTree, ProjectSummary, ScanGrid, SequenceChoice, SequenceCode, SequenceFile, SequenceParams, SequenceSource, Session, SessionLog, SessionLogQuery, StatePatch, UserFile, Vec3 } from "../types";
 import type { UserSettings } from "../settings.svelte";
 import type { Transport } from "./transport";
 
@@ -42,6 +42,12 @@ export class AnyfieldClient {
   undo = (key: string) => this.call<Session>("undo", { session_key: key });
   redo = (key: string) => this.call<Session>("redo", { session_key: key });
   gotoState = (key: string, state: string) => this.call<Session>("goto_state", { session_key: key, state });
+
+  // The session's log of tool calls and events (session key only)
+  getSessionLog = (key: string, query: SessionLogQuery = {}) =>
+    this.call<SessionLog>("get_session_log", { session_key: key, ...query });
+  logEvent = (key: string, event: LogEvent, message: string, detail?: unknown) =>
+    this.call<LogEntry>("log_event", { session_key: key, event, message, ...(detail !== undefined ? { detail } : {}) });
 
   // Session state (session key only)
   getState = (key: string, knownRev?: number) =>

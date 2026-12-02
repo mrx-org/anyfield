@@ -1,13 +1,19 @@
 import type { App } from "@modelcontextprotocol/ext-apps";
-import { type Transport, unwrapResult } from "./transport";
+import { type CallContext, callMeta, newCallContext, type Transport, unwrapResult } from "./transport";
 
 /** Inside an MCP App iframe: tool calls go through the host's connection. */
 export class McpAppTransport implements Transport {
-  /** `client`: the app's name, sent along for the history (the host's own name comes too). */
+  readonly context: CallContext;
+
+  /** `client`: the app's name, sent along for the history (the host's own name comes too).
+   * `tool`: the app's tool (e.g. fov_viewer), for the session's log. */
   constructor(
     private app: App,
     private client?: string,
-  ) {}
+    tool?: string,
+  ) {
+    this.context = newCallContext(tool);
+  }
 
   async callTool(name: string, args: Record<string, unknown> = {}): Promise<unknown> {
     // postMessage cannot clone Svelte state proxies: send plain JSON
@@ -15,7 +21,7 @@ export class McpAppTransport implements Transport {
     const result = await this.app.callServerTool({
       name,
       arguments: plain,
-      ...(this.client ? { _meta: { "anyfield/client": this.client } } : {}),
+      ...(this.client ? { _meta: callMeta(this.client, this.context) } : {}),
     });
     return unwrapResult(name, result as Parameters<typeof unwrapResult>[1]);
   }

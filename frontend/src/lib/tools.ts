@@ -14,6 +14,7 @@ import ScanEye from "@lucide/svelte/icons/scan-eye";
 import SlidersHorizontal from "@lucide/svelte/icons/sliders-horizontal";
 import GitGraph from "@lucide/svelte/icons/git-graph";
 import ListChecks from "@lucide/svelte/icons/list-checks";
+import ScrollText from "@lucide/svelte/icons/scroll-text";
 import Upload from "@lucide/svelte/icons/upload";
 import FileList from "./components/files/FileList.svelte";
 import FileManager from "./components/files/FileManager.svelte";
@@ -21,6 +22,7 @@ import FileUpload from "./components/files/FileUpload.svelte";
 import FovPlanner from "./components/fov/FovPlanner.svelte";
 import FovViewer from "./components/fov/FovViewer.svelte";
 import History from "./components/history/History.svelte";
+import LogViewer from "./components/log/LogViewer.svelte";
 import PhantomBrowser from "./components/phantom/PhantomBrowser.svelte";
 import PhantomPreview from "./components/phantom/PhantomPreview.svelte";
 import Protocol from "./components/protocol/Protocol.svelte";
@@ -58,4 +60,5 @@ export const TOOLS: Record<string, ToolDef> = {
   file_upload: tool(m.tool_file_upload, Upload, FileUpload),
   history: tool(m.tool_history, GitGraph, History, true),
   state: tool(m.tool_state, Braces, SessionEditor, true),
+  log_viewer: tool(m.tool_log_viewer, ScrollText, LogViewer, true),
 };

@@ -17,12 +17,15 @@
   import { toaster } from "../lib/toast";
   import { SessionStore } from "../lib/state/session.svelte";
   import type { ProjectSummary } from "../lib/types";
+  import { bindSession, reportUncaughtErrors } from "../lib/events";
   import { formatDateTime, i18n } from "../lib/i18n.svelte";
   import { applyPrefs, loadPrefs, prefs } from "../lib/settings.svelte";
   import { m } from "../paraglide/messages.js";
 
   const transport = new McpHttpTransport();
   const client = new AnyfieldClient(transport);
+  // Errors the page does not catch go to the session's log
+  reportUncaughtErrors();
 
   let path = $state(location.pathname);
   let projects = $state<ProjectSummary[] | null>(null);
@@ -37,6 +40,9 @@
   // The file manager needs a Selection: the session's (a .zip can become its
   // phantom), else a local one
   const filesSel = $derived(store ?? new LocalSelection(client));
+
+  // The session this page shows: named in every tool call, for its log
+  $effect(() => bindSession(client, sessionKey));
 
   $effect(() => {
     if (!sessionKey) return;

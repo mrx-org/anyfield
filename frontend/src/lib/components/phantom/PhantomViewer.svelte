@@ -25,6 +25,7 @@
   import Histogram from "./Histogram.svelte";
   import { boxAxisAlong, fovMesh, rotateAboutWorldAxis, rotationMatrix } from "../../geometry/fov";
   import { logHistogram } from "../../histogram";
+  import { describeError, report } from "../../events";
   import { niftiName } from "../../state/maps.svelte";
   import { cssRgba, theme } from "../../theme.svelte";
   import type { Fov, PhantomMaps, Plane, Vec3 } from "../../types";
@@ -183,7 +184,12 @@
         }
         nv?.drawScene();
       })
-      .catch((e) => (loadError = e instanceof Error ? e.message : String(e)));
+      .catch((e) => {
+        loadError = e instanceof Error ? e.message : String(e);
+        // Loaded straight from the gateway, so only the browser sees this fail
+        const { message, detail } = describeError(e);
+        report("error", `viewer: loading the map failed: ${message}`, { url, ...detail });
+      });
   });
 
   $effect(() => {
@@ -496,7 +502,11 @@
         class="select min-w-0 flex-1 text-xs"
         aria-label={m.viewer_plane()}
         value={plane}
-        onchange={(e) => (plane = e.currentTarget.value as Plane)}
+        onchange={(e) => {
+          plane = e.currentTarget.value as Plane;
+          // The plane is per viewer, not in the state: only the log shows it
+          report("action", `viewer: plane ${plane}`);
+        }}
       >
         {#each PLANES as p (p.key)}<option value={p.key}>{p.label()}</option>{/each}
       </select>

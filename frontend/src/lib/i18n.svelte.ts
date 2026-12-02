@@ -56,5 +56,8 @@ export const formatSignificant = (v: number, significant: number) =>
 export const formatDateTime = (d: Date) =>
   d.toLocaleString(i18n.locale, { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" });
 
+/** A time of day with seconds (e.g. in the log). */
+export const formatTime = (d: Date) => d.toLocaleTimeString(i18n.locale, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
 /** Compare two strings as the UI's language sorts them. */
 export const compareText = (a: string, b: string) => a.localeCompare(b, i18n.locale);

@@ -291,3 +291,60 @@ export interface FovChange {
   fov: Fov;
   summary: string;
 }
+
+/** A gateway call made for a tool call, in the log. */
+export interface LogGatewayCall {
+  tool: string;
+  args: Record<string, unknown>;
+  ms: number;
+  error?: string;
+}
+
+/** An entry of a session's log (`get_session_log`): a tool call or an event the UI reported. */
+export interface LogEntry {
+  id: string;
+  kind: "call" | "event";
+  /** Seconds since the epoch; `end` of the last one when `count` > 1. */
+  time: number;
+  end?: number;
+  session: string;
+  actor: string;
+  /** The anyfield app or tool that called, and its page or app instance. */
+  app?: string;
+  instance?: string;
+  /** The same call repeated within seconds. */
+  count?: number;
+  // A call
+  tool?: string;
+  args?: Record<string, unknown>;
+  ms?: number;
+  rev?: number;
+  change?: string[];
+  node?: string;
+  new_session?: string;
+  gateway?: LogGatewayCall[];
+  gateway_more?: number;
+  error?: string;
+  stack?: string;
+  // An event
+  event?: LogEvent;
+  message?: string;
+  detail?: unknown;
+}
+
+export type LogEvent = "error" | "warning" | "info" | "action";
+
+/** An answer of `get_session_log`: oldest first; `cursor` for what comes next, `older` to page back. */
+export interface SessionLog {
+  entries: LogEntry[];
+  cursor: string | null;
+  older: number | null;
+}
+
+export interface SessionLogQuery {
+  cursor?: string;
+  before?: number;
+  limit?: number;
+  all_sessions?: boolean;
+  errors_only?: boolean;
+}

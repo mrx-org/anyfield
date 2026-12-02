@@ -6,7 +6,7 @@ import type {
   OAuthClientMetadata,
   OAuthTokens,
 } from "@modelcontextprotocol/sdk/shared/auth.js";
-import { type Transport, unwrapResult } from "./transport";
+import { type CallContext, callMeta, newCallContext, type Transport, unwrapResult } from "./transport";
 
 // v2: AuthKit. Older entries (GitHub OAuth app) are not reused.
 const STORE_PREFIX = "anyfield.oauth.v2.";
@@ -31,6 +31,7 @@ export class McpHttpTransport implements Transport {
   private client: Client | null = null;
   private http: StreamableHTTPClientTransport | null = null;
   readonly auth: BrowserOAuthProvider;
+  readonly context: CallContext = newCallContext();
 
   constructor(private serverUrl: URL = new URL("/mcp", location.origin)) {
     this.auth = new BrowserOAuthProvider(new URL("/", location.origin).href);
@@ -48,8 +49,8 @@ export class McpHttpTransport implements Transport {
   async callTool(name: string, args: Record<string, unknown> = {}): Promise<unknown> {
     const client = await this.connect();
     try {
-      // Who calls, for the history (the server forgets `initialize` between requests)
-      const result = await client.callTool({ name, arguments: args, _meta: { "anyfield/client": "anyfield-web" } });
+      // Who calls, for the history and the log (the server forgets `initialize` between requests)
+      const result = await client.callTool({ name, arguments: args, _meta: callMeta("anyfield-web", this.context) });
       return unwrapResult(name, result as Parameters<typeof unwrapResult>[1]);
     } catch (e) {
       if (e instanceof UnauthorizedError) throw new LoginRedirect();

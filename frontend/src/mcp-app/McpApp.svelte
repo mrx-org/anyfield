@@ -19,6 +19,7 @@
   import type { Selection } from "../lib/state/selection";
   import { SessionStore } from "../lib/state/session.svelte";
   import type { Session, State } from "../lib/types";
+  import { bindSession, reportUncaughtErrors } from "../lib/events";
   import { i18n } from "../lib/i18n.svelte";
   import { applyPrefs, chatTheme, loadPrefs, prefs } from "../lib/settings.svelte";
   import { m } from "../paraglide/messages.js";
@@ -43,8 +44,10 @@
   const app = new App({ name, version: "0.1.0" });
   // Everything towards the chat goes through the transport, as in the components
   // svelte-ignore state_referenced_locally
-  const transport = new McpAppTransport(app, name);
+  const transport = new McpAppTransport(app, name, toolName);
   const client = new AnyfieldClient(transport);
+  // Errors the app does not catch go to the session's log
+  reportUncaughtErrors();
   let sel = $state<Selection | null>(null);
   /** The tool call's arguments but the session key: options of the tool (e.g. mode). */
   let options = $state<Record<string, unknown>>({});
@@ -65,6 +68,8 @@
   function openSession(key: string) {
     if (sel?.sessionKey === key) return;
     if (sel instanceof SessionStore) sel.stop();
+    // Named in every tool call, for the session's log
+    bindSession(client, key);
     const store = new SessionStore(client, key);
     // The history tool switches sessions: in the chat, this app shows the other one
     store.navigate = openSession;
