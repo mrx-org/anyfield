@@ -1,15 +1,17 @@
 <script lang="ts" module>
-  export type CodeLanguage = "json" | "toml";
+  export type CodeLanguage = "json" | "toml" | "python" | "text";
 </script>
 
 <script lang="ts">
   // The page's text editor (CodeMirror 6), one for every text to edit: the session's
-  // state (JSON), the sequence sources (TOML). Line numbers, brackets, undo, search,
+  // state (JSON), the sequence sources (TOML), a sequence's source code (Python, a
+  // notebook's JSON, a .seq as plain text). Line numbers, brackets, undo, search,
   // and syntax highlighting. JSON also marks syntax errors in the text. TOML uses the
   // CodeMirror 5 tokenizer from legacy-modes; CodeMirror ships no Lezer grammar for it.
   // `value` sets the text from outside (e.g. after a reload); what the user types
   // goes out through `onchange`.
   import { json, jsonParseLinter } from "@codemirror/lang-json";
+  import { python } from "@codemirror/lang-python";
   import { StreamLanguage } from "@codemirror/language";
   import { toml } from "@codemirror/legacy-modes/mode/toml";
   import { linter, lintGutter } from "@codemirror/lint";
@@ -56,6 +58,10 @@
         return [json(), linter(jsonParseLinter(), { delay: 300 }), lintGutter()];
       case "toml":
         return [StreamLanguage.define(toml)];
+      case "python":
+        return [python()];
+      case "text":
+        return [];
     }
   }
 
