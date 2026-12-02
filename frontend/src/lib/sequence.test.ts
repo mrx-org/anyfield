@@ -62,8 +62,8 @@ describe("sequenceTree", () => {
   const shape = (nodes: SeqNode[]): unknown[] =>
     nodes.map((n) => (n.children ? { [`${n.kind}:${n.name}`]: shape(n.children) } : `${n.kind}:${n.name}`));
 
-  it("puts a file with one sequence on one level", () => {
-    expect(shape(sequenceTree("s", [file("gre.py", ["seq_gre"])]))).toEqual(["seq:gre.py / seq_gre"]);
+  it("puts the sequences under their file, also a single one", () => {
+    expect(shape(sequenceTree("s", [file("gre.py", ["seq_gre"])]))).toEqual([{ "file:gre.py": ["seq:seq_gre"] }]);
   });
 
   it("puts a file with several sequences on two levels", () => {
@@ -78,9 +78,12 @@ describe("sequenceTree", () => {
       prot_TSE_2D_asym_ex: "seq_TSE_2D",
     });
     const nodes = sequenceTree("s", [tse]);
-    expect(shape(nodes)).toEqual([{ "seq:tse.py / seq_TSE_2D": ["prot:prot_TSE_2D_FLAIR", "prot:prot_TSE_2D_asym_ex"] }]);
-    expect(nodes[0].func).toBe("seq_TSE_2D");
-    expect(nodes[0].children![0].func).toBe("prot_TSE_2D_FLAIR");
+    expect(shape(nodes)).toEqual([
+      { "file:tse.py": [{ "seq:seq_TSE_2D": ["prot:prot_TSE_2D_FLAIR", "prot:prot_TSE_2D_asym_ex"] }] },
+    ]);
+    const seq = nodes[0].children![0];
+    expect(seq.func).toBe("seq_TSE_2D");
+    expect(seq.children![0].func).toBe("prot_TSE_2D_FLAIR");
   });
 
   it("uses three levels for several sequences with protocols", () => {
@@ -93,11 +96,15 @@ describe("sequenceTree", () => {
     expect(shape(sequenceTree("s", [f]))).toEqual([{ "file:p.py": ["seq:seq_a", "seq:prot_lost"] }]);
   });
 
-  it("shows a notebook sequence and a .seq file by their file name", () => {
+  it("keeps a notebook under its file and a .seq file as a choosable file", () => {
     const nb = file("nb.ipynb", ["__notebook__"]);
     const seq: SequenceFile = { name: "x.seq", type: "seq", url: "u/x.seq", functions: [] };
     const broken: SequenceFile = { name: "bad.py", type: "py", url: "u/bad.py", functions: [], error: "SyntaxError" };
-    expect(shape(sequenceTree("s", [nb, seq, broken]))).toEqual(["seq:nb.ipynb", "seq:x.seq", "file:bad.py"]);
+    const nodes = sequenceTree("s", [nb, seq, broken]);
+    expect(shape(nodes)).toEqual([{ "file:nb.ipynb": ["seq:__notebook__"] }, "file:x.seq", "file:bad.py"]);
+    expect(nodeChoice("s", nodes[1])).toEqual({ source: "s", type: "seq", url: "u/x.seq", name: "x.seq", func: null });
+    expect(nodeChoice("s", nodes[2])).toBeNull();
+    expect(firstChoosable(nodes.slice(1))).toBe(nodes[1]);
   });
 
   it("filters by name but keeps the levels", () => {
@@ -106,7 +113,7 @@ describe("sequenceTree", () => {
       prot_TSE_2D_asym_ex: "seq_TSE_2D",
     });
     expect(shape(sequenceTree("s", [f, file("gre.py", ["seq_gre"])], "flair"))).toEqual([
-      { "seq:tse.py / seq_TSE_2D": ["prot:prot_TSE_2D_FLAIR"] },
+      { "file:tse.py": [{ "seq:seq_TSE_2D": ["prot:prot_TSE_2D_FLAIR"] }] },
     ]);
   });
 

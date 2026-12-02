@@ -24,6 +24,7 @@
     firstChoosable,
     isCasSequence,
     nodeChoice,
+    NOTEBOOK_FUNC,
     sameSequence,
     seqNodeId,
     sequenceLabel,
@@ -174,6 +175,9 @@
       .finally(() => (defaulting = false));
   });
 
+  /** A notebook's one sequence is the notebook. */
+  const label = (n: SeqNode) => (n.func === NOTEBOOK_FUNC ? m.seq_notebook() : n.name);
+
   const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 </script>
 
@@ -302,7 +306,7 @@
         <TreeView.BranchControl class="py-1 data-selected:preset-tonal-primary">
           <TreeView.BranchIndicator />
           <TreeView.BranchText class="min-w-0 flex-1" title={doc}>
-            <span class="truncate {node.kind === 'file' ? 'text-muted' : ''}">{node.name}</span>
+            <span class="truncate {node.kind === 'file' ? 'text-muted' : ''}">{label(node)}</span>
           </TreeView.BranchText>
           {@render actions(source, node)}
         </TreeView.BranchControl>
@@ -315,12 +319,12 @@
       </TreeView.Branch>
     {:else if node.kind === "file" && node.file?.error}
       <TreeView.Item class="py-1 text-muted" title={node.file.error}>
-        <span class="min-w-0 flex-1 truncate">{node.name} <span class="text-error-500">· {node.file.error}</span></span>
+        <span class="min-w-0 flex-1 truncate">{label(node)} <span class="text-error-500">· {node.file.error}</span></span>
         {@render actions(source, node)}
       </TreeView.Item>
     {:else}
       <TreeView.Item class="py-1 data-selected:preset-tonal-primary" title={doc}>
-        <span class="min-w-0 flex-1 truncate">{node.name}</span>
+        <span class="min-w-0 flex-1 truncate">{label(node)}</span>
         {@render actions(source, node)}
       </TreeView.Item>
     {/if}

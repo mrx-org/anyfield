@@ -45,6 +45,7 @@
   "seq_code_soon": "Aquí se mostrará pronto el código fuente.",
   "seq_info": "Información",
   "seq_no_doc": "Sin docstring.",
+  "seq_notebook": "Notebook",
   "seq_none": "Ninguna elegida.",
   "seq_loading_sources": "Cargando fuentes …",
   "seq_cas_title": "Tus archivos de secuencia (.seq, .py, .ipynb)",

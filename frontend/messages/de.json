@@ -45,6 +45,7 @@
   "seq_code_soon": "Hier wird bald der Quelltext angezeigt.",
   "seq_info": "Info",
   "seq_no_doc": "Kein Docstring.",
+  "seq_notebook": "Notebook",
   "seq_none": "Keine gewählt.",
   "seq_loading_sources": "Lade Quellen …",
   "seq_cas_title": "Deine Sequenzdateien (.seq, .py, .ipynb)",
