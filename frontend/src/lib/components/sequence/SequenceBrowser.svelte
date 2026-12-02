@@ -4,8 +4,9 @@
   // and a tab for the user's sequence files in the gateway's CAS (file_list fixed to
   // sequences). Picking a sequence or a protocol (or a .seq file) makes it the
   // sequence (state field `sequence`); a file is never picked. There is always one:
-  // without, the first sequence of the first source is chosen. A click on a sequence
-  // or protocol chooses it; a file of the source has a button for its source code (an
+  // without, the first sequence of the first source is chosen. A sequence with
+  // protocols is not chosen itself: its "Default" protocol, first below it, is the
+  // sequence with its defaults. A click on a sequence or protocol chooses it; a file of the source has a button for its source code (an
   // edited copy is saved to the CAS and chosen), a sequence or protocol one for its
   // docstring. Sources and files come
   // from the MRX gateway's sequence tools; a CAS .py/.ipynb picked without function
@@ -42,6 +43,7 @@
   import SequenceCode from "./SequenceCode.svelte";
   import SequenceDetail from "./SequenceDetail.svelte";
   import SourcesEditor from "./SourcesEditor.svelte";
+  import AudioLines from "@lucide/svelte/icons/audio-lines";
   import AudioWaveform from "@lucide/svelte/icons/audio-waveform";
   import Code from "@lucide/svelte/icons/code";
   import FileChartLine from "@lucide/svelte/icons/file-chart-line";
@@ -186,7 +188,7 @@
   });
 
   /** A notebook's one sequence is the notebook. */
-  const label = (n: SeqNode) => (n.func === NOTEBOOK_FUNC ? m.seq_notebook() : n.name);
+  const label = (n: SeqNode) => (n.isDefault ? m.seq_default_protocol() : n.func === NOTEBOOK_FUNC ? m.seq_notebook() : n.name);
 
   const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 </script>
@@ -339,11 +341,13 @@
   </TreeView.NodeProvider>
 {/snippet}
 
-<!-- Files by their kind, sequences and protocols as in the tools that show them -->
+<!-- Files by their kind, sequences (with protocols: another) and protocols as in the tools that show them -->
 {#snippet icon(node: SeqNode)}
   {@const cls = "size-3.5 shrink-0 text-muted"}
   {#if node.kind === "seq"}
     <AudioWaveform class={cls} aria-hidden="true" />
+  {:else if node.kind === "group"}
+    <AudioLines class={cls} aria-hidden="true" />
   {:else if node.kind === "prot"}
     <ListChecks class={cls} aria-hidden="true" />
   {:else if node.file?.error}

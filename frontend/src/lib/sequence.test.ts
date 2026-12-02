@@ -85,23 +85,27 @@ describe("sequenceTree", () => {
     ]);
   });
 
-  it("hangs protocols under their sequence, never joined into its name", () => {
+  it("makes a sequence with protocols a group, its default protocol first", () => {
     const tse = file("tse.py", ["seq_TSE_2D", "prot_TSE_2D_FLAIR", "prot_TSE_2D_asym_ex"], {
       prot_TSE_2D_FLAIR: "seq_TSE_2D",
       prot_TSE_2D_asym_ex: "seq_TSE_2D",
     });
     const nodes = sequenceTree("s", [tse]);
     expect(shape(nodes)).toEqual([
-      { "file:tse.py": [{ "seq:seq_TSE_2D": ["prot:prot_TSE_2D_FLAIR", "prot:prot_TSE_2D_asym_ex"] }] },
+      { "file:tse.py": [{ "group:seq_TSE_2D": ["prot:seq_TSE_2D", "prot:prot_TSE_2D_FLAIR", "prot:prot_TSE_2D_asym_ex"] }] },
     ]);
-    const seq = nodes[0].children![0];
-    expect(seq.func).toBe("seq_TSE_2D");
-    expect(seq.children![0].func).toBe("prot_TSE_2D_FLAIR");
+    const group = nodes[0].children![0];
+    const [def, flair] = group.children!;
+    expect(nodeChoice("s", group)).toBeNull();
+    expect(def.isDefault && def.id).toBe("s|u/tse.py|seq_TSE_2D");
+    expect(nodeChoice("s", def)?.func).toBe("seq_TSE_2D");
+    expect(flair.func).toBe("prot_TSE_2D_FLAIR");
+    expect(firstChoosable(nodes)).toBe(def);
   });
 
   it("uses three levels for several sequences with protocols", () => {
     const f = file("mix.py", ["seq_a", "prot_a_x", "seq_b"], { prot_a_x: "seq_a" });
-    expect(shape(sequenceTree("s", [f]))).toEqual([{ "file:mix.py": [{ "seq:seq_a": ["prot:prot_a_x"] }, "seq:seq_b"] }]);
+    expect(shape(sequenceTree("s", [f]))).toEqual([{ "file:mix.py": [{ "group:seq_a": ["prot:seq_a", "prot:prot_a_x"] }, "seq:seq_b"] }]);
   });
 
   it("treats a protocol without sequence as a sequence", () => {
@@ -126,7 +130,7 @@ describe("sequenceTree", () => {
       prot_TSE_2D_asym_ex: "seq_TSE_2D",
     });
     expect(shape(sequenceTree("s", [f, file("gre.py", ["seq_gre"])], "flair"))).toEqual([
-      { "file:tse.py": [{ "seq:seq_TSE_2D": ["prot:prot_TSE_2D_FLAIR"] }] },
+      { "file:tse.py": [{ "group:seq_TSE_2D": ["prot:prot_TSE_2D_FLAIR"] }] },
     ]);
   });
 
@@ -144,8 +148,9 @@ describe("sequenceTree", () => {
   it("finds branches and the way to a node", () => {
     const f = file("mix.py", ["seq_a", "prot_a_x", "seq_b"], { prot_a_x: "seq_a" });
     const nodes = sequenceTree("s", [f]);
-    expect(branchIds(nodes)).toEqual(["s|u/mix.py", "s|u/mix.py|seq_a"]);
-    expect(ancestorIds(nodes, "s|u/mix.py|prot_a_x")).toEqual(["s|u/mix.py", "s|u/mix.py|seq_a"]);
+    expect(branchIds(nodes)).toEqual(["s|u/mix.py", "s|u/mix.py|seq_a|protocols"]);
+    expect(ancestorIds(nodes, "s|u/mix.py|prot_a_x")).toEqual(["s|u/mix.py", "s|u/mix.py|seq_a|protocols"]);
+    expect(ancestorIds(nodes, "s|u/mix.py|seq_a")).toEqual(["s|u/mix.py", "s|u/mix.py|seq_a|protocols"]);
     expect(ancestorIds(nodes, "s|u/mix.py|seq_b")).toEqual(["s|u/mix.py"]);
     expect(ancestorIds(nodes, "s|nowhere")).toEqual([]);
   });

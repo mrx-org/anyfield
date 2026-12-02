@@ -75,15 +75,19 @@ export const formatDefault = (v: unknown): string =>
 export const NOTEBOOK_FUNC = "__notebook__";
 
 /**
- * A node of a source's sequence tree. `seq` and `prot` can be chosen; a `file` only
- * if it is a .seq file (a sequence itself), never one that cannot be read.
+ * A node of a source's sequence tree. `seq` (a sequence without protocols) and `prot`
+ * can be chosen; `group` (a sequence with protocols) cannot: its `default` protocol
+ * is the sequence itself. A `file` only if it is a .seq file (a sequence itself),
+ * never one that cannot be read.
  */
 export interface SeqNode {
   id: string;
   name: string;
-  kind: "root" | "file" | "seq" | "prot";
+  kind: "root" | "file" | "seq" | "group" | "prot";
   file?: SequenceFile;
   func?: string | null;
+  /** The sequence itself under its protocols, with its defaults. */
+  isDefault?: boolean;
   children?: SeqNode[];
 }
 
@@ -93,9 +97,10 @@ export const seqNodeId = (source: string, url: string, func?: string | null) =>
 
 /**
  * A source's files as a tree: each file holds a node per sequence function (a .seq
- * file has none). A protocol hangs under the
- * sequence it calls, one without one is a sequence of its own. The search keeps the
- * shape (levels and names come from the whole file) and drops what does not match.
+ * file has none). A protocol hangs under the sequence it calls, which then is a
+ * group with its default protocol (the sequence itself, its node value) first; a
+ * protocol without sequence is a sequence of its own. The search keeps the shape
+ * (levels and names come from the whole file) and drops what does not match.
  */
 export function sequenceTree(source: string, files: SequenceFile[], query = ""): SeqNode[] {
   const needle = query.trim().toLowerCase();
@@ -116,18 +121,13 @@ export function sequenceTree(source: string, files: SequenceFile[], query = ""):
     const seqNode = (fn: string): SeqNode | null => {
       const all = f.functions.filter((p) => parent(p) === fn);
       const whole = fileHit || hit(fn);
+      const id = seqNodeId(source, f.url, fn);
+      if (!all.length) return whole ? { id, name: fn, kind: "seq", file: f, func: fn } : null;
+      const prot = (p: string): SeqNode => ({ id: seqNodeId(source, f.url, p), name: p, kind: "prot", file: f, func: p });
       const shown = whole ? all : all.filter(hit);
       if (!whole && !shown.length) return null;
-      return {
-        id: seqNodeId(source, f.url, fn),
-        name: fn,
-        kind: "seq",
-        file: f,
-        func: fn,
-        children: shown.length
-          ? shown.map((p) => ({ id: seqNodeId(source, f.url, p), name: p, kind: "prot" as const, file: f, func: p }))
-          : undefined,
-      };
+      const def: SeqNode[] = whole ? [{ id, name: fn, kind: "prot", file: f, func: fn, isDefault: true }] : [];
+      return { id: `${id}|protocols`, name: fn, kind: "group", file: f, func: fn, children: [...def, ...shown.map(prot)] };
     };
     const children = sequences.map(seqNode).filter((n): n is SeqNode => !!n);
     if (children.length) nodes.push({ id: seqNodeId(source, f.url), name: f.name, kind: "file", file: f, children });
@@ -144,10 +144,10 @@ export function nodeChoice(source: string, n: SeqNode): SequenceChoice | null {
   return { source, type: n.file.type, url: n.file.url, name: n.file.name, func: n.func ?? null };
 }
 
-/** The first sequence that can be chosen (a protocol is not), in the order shown. */
+/** The first sequence that can be chosen (a default protocol is one, other protocols not), in the order shown. */
 export function firstChoosable(nodes: SeqNode[]): SeqNode | null {
   for (const n of nodes) {
-    if ((n.kind === "seq" || isSeqFile(n)) && !n.file?.error) return n;
+    if ((n.kind === "seq" || n.isDefault || isSeqFile(n)) && !n.file?.error) return n;
     const below = n.children ? firstChoosable(n.children) : null;
     if (below) return below;
   }

@@ -51,6 +51,7 @@
   "seq_info": "Info",
   "seq_no_doc": "Nessuna docstring.",
   "seq_notebook": "Notebook",
+  "seq_default_protocol": "Predefinito",
   "seq_none": "Nessuna scelta.",
   "seq_loading_sources": "Caricamento delle fonti …",
   "seq_cas_title": "I tuoi file di sequenza (.seq, .py, .ipynb)",
