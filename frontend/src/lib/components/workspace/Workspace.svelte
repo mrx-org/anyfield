@@ -7,7 +7,14 @@
   // layout stays as it is.
   import { m } from "../../../paraglide/messages.js";
   import { Tabs } from "@skeletonlabs/skeleton-svelte";
-  import { createDockview, type DockviewApi, type GroupPanelPartInitParameters, type IContentRenderer } from "dockview";
+  import {
+    createDockview,
+    type DockviewApi,
+    type GroupPanelPartInitParameters,
+    type IContentRenderer,
+    type ITabRenderer,
+    type TabPartInitParameters,
+  } from "dockview";
   import "dockview/dist/styles/dockview.css";
   import { mount, onDestroy, onMount, unmount } from "svelte";
   import Maximize2 from "@lucide/svelte/icons/maximize-2";
@@ -36,6 +43,7 @@
   import type { Selection } from "../../state/selection";
   import { TOOLS } from "../../tools";
   import type { Layout } from "../../types";
+  import DockTab from "./DockTab.svelte";
 
   let { sel }: { sel: Selection } = $props();
 
@@ -79,6 +87,22 @@
     }
   }
 
+  /** A panel's tab: icon and name of its tool (the panel's title) and a close button. */
+  class ToolTab implements ITabRenderer {
+    readonly element = document.createElement("div");
+    private instance: Record<string, unknown> | null = null;
+    constructor() {
+      this.element.className = "h-full";
+    }
+    init(params: TabPartInitParameters) {
+      this.instance = mount(DockTab, { target: this.element, props: { tool: params.title, onclose: () => params.api.close() } });
+    }
+    dispose() {
+      if (this.instance) void unmount(this.instance);
+      this.instance = null;
+    }
+  }
+
   onMount(() => {
     const media = matchMedia("(min-width: 768px)");
     wide = media.matches;
@@ -86,6 +110,8 @@
     media.addEventListener("change", onMedia);
     const dock = createDockview(host!, {
       createComponent: (o) => new ToolPanel(o.name),
+      defaultTabComponent: "tool",
+      createTabComponent: () => new ToolTab(),
       theme: { name: "anyfield", className: "dockview-theme-dark anyfield-dock" },
       disableFloatingGroups: true,
     });
@@ -286,16 +312,17 @@
 </div>
 
 <style>
-  /* dockview in anyfield's colours (light and dark follow our tokens); tab titles are
-     tool names, in the mono font of the tool frames */
+  /* dockview in anyfield's colours (light and dark follow our tokens). The tabs are our
+     own (DockTab) and look like Skeleton's tabs: no background of their own, the shown
+     panel underlined in the accent (fainter in the other groups), a tonal hover. */
   :global(.anyfield-dock) {
     color-scheme: inherit;
     --dv-group-view-background-color: var(--color-bg);
     --dv-tabs-and-actions-container-background-color: var(--color-panel);
-    --dv-activegroup-visiblepanel-tab-background-color: var(--color-bg);
-    --dv-activegroup-hiddenpanel-tab-background-color: var(--color-panel);
-    --dv-inactivegroup-visiblepanel-tab-background-color: var(--color-bg);
-    --dv-inactivegroup-hiddenpanel-tab-background-color: var(--color-panel);
+    --dv-activegroup-visiblepanel-tab-background-color: transparent;
+    --dv-activegroup-hiddenpanel-tab-background-color: transparent;
+    --dv-inactivegroup-visiblepanel-tab-background-color: transparent;
+    --dv-inactivegroup-hiddenpanel-tab-background-color: transparent;
     --dv-tab-divider-color: var(--color-border);
     --dv-activegroup-visiblepanel-tab-color: var(--color-text);
     --dv-activegroup-hiddenpanel-tab-color: var(--color-muted);
@@ -308,10 +335,35 @@
     --dv-drag-over-background-color: color-mix(in oklab, var(--color-accent) 25%, transparent);
     --dv-icon-hover-background-color: color-mix(in oklab, var(--color-muted) 25%, transparent);
     --dv-tabs-and-actions-container-font-size: 11px;
-    --dv-tabs-and-actions-container-height: 28px;
+    --dv-tabs-and-actions-container-height: 30px;
   }
   :global(.anyfield-dock .dv-tab) {
-    font-family: var(--font-mono, ui-monospace, monospace);
+    padding: 0 0.25rem 0 0.5rem;
+    border-radius: var(--radius-base) var(--radius-base) 0 0;
+  }
+  :global(.anyfield-dock .dv-tab:hover) {
+    background-color: color-mix(in oklab, var(--color-muted) 15%, transparent) !important;
+  }
+  /* ::after as dockview's own themes (::before draws the dividers between tabs) */
+  :global(.anyfield-dock .dv-groupview > .dv-tabs-and-actions-container .dv-tabs-container > .dv-tab.dv-active-tab::after) {
+    content: "";
+    position: absolute;
+    inset: auto 0 0 0;
+    height: 2px;
+    background: color-mix(in oklab, var(--color-accent) 45%, transparent);
+    pointer-events: none;
+  }
+  :global(.anyfield-dock .dv-groupview.dv-active-group > .dv-tabs-and-actions-container .dv-tabs-container > .dv-tab.dv-active-tab::after) {
+    background: var(--color-accent);
+  }
+  /* The close button: on the shown tab and on hover (always on touch screens) */
+  :global(.anyfield-dock .dv-tab.dv-inactive-tab:not(:hover) .anyfield-tab-close) {
+    visibility: hidden;
+  }
+  @media (hover: none) {
+    :global(.anyfield-dock .dv-tab.dv-inactive-tab .anyfield-tab-close) {
+      visibility: visible;
+    }
   }
   /* Above the panels, under popups (--z-popup in app.css). The stock value is 99. */
   :global(.anyfield-dock .dv-split-view-container .dv-sash-container .dv-sash) {
