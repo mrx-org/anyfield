@@ -45,6 +45,16 @@
   --color-accent: var(--color-primary-500);
 }
 
+/* Number fields without the browser's spin buttons (NumberInput has minus and plus). */
+@utility no-spin {
+  appearance: textfield;
+  &::-webkit-inner-spin-button,
+  &::-webkit-outer-spin-button {
+    appearance: none;
+    margin: 0;
+  }
+}
+
 html,
 body {
   background: var(--color-bg);
