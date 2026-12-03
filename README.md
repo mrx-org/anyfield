@@ -164,9 +164,11 @@ gewählt (aus der Dateiliste), bekommt im Browser ihre Funktion.
 
 Das **Protokoll** (`protocol`, `open_protocol`) zeigt die gewählte Sequenz mit dem ersten
 Absatz ihres Docstrings und einer Eingabe je Parameter, Typ und Doku im Tooltip
-(`get_sequence_params`): Zahlenfeld für `int`/`float`, Haken für `bool`, Textfeld für
-`str`, Zahlen mit Kommas für Listen (`list`, flaches `ndarray`; ganze Zahlen, wenn der
-Default nur ganze hat). Typ `unknown` mit Default (kein einfacher Wert) und
+(`get_sequence_params`): `int` als Feld zwischen Minus und Plus, `float` als Slider mit
+Feld zum Eintippen (Bereich aus dem Default: 0 bis eine runde Zahl ab dem Doppelten,
+negativ symmetrisch; ein eingetippter Wert außerhalb weitet ihn), Haken für `bool`,
+Textfeld für `str`, Listen (`list`, flaches `ndarray`) als ein Feld je Eintrag (ganze
+Zahlen, wenn der Default nur ganze hat; ohne Default Zahlen mit Kommas). Typ `unknown` mit Default (kein einfacher Wert) und
 verschachtelte Listen bleiben beim Default. Werte, die vom Default abweichen, stehen in
 `sequence.params` und haben einen Knopf zum Zurücksetzen; die KI setzt sie mit
 `patch_state` (`{"sequence": {"params": {"TE": 0.01}}}`, `null` setzt zurück). Der Server
