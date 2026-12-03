@@ -1,6 +1,6 @@
 <script lang="ts">
   // The input of one sequence parameter in the protocol: an integer between minus and
-  // plus, a float as slider (range guessed from the default, lib/params.ts
+  // plus (held down, they repeat after a delay, like a key), a float as slider (range guessed from the default, lib/params.ts
   // floatRange, and set anew by a typed value) with a field to type it, a bool as checkbox, a string as text, a list
   // as one field per entry (as text with commas if it has no default to count them
   // by). Text that is no value of the type is marked and not sent. `onchange` gets
@@ -48,6 +48,32 @@
     send(r.value);
   }
 
+  /** Holding minus or plus: one step at once, then repeated after a delay, like a held key. */
+  const HOLD_DELAY_MS = 400;
+  const HOLD_EVERY_MS = 60;
+  let holdTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function startHold(e: PointerEvent, dir: 1 | -1) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    let n = (num ?? 0) + dir;
+    onchange(n);
+    const tick = () => {
+      n += dir;
+      onchange(n);
+      holdTimer = setTimeout(tick, HOLD_EVERY_MS);
+    };
+    holdTimer = setTimeout(tick, HOLD_DELAY_MS);
+  }
+
+  function stopHold() {
+    clearTimeout(holdTimer);
+    holdTimer = undefined;
+  }
+
+  $effect(() => stopHold);
+
   function typed(v: unknown) {
     range = floatRange(def, typeof v === "number" ? v : null);
     onchange(v);
@@ -92,18 +118,26 @@
   <div class="field-group grid-cols-[auto_minmax(3rem,1fr)_auto]">
     <button
       type="button"
-      class="btn-icon h-full w-7 p-0 preset-tonal"
+      class="btn-icon h-full w-7 touch-none p-0 select-none preset-tonal"
       aria-label={m.protocol_decrease()}
-      onclick={() => onchange((num ?? 0) - 1)}
+      onpointerdown={(e) => startHold(e, -1)}
+      onpointerup={stopHold}
+      onpointercancel={stopHold}
+      onlostpointercapture={stopHold}
+      onclick={(e) => e.detail === 0 && onchange((num ?? 0) - 1)}
     >
       <Minus class="size-3.5" aria-hidden="true" />
     </button>
     {@render text("value", "int", value, onchange, `text-center ${noSpin}`, param.name)}
     <button
       type="button"
-      class="btn-icon h-full w-7 p-0 preset-tonal"
+      class="btn-icon h-full w-7 touch-none p-0 select-none preset-tonal"
       aria-label={m.protocol_increase()}
-      onclick={() => onchange((num ?? 0) + 1)}
+      onpointerdown={(e) => startHold(e, 1)}
+      onpointerup={stopHold}
+      onpointercancel={stopHold}
+      onlostpointercapture={stopHold}
+      onclick={(e) => e.detail === 0 && onchange((num ?? 0) + 1)}
     >
       <Plus class="size-3.5" aria-hidden="true" />
     </button>
