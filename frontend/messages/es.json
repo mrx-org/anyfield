@@ -234,5 +234,6 @@
   "feedback_send": "Enviar",
   "feedback_thanks": "¡Gracias por tus comentarios!",
   "feedback_another": "Enviar más comentarios",
-  "feedback_not_sent": "Comentarios no enviados"
+  "feedback_not_sent": "Comentarios no enviados",
+  "tool_feedback": "Comentarios"
 }

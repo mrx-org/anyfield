@@ -234,5 +234,6 @@
   "feedback_send": "Envoyer",
   "feedback_thanks": "Merci pour ton retour !",
   "feedback_another": "Envoyer un autre retour",
-  "feedback_not_sent": "Retour non envoyé"
+  "feedback_not_sent": "Retour non envoyé",
+  "tool_feedback": "Retour"
 }

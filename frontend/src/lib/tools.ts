@@ -14,8 +14,10 @@ import ScanEye from "@lucide/svelte/icons/scan-eye";
 import SlidersHorizontal from "@lucide/svelte/icons/sliders-horizontal";
 import GitGraph from "@lucide/svelte/icons/git-graph";
 import ListChecks from "@lucide/svelte/icons/list-checks";
+import MessageSquareHeart from "@lucide/svelte/icons/message-square-heart";
 import ScrollText from "@lucide/svelte/icons/scroll-text";
 import Upload from "@lucide/svelte/icons/upload";
+import FeedbackForm from "./components/feedback/FeedbackForm.svelte";
 import FileList from "./components/files/FileList.svelte";
 import FileManager from "./components/files/FileManager.svelte";
 import FileUpload from "./components/files/FileUpload.svelte";
@@ -61,4 +63,5 @@ export const TOOLS: Record<string, ToolDef> = {
   history: tool(m.tool_history, GitGraph, History, true),
   state: tool(m.tool_state, Braces, SessionEditor, true),
   log_viewer: tool(m.tool_log_viewer, ScrollText, LogViewer, true),
+  feedback: tool(m.tool_feedback, MessageSquareHeart, FeedbackForm),
 };

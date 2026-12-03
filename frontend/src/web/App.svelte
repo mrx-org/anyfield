@@ -1,7 +1,6 @@
 <script lang="ts">
   // Standalone web app: `/` lists your projects with their sessions (login), `/s/{key}`
   // opens a session.
-  import MessageSquareHeart from "@lucide/svelte/icons/message-square-heart";
   import X from "@lucide/svelte/icons/x";
   import { Dialog, Portal } from "@skeletonlabs/skeleton-svelte";
   import { onMount } from "svelte";
@@ -12,6 +11,7 @@
   import FeedbackForm from "../lib/components/feedback/FeedbackForm.svelte";
   import Workspace from "../lib/components/workspace/Workspace.svelte";
   import { LocalSelection } from "../lib/state/local.svelte";
+  import { TOOLS } from "../lib/tools";
   import ToolFrame from "../lib/components/ToolFrame.svelte";
   import Dialogs from "../lib/components/Dialogs.svelte";
   import Toaster from "../lib/components/Toaster.svelte";
@@ -37,6 +37,10 @@
   let showState = $state(false);
   let showFiles = $state(false);
   let showFeedback = $state(false);
+  // The header's buttons open these tools: with their icons from the workspace
+  const StateIcon = TOOLS.state.icon;
+  const FilesIcon = TOOLS.file_manager.icon;
+  const FeedbackIcon = TOOLS.feedback.icon;
 
   const sessionKey = $derived(path.match(/^\/s\/([^/]+)/)?.[1] ?? null);
   let store = $state<SessionStore | null>(null);
@@ -149,14 +153,16 @@
       {#if store.server}<span class="size-2.5 shrink-0 rounded-full" style="background: {store.server.color}" aria-hidden="true"></span>{/if}
       <span class="truncate">{store.server?.name ?? "…"}</span>
       <button class="btn btn-sm hover:preset-tonal ml-auto" onclick={() => (showState = true)} aria-haspopup="dialog">
+        <StateIcon class="size-4" aria-hidden="true" />
         {m.app_state_json()}
       </button>
     {/if}
     <button class="btn btn-sm hover:preset-tonal {store && sessionKey ? '' : 'ml-auto'}" onclick={() => (showFiles = true)} aria-haspopup="dialog">
+      <FilesIcon class="size-4" aria-hidden="true" />
       {m.app_files()}
     </button>
     <button class="btn btn-sm hover:preset-tonal" onclick={() => (showFeedback = true)} aria-haspopup="dialog">
-      <MessageSquareHeart class="size-4" aria-hidden="true" />
+      <FeedbackIcon class="size-4" aria-hidden="true" />
       {m.feedback_button()}
     </button>
     {#if store && sessionKey}

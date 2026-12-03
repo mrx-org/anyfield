@@ -234,5 +234,6 @@
   "feedback_send": "Senden",
   "feedback_thanks": "Danke für dein Feedback!",
   "feedback_another": "Weiteres Feedback senden",
-  "feedback_not_sent": "Feedback nicht gesendet"
+  "feedback_not_sent": "Feedback nicht gesendet",
+  "tool_feedback": "Feedback"
 }

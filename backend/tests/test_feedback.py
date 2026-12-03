@@ -71,8 +71,13 @@ async def test_long_context_is_cut(fb_client, box):
     assert isinstance(c, str) and len(c) == feedback.MAX_CONTEXT + 1
 
 
-async def test_open_feedback(fb_client):
+async def test_the_feedback_app_and_panel(fb_client):
+    tools = {t.name: t for t in await fb_client.list_tools()}
+    assert tools["open_feedback"].meta["ui"]["resourceUri"] == "ui://anyfield/feedback.html"
     assert (await call(fb_client, "open_feedback"))["key"] is None
+    layout = {"root": {"tabs": [{"tool": "feedback"}], "active": 0}}
+    r = await call(fb_client, "open_workspace", layout=layout)
+    assert r["state"]["layout"]["root"]["tabs"][0]["tool"] == "feedback"
 
 
 class FakeVolume:
