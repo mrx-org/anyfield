@@ -94,10 +94,15 @@
 
 <div class="flex h-full min-h-0 flex-col gap-2 p-1 text-sm text-text">
   {#if base}
-    <!-- A new editor per load: a reload to the same text still drops the edits -->
-    {#key auto || base}
-      <CodeEditor language="json" value={base.text} readonly={auto} onchange={(t) => (text = t)} class="min-h-64 flex-1" />
-    {/key}
+    <!-- Each load resets the text, also to the same text over edits; the scroll position stays -->
+    <CodeEditor
+      language="json"
+      value={base.text}
+      resetKey={base}
+      readonly={auto}
+      onchange={(t) => (text = t)}
+      class="min-h-64 flex-1"
+    />
     {#if error}
       <p class="whitespace-pre-wrap text-xs text-error-500" role="alert">{error}</p>
     {:else if saved}

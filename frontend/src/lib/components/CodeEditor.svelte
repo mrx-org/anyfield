@@ -9,7 +9,9 @@
   // and syntax highlighting. JSON also marks syntax errors in the text. TOML uses the
   // CodeMirror 5 tokenizer from legacy-modes; CodeMirror ships no Lezer grammar for it.
   // `value` sets the text from outside (e.g. after a reload); what the user types
-  // goes out through `onchange`. `readonly`: shown, not editable.
+  // goes out through `onchange`; only what differs is replaced, so the scroll position
+  // and cursor stay. A new `resetKey` sets `value` again, also over what the user
+  // typed. `readonly`: shown, not editable.
   import { json, jsonParseLinter } from "@codemirror/lang-json";
   import { python } from "@codemirror/lang-python";
   import { StreamLanguage } from "@codemirror/language";
@@ -20,6 +22,7 @@
   import { EditorView } from "@codemirror/view";
   import { basicSetup } from "codemirror";
   import { onMount } from "svelte";
+  import { minimalChange } from "../textdiff";
   import { theme } from "../theme.svelte";
 
   let {
@@ -28,6 +31,7 @@
     language,
     label,
     readonly = false,
+    resetKey,
     class: cls = "",
   }: {
     value: string;
@@ -36,6 +40,7 @@
     /** Accessible name of the text field. */
     label?: string;
     readonly?: boolean;
+    resetKey?: unknown;
     class?: string;
   } = $props();
 
@@ -103,11 +108,13 @@
     view?.dispatch({ effects: editing.reconfigure(editable(ro)) });
   });
 
-  // A new value from outside replaces the text (not what the user just typed)
+  // A new value (or reset) from outside replaces the text
   $effect(() => {
     const v = value;
-    if (view && v !== view.state.doc.toString()) {
-      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: v } });
+    void resetKey;
+    const now = view?.state.doc.toString();
+    if (view && now !== undefined && v !== now) {
+      view.dispatch({ changes: minimalChange(now, v), effects: view.scrollSnapshot() });
     }
   });
 </script>
