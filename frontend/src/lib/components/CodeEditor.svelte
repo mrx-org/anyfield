@@ -9,7 +9,7 @@
   // and syntax highlighting. JSON also marks syntax errors in the text. TOML uses the
   // CodeMirror 5 tokenizer from legacy-modes; CodeMirror ships no Lezer grammar for it.
   // `value` sets the text from outside (e.g. after a reload); what the user types
-  // goes out through `onchange`.
+  // goes out through `onchange`. `readonly`: shown, not editable.
   import { json, jsonParseLinter } from "@codemirror/lang-json";
   import { python } from "@codemirror/lang-python";
   import { StreamLanguage } from "@codemirror/language";
@@ -27,6 +27,7 @@
     onchange,
     language,
     label,
+    readonly = false,
     class: cls = "",
   }: {
     value: string;
@@ -34,6 +35,7 @@
     language: CodeLanguage;
     /** Accessible name of the text field. */
     label?: string;
+    readonly?: boolean;
     class?: string;
   } = $props();
 
@@ -41,6 +43,8 @@
   let view: EditorView | null = null;
   /** The dark theme, swapped when the page turns light or dark. */
   const scheme = new Compartment();
+  const editing = new Compartment();
+  const editable = (ro: boolean) => [EditorState.readOnly.of(ro), EditorView.editable.of(!ro)];
 
   // The page's look, over the dark theme's: transparent, small text, as tall as the box
   const look = Prec.highest(
@@ -74,6 +78,7 @@
           basicSetup,
           languageSupport(language),
           scheme.of(theme.dark ? oneDark : []),
+          editing.of(editable(readonly)),
           look,
           label ? EditorView.contentAttributes.of({ "aria-label": label }) : [],
           EditorView.updateListener.of((u) => {
@@ -91,6 +96,11 @@
   $effect(() => {
     const dark = theme.dark;
     view?.dispatch({ effects: scheme.reconfigure(dark ? oneDark : []) });
+  });
+
+  $effect(() => {
+    const ro = readonly;
+    view?.dispatch({ effects: editing.reconfigure(editable(ro)) });
   });
 
   // A new value from outside replaces the text (not what the user just typed)
