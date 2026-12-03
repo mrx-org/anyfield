@@ -78,7 +78,8 @@ Verlauf), `app` und `instance` (welche anyfield-App, welche Seite), `ms`, `rev`,
   Eine KI kann so auch notieren, was sie vorhat.
 - Lesen: `get_session_log` (eigene Session oder `all_sessions`, Filter `tool`, `actor`,
   `errors_only`; mit `cursor` nur Neues, mit `before` ältere). Anzeigen: `open_log_viewer`
-  bzw. Workspace-Panel `log_viewer`, live, mit Filter, Details und Sprung zum Zustand.
+  bzw. Workspace-Panel `log_viewer`, live, mit Filter, Details und Sprung zum Zustand
+  (nicht bei `patch_state`).
 - Gespeichert im Modal Dict `anyfield-logs`, nicht auf dem Volume: Chunks
   `lc:<projekt>:<n>` zu 100 Einträgen, höchstens 100 pro Projekt; Einträge verfallen nach
   7 Tagen ohne Zugriff. Jeder Container belegt seine Chunks atomar und schreibt sie höchstens
