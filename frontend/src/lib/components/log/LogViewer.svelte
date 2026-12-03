@@ -4,7 +4,7 @@
   // how long it took, the gateway calls it made and its error; and events the UI
   // reported (log_event). Live: polls with the cursor of the last answer. A click on
   // an entry shows its details; "go to state" moves this session to the state a call
-  // led to. Only with a session.
+  // led to (not for patch_state). Only with a session.
   import Bot from "@lucide/svelte/icons/bot";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
@@ -21,7 +21,7 @@
   import { m } from "../../../paraglide/messages.js";
   import { actorName } from "../../history";
   import { formatNumber, formatTime } from "../../i18n.svelte";
-  import { byAi, isError, matchesText, mergeEntries, title } from "../../log";
+  import { byAi, gotoNode, isError, matchesText, mergeEntries, title } from "../../log";
   import type { Selection } from "../../state/selection";
   import { toaster } from "../../toast";
   import type { LogEntry } from "../../types";
@@ -177,6 +177,7 @@
         {@const expanded = open === e.id}
         {@const failed = isError(e)}
         {@const session = allSessions ? sessions.get(e.session) : undefined}
+        {@const node = gotoNode(e)}
         <li class="border-b border-border/50">
           <button
             type="button"
@@ -215,9 +216,9 @@
                 {#if e.end && e.end !== e.time}<span>{time(e.time)} – {time(e.end)}</span>{/if}
                 {#if e.rev !== undefined}<span>rev {e.rev}</span>{/if}
                 <span class="flex-1"></span>
-                {#if e.node}
-                  <button type="button" class="btn btn-sm preset-tonal" title={m.log_goto()} onclick={() => goto(e.node!)}>
-                    <History class="size-3.5" aria-hidden="true" />{e.node.slice(0, 7)}
+                {#if node}
+                  <button type="button" class="btn btn-sm preset-tonal" title={m.log_goto()} onclick={() => goto(node)}>
+                    <History class="size-3.5" aria-hidden="true" />{node.slice(0, 7)}
                   </button>
                 {/if}
                 <button type="button" class="btn-icon btn-icon-sm hover:preset-tonal" title={m.log_copy()} aria-label={m.log_copy()} onclick={() => copy(e)}>

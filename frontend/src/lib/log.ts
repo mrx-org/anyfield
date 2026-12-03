@@ -20,6 +20,9 @@ export const isError = (e: LogEntry) => !!e.error || e.event === "error";
 /** Whether an AI made it rather than anyfield's UI (the website or an anyfield MCP App). */
 export const byAi = (e: LogEntry) => !/^anyfield-/.test(e.actor);
 
+/** The state the details offer to go to: the one a call led to, but not for patch_state. */
+export const gotoNode = (e: LogEntry) => (e.tool === "patch_state" ? undefined : e.node);
+
 /** What the entry is about in a few words: the tool, or the event's message. */
 export const title = (e: LogEntry) => (e.kind === "event" ? (e.message ?? e.event ?? "") : (e.tool ?? ""));
 
