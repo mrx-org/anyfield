@@ -9,6 +9,7 @@
   import { m } from "../../../paraglide/messages.js";
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
   import { paramInput, sameValue } from "../../params";
+  import { untrack } from "svelte";
   import { docSummary, formatDefault, isCasSequence, sequenceLabel, sequenceSource } from "../../sequence";
   import type { Selection } from "../../state/selection";
   import type { SequenceChoice, SequenceParam, SequenceParams } from "../../types";
@@ -22,9 +23,12 @@
   const current = $derived<SequenceChoice | null>(sel.state?.sequence ?? null);
   /** A CAS .py/.ipynb chosen without function: it has no parameters until one is. */
   const needsFunc = $derived(!!current && isCasSequence(current) && current.type !== "seq" && !current.func);
+  /** The sequence without its values: a new value must not reload (and rebuild a dragged slider). */
+  const which = $derived(current ? JSON.stringify({ ...current, params: undefined }) : null);
 
   $effect(() => {
-    const s = current;
+    which;
+    const s = untrack(() => current);
     const skip = needsFunc;
     params = null;
     error = null;

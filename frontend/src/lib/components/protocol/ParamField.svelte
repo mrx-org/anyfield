@@ -1,7 +1,7 @@
 <script lang="ts">
   // The input of one sequence parameter in the protocol: an integer between minus and
   // plus, a float as slider (range guessed from the default, lib/params.ts
-  // floatRange) with a field to type it, a bool as checkbox, a string as text, a list
+  // floatRange, and set anew by a typed value) with a field to type it, a bool as checkbox, a string as text, a list
   // as one field per entry (as text with commas if it has no default to count them
   // by). Text that is no value of the type is marked and not sent. `onchange` gets
   // the new value, undefined for an emptied field (back to the default).
@@ -26,7 +26,14 @@
   // Numbers without the browser's spin buttons: minus and plus do that
   const noSpin = "[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none";
   const num = $derived(typeof value === "number" ? value : null);
-  const range = $derived(input === "float" ? floatRange(typeof param.default === "number" ? param.default : null, num) : null);
+  const def = $derived(typeof param.default === "number" ? param.default : null);
+  /** The slider's range: from the default, set anew only by a typed value (dragging keeps it). */
+  // svelte-ignore state_referenced_locally
+  let range = $state(floatRange(def, num));
+  // A value from elsewhere (the AI, another view) outside the range widens it
+  $effect(() => {
+    if (num !== null && (num < range.min || num > range.max)) range = floatRange(def, num);
+  });
   const items = $derived(Array.isArray(value) ? (value as number[]) : Array.isArray(param.default) ? (param.default as number[]) : null);
 
   /** Read a field's text as `kind`; a valid value goes to `send`. */
@@ -39,6 +46,11 @@
     const { [key]: _, ...rest } = invalid;
     invalid = rest;
     send(r.value);
+  }
+
+  function typed(v: unknown) {
+    range = floatRange(def, typeof v === "number" ? v : null);
+    onchange(v);
   }
 
   function setItem(i: number, v: unknown) {
@@ -96,7 +108,7 @@
       <Plus class="size-3.5" aria-hidden="true" />
     </button>
   </div>
-{:else if input === "float" && range}
+{:else if input === "float"}
   <div class="flex items-center gap-2">
     <Slider
       class="min-w-16 flex-1"
@@ -116,7 +128,7 @@
         </Slider.Thumb>
       </Slider.Control>
     </Slider>
-    {@render text("value", "float", value, onchange, `w-20 shrink-0 text-right ${noSpin}`, param.name)}
+    {@render text("value", "float", value, typed, `w-20 shrink-0 text-right ${noSpin}`, param.name)}
   </div>
 {:else if (input === "ints" || input === "floats") && items}
   <div class="flex flex-wrap gap-1">
