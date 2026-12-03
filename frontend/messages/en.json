@@ -73,6 +73,8 @@
   "protocol_value": "Value",
   "protocol_reset": "Reset",
   "protocol_reset_to": "Back to the default: {value}",
+  "protocol_decrease": "Decrease",
+  "protocol_increase": "Increase",
   "protocol_required": "required",
   "protocol_bad_int": "Not an integer",
   "protocol_bad_float": "Not a number",

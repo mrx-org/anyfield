@@ -64,3 +64,38 @@ export function parseValue(input: ParamInput, text: string): { value: unknown } 
 
 /** Equal values (a list by its entries). */
 export const sameValue = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+/** The smallest of 1, 2, 5 × 10ⁿ that is at least `x` (> 0). */
+function niceAbove(x: number): number {
+  const e = 10 ** Math.floor(Math.log10(x));
+  return [1, 2, 5, 10].map((f) => f * e).find((n) => n >= x * (1 - 1e-12))!;
+}
+
+/** The largest of 1, 2, 5 × 10ⁿ that is at most `x` (> 0). */
+function niceBelow(x: number): number {
+  const e = 10 ** Math.floor(Math.log10(x));
+  return [5, 2, 1].map((f) => f * e).find((n) => n <= x * (1 + 1e-12))!;
+}
+
+/**
+ * A slider range for a float from its default: 0 to a round number at least twice
+ * the default (from minus that for a negative one; 0 to 1 for 0), in about 200
+ * steps. A value outside (typed in) widens it so that it fits.
+ */
+export function floatRange(def: number | null | undefined, value?: number | null): { min: number; max: number; step: number } {
+  const range = (reach: number, negative: boolean) => {
+    const max = reach ? niceAbove(2 * reach) : 1;
+    const min = negative ? -max : 0;
+    return { min, max, step: niceBelow((max - min) / 200) };
+  };
+  const d = def ?? 0;
+  const r = range(Math.abs(d), d < 0);
+  if (value == null || !Number.isFinite(value) || (value >= r.min && value <= r.max)) return r;
+  return range(Math.max(Math.abs(d), Math.abs(value)), d < 0 || value < 0);
+}
+
+/** `v` on the grid of `step`, without float noise (0.30000000000000004). */
+export function snap(v: number, step: number): number {
+  const decimals = Math.max(0, -Math.floor(Math.log10(step)));
+  return Number((Math.round(v / step) * step).toFixed(decimals));
+}

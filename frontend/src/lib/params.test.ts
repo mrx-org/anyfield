@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatValue, paramInput, parseValue, sameValue } from "./params";
+import { floatRange, formatValue, paramInput, parseValue, sameValue, snap } from "./params";
 import type { SequenceParam } from "./types";
 
 const param = (type: string, value: unknown): SequenceParam => ({ name: "x", type, default: value });
@@ -33,5 +33,25 @@ describe("parseValue and formatValue", () => {
     expect(sameValue([1, 2], [1, 2])).toBe(true);
     expect(sameValue(undefined, null)).toBe(true);
     expect(sameValue(0.1, 0.2)).toBe(false);
+  });
+});
+
+describe("floatRange and snap", () => {
+  it("guesses a range from the default and widens it for a typed value", () => {
+    expect(floatRange(0.22)).toEqual({ min: 0, max: 0.5, step: 0.002 });
+    expect(floatRange(0.005)).toEqual({ min: 0, max: 0.01, step: 0.00005 });
+    expect(floatRange(90)).toEqual({ min: 0, max: 200, step: 1 });
+    expect(floatRange(0)).toEqual({ min: 0, max: 1, step: 0.005 });
+    expect(floatRange(null)).toEqual({ min: 0, max: 1, step: 0.005 });
+    expect(floatRange(-3)).toEqual({ min: -10, max: 10, step: 0.1 });
+    expect(floatRange(0.22, 3)).toEqual({ min: 0, max: 10, step: 0.05 });
+    expect(floatRange(0.22, 0.4)).toEqual({ min: 0, max: 0.5, step: 0.002 });
+    expect(floatRange(0.22, -0.1)).toEqual({ min: -0.5, max: 0.5, step: 0.005 });
+  });
+
+  it("snaps to the step without float noise", () => {
+    expect(snap(0.1 + 0.2, 0.002)).toBe(0.3);
+    expect(snap(0.0050003, 0.00005)).toBe(0.005);
+    expect(snap(87.6, 1)).toBe(88);
   });
 });

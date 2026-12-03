@@ -1,24 +1,23 @@
 <script lang="ts">
   // The protocol: the chosen sequence (state field `sequence`) with the first
-  // paragraph of its docstring and an input per parameter (type and doc in the
-  // tooltip), from the MRX gateway's get_sequence_params. A value that differs from
+  // paragraph of its docstring and an input per parameter (ParamField; type and doc
+  // in the tooltip), from the MRX gateway's get_sequence_params. A value that differs from
   // the default is kept in the sequence's `params` and has a reset button; one
   // without plain default (or a nested list) only shows it. The sequence is chosen in
   // the sequence browser (also a CAS .py/.ipynb's function). Bound to a Selection: a
   // session or local (MCP App without session, opened for one sequence).
   import { m } from "../../../paraglide/messages.js";
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
-  import { formatValue, paramInput, parseValue, sameValue, type ParamInput } from "../../params";
+  import { paramInput, sameValue } from "../../params";
   import { docSummary, formatDefault, isCasSequence, sequenceLabel, sequenceSource } from "../../sequence";
   import type { Selection } from "../../state/selection";
   import type { SequenceChoice, SequenceParam, SequenceParams } from "../../types";
+  import ParamField from "./ParamField.svelte";
 
   let { sel }: { sel: Selection } = $props();
 
   let params = $state<SequenceParams | null>(null);
   let error = $state<string | null>(null);
-  /** Inputs whose text is no value of their type: not sent. */
-  let invalid = $state<Record<string, ParamInput>>({});
 
   const current = $derived<SequenceChoice | null>(sel.state?.sequence ?? null);
   /** A CAS .py/.ipynb chosen without function: it has no parameters until one is. */
@@ -29,7 +28,6 @@
     const skip = needsFunc;
     params = null;
     error = null;
-    invalid = {};
     if (!s || skip) return;
     let stale = false;
     sel.client.getSequenceParams(s).then(
@@ -51,21 +49,11 @@
 
   /** A new value; the default (or an empty input) removes it from `params`. */
   function set(p: SequenceParam, value: unknown) {
-    const { [p.name]: _, ...rest } = invalid;
-    invalid = rest;
     const back = value === undefined || sameValue(value, p.default);
     if (back ? !(p.name in values) : sameValue(value, values[p.name])) return;
     sel.patch({ sequence: { params: { [p.name]: back ? null : value } } });
   }
 
-  function read(p: SequenceParam, input: ParamInput, text: string) {
-    const r = parseValue(input, text);
-    if ("error" in r) invalid = { ...invalid, [p.name]: r.error };
-    else set(p, r.value);
-  }
-
-  const hint = (input: ParamInput) =>
-    input === "int" ? m.protocol_bad_int() : input === "float" ? m.protocol_bad_float() : input === "ints" ? m.protocol_bad_ints() : m.protocol_bad_floats();
 </script>
 
 <div class="flex h-full flex-col gap-3 overflow-y-auto p-3 text-sm text-text">
@@ -101,28 +89,8 @@
                 <tr title={[p.type, p.doc].filter(Boolean).join(" · ")}>
                   <td class="font-mono align-middle">{p.name}</td>
                   <td class="w-full">
-                    {#if input === "bool"}
-                      <input
-                        type="checkbox"
-                        class="checkbox"
-                        aria-label={p.name}
-                        checked={!!valueOf(p)}
-                        onchange={(e) => set(p, e.currentTarget.checked)}
-                      />
-                    {:else if input}
-                      <input
-                        type={input === "int" || input === "float" ? "number" : "text"}
-                        step={input === "int" ? 1 : "any"}
-                        inputmode={input === "str" ? undefined : "decimal"}
-                        class="input w-full px-1.5 py-0.5 font-mono text-xs {invalid[p.name] ? 'border-error-500' : ''}"
-                        aria-label={p.name}
-                        aria-invalid={!!invalid[p.name]}
-                        title={invalid[p.name] ? hint(invalid[p.name]) : undefined}
-                        placeholder={p.default == null ? m.protocol_required() : formatValue(p.default)}
-                        value={formatValue(valueOf(p))}
-                        onchange={(e) => read(p, input, e.currentTarget.value)}
-                        onkeydown={(e) => e.key === "Enter" && read(p, input, e.currentTarget.value)}
-                      />
+                    {#if input}
+                      <ParamField param={p} {input} value={valueOf(p)} onchange={(v) => set(p, v)} />
                     {:else}
                       <span class="font-mono text-muted italic break-all" title={m.seq_unknown_default()}>{formatDefault(p.default)}</span>
                     {/if}
