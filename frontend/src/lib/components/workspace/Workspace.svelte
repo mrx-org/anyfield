@@ -338,7 +338,7 @@
     --dv-tabs-and-actions-container-height: 30px;
   }
   :global(.anyfield-dock .dv-tab) {
-    padding: 0 0.25rem 0 0.5rem;
+    padding: 0;
     border-radius: var(--radius-base) var(--radius-base) 0 0;
   }
   :global(.anyfield-dock .dv-tab:hover) {

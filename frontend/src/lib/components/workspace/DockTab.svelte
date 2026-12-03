@@ -1,7 +1,7 @@
 <script lang="ts">
   // A tab of the workspace (dockview's tab renderer, Workspace.svelte): the tool's
   // Lucide icon and name in the UI's language, as on the "add tool" buttons, and a
-  // close button. Which tab is active, the underline and when the close button shows
+  // close button; a middle click closes it too, as in browsers. Which tab is active, the underline and when the close button shows
   // are styled in Workspace.svelte on dockview's tab classes.
   import X from "@lucide/svelte/icons/x";
   import { m } from "../../../paraglide/messages.js";
@@ -15,7 +15,18 @@
   const label = $derived((i18n.locale, def?.label() ?? tool));
 </script>
 
-<div class="flex h-full items-center gap-1.5 text-xs" title={tool}>
+<!-- The close button is the accessible way; the middle click is a shortcut -->
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div
+  class="flex h-full items-center gap-1.5 pr-1 pl-2 text-xs"
+  title={tool}
+  onmousedown={(e) => e.button === 1 && e.preventDefault()}
+  onauxclick={(e) => {
+    if (e.button !== 1) return;
+    e.preventDefault();
+    onclose();
+  }}
+>
   {#if def}<def.icon class="size-3.5 shrink-0" aria-hidden="true" />{/if}
   <span class="truncate">{label}</span>
   <button
