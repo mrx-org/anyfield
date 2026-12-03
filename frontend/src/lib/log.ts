@@ -23,6 +23,9 @@ export const byAi = (e: LogEntry) => !/^anyfield-/.test(e.actor);
 /** The state the details offer to go to: the one a call led to, but not for patch_state. */
 export const gotoNode = (e: LogEntry) => (e.tool === "patch_state" ? undefined : e.node);
 
+/** How many MRX gateway calls an entry made (0: anyfield alone, or answered from its cache). */
+export const gatewayCalls = (e: LogEntry) => (e.gateway?.length ?? 0) + (e.gateway_more ?? 0);
+
 /** What the entry is about in a few words: the tool, or the event's message. */
 export const title = (e: LogEntry) => (e.kind === "event" ? (e.message ?? e.event ?? "") : (e.tool ?? ""));
 

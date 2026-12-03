@@ -206,6 +206,7 @@
   "log_args": "Argumentos",
   "log_detail": "Detalle",
   "log_gateway": "Llamadas al gateway",
+  "log_via_gateway": "Pasó por el gateway de MRX ({count} llamadas)",
   "log_gateway_more": "{count} más",
   "log_new_session": "Nueva sesión",
   "log_count": "×{count}",

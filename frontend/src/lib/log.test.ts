@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byAi, gotoNode, isError, matchesText, mergeEntries } from "./log";
+import { byAi, gatewayCalls, gotoNode, isError, matchesText, mergeEntries } from "./log";
 import type { LogEntry } from "./types";
 
 const e = (id: string, time: number, more: Partial<LogEntry> = {}): LogEntry => ({
@@ -10,6 +10,14 @@ const e = (id: string, time: number, more: Partial<LogEntry> = {}): LogEntry => 
   actor: "anyfield-web",
   tool: "set_fov",
   ...more,
+});
+
+describe("gatewayCalls", () => {
+  it("counts the listed gateway calls and those left out", () => {
+    expect(gatewayCalls(e("a", 1))).toBe(0);
+    const call = { tool: "bifti_list_phantoms", args: {}, ms: 5 };
+    expect(gatewayCalls(e("b", 1, { gateway: [call, call], gateway_more: 3 }))).toBe(5);
+  });
 });
 
 describe("gotoNode", () => {

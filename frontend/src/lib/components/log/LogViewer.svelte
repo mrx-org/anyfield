@@ -2,12 +2,14 @@
   // The log viewer: what happens in the session, newest first, for debugging. Every
   // tool call made for it (by the user in anyfield or by an AI) with what it changed,
   // how long it took, the gateway calls it made and its error; and events the UI
-  // reported (log_event). Live: polls with the cursor of the last answer. A click on
+  // reported (log_event). A call that went on to the MRX gateway is marked (cloud, in
+  // the secondary colour). Live: polls with the cursor of the last answer. A click on
   // an entry shows its details; "go to state" moves this session to the state a call
   // led to (not for patch_state). Only with a session.
   import Bot from "@lucide/svelte/icons/bot";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import Cloud from "@lucide/svelte/icons/cloud";
   import CircleAlert from "@lucide/svelte/icons/circle-alert";
   import Copy from "@lucide/svelte/icons/copy";
   import History from "@lucide/svelte/icons/history";
@@ -21,7 +23,7 @@
   import { m } from "../../../paraglide/messages.js";
   import { actorName } from "../../history";
   import { formatNumber, formatTime } from "../../i18n.svelte";
-  import { byAi, gotoNode, isError, matchesText, mergeEntries, title } from "../../log";
+  import { byAi, gatewayCalls, gotoNode, isError, matchesText, mergeEntries, title } from "../../log";
   import type { Selection } from "../../state/selection";
   import { toaster } from "../../toast";
   import type { LogEntry } from "../../types";
@@ -178,6 +180,7 @@
         {@const failed = isError(e)}
         {@const session = allSessions ? sessions.get(e.session) : undefined}
         {@const node = gotoNode(e)}
+        {@const viaGateway = gatewayCalls(e)}
         <li class="border-b border-border/50">
           <button
             type="button"
@@ -200,7 +203,13 @@
             {#if allSessions}
               <span class="size-2.5 shrink-0 rounded-full" style="background: {session?.color ?? 'transparent'}" title={session?.name ?? e.session}></span>
             {/if}
-            <span class="min-w-0 shrink truncate font-semibold" title={title(e)}>{title(e)}</span>
+            <span class="min-w-0 shrink truncate font-semibold {viaGateway && !failed ? 'text-secondary-600-400' : ''}" title={title(e)}>{title(e)}</span>
+            {#if viaGateway}
+              <Cloud
+                class="size-3.5 shrink-0 {failed ? '' : 'text-secondary-600-400'}"
+                aria-label={m.log_via_gateway({ count: formatNumber(viaGateway) })}
+              />
+            {/if}
             {#if e.kind === "call" && e.error}<CircleAlert class="size-3.5 shrink-0 text-error-500" aria-label={m.log_error()} />{/if}
             {#if (e.count ?? 1) > 1}<span class="badge preset-tonal shrink-0 px-1 py-0 text-[10px]">{m.log_count({ count: formatNumber(e.count ?? 1) })}</span>{/if}
             <span class="min-w-0 flex-1 truncate text-muted" title={(e.change ?? []).join(", ")}>{(e.change ?? []).join(", ")}</span>
