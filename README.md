@@ -258,8 +258,10 @@ was sich gegenüber dem geladenen Stand geändert hat, als Merge Patch an `patch
 `expected_rev` (gelöschte Felder: zurück auf ihren Standard). Prüft der Server die
 Änderung nicht durch oder hat sich die Session inzwischen geändert, steht seine Meldung im
 Editor und der Text bleibt. „Reload“ verwirft die Änderungen und lädt den aktuellen
-Zustand; hat sich die Session seit dem Laden geändert, zeigt er ein Warn-Icon. Auf der
-Website öffnet „Zustand (JSON)“ denselben Editor als Modal.
+Zustand; hat sich die Session seit dem Laden geändert, zeigt er ein Warn-Icon.
+„Auto-reload“ zeigt immer den aktuellen Stand, schreibgeschützt; „Update“ und „Reload“
+sind dann aus (pro Ansicht, nicht im Zustand). Auf der Website öffnet „Zustand (JSON)“
+denselben Editor als Modal.
 
 Die **Datei-Tools** zeigen die Dateien des Nutzers im Speicher (CAS) des Gateways.
 anyfield hält keine Dateien, die Bytes gehen direkt zwischen Browser und Gateway:
