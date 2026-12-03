@@ -220,5 +220,19 @@
   "log_event_warning": "Warnung",
   "log_event_action": "Aktion in der App",
   "log_event_info": "Hinweis",
-  "log_hint": "Jeder Tool-Aufruf für die Session und was die App meldet. Ohne Polls; bleibt ein paar Tage."
+  "log_hint": "Jeder Tool-Aufruf für die Session und was die App meldet. Ohne Polls; bleibt ein paar Tage.",
+  "feedback_button": "Feedback",
+  "feedback_title": "Feedback an das anyfield-Team",
+  "feedback_placeholder": "Fragen, Ideen, Wünsche, Probleme …",
+  "feedback_mood": "Wie läuft’s? (optional)",
+  "feedback_mood_1": "Sehr schlecht",
+  "feedback_mood_2": "Schlecht",
+  "feedback_mood_3": "Geht so",
+  "feedback_mood_4": "Gut",
+  "feedback_mood_5": "Super",
+  "feedback_privacy": "Mitgesendet werden dein Login (oder „visitor“), von wo du sendest und, bei offener Session, ihr Zustand, ihre letzten Schritte und Fehler. Wird nur zur Verbesserung von anyfield genutzt; hier lässt es sich nicht wieder abrufen.",
+  "feedback_send": "Senden",
+  "feedback_thanks": "Danke für dein Feedback!",
+  "feedback_another": "Weiteres Feedback senden",
+  "feedback_not_sent": "Feedback nicht gesendet"
 }

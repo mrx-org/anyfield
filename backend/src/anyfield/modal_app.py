@@ -60,6 +60,7 @@ if modal.is_local():
 def web():
     from .auth import authkit_auth
     from .calllog import CallLog, ModalKV
+    from .feedback import VolumeFeedback
     from .gateway import GatewayClient
     from .migrations import migrate_modal_store
     from .server import build, http_app
@@ -77,5 +78,7 @@ def web():
             static_dir=STATIC_DIR,
             gateway=GatewayClient.from_env(),
             call_log=CallLog(ModalKV(logs_dict)),
+            # One file per feedback; fetch with `modal volume get anyfield-state feedback`
+            feedback_box=VolumeFeedback(state_volume, STATE_PATH / "feedback"),
         )
     )

@@ -86,6 +86,26 @@ Verlauf), `app` und `instance` (welche anyfield-App, welche Seite), `ms`, `rev`,
   einmal pro Sekunde. Mit dem Projekt wird auch sein Log gelöscht. Kein Teil des
   Session-Zustands, daher keine Migration.
 
+## Feedback
+
+Nutzer:innen (Knopf „Feedback“ auf der Website, MCP App `open_feedback`) und KIs
+(`send_feedback`) schicken dem Team einen Freitext und optional eine Stimmung (1–5).
+Mitgesendet werden der Login (WorkOS-ID und E-Mail, ohne Login `visitor`), der Client
+(wie im Verlauf) und bei einer Session ein Snapshot: Key, Name, Projekt, Zustand, die
+letzten 10 Schritte des Verlaufs (nur geänderte Keys, Akteur, Zeit) und die letzten
+5 Fehler aus dem Log (ohne Stack), gekürzt auf 20 000 Zeichen. Ohne Session schickt die
+UI ihren lokalen Zustand als `context`. Das Formular weist darauf hin.
+
+Gespeichert wird je Feedback eine JSON-Datei auf dem Volume `anyfield-state`, unter
+`feedback/<JJJJ-MM>/<Zeit>-<id>.json`, geschrieben einmal und nie wieder gelesen. Es gibt
+kein Tool zum Lesen, auch nicht für die eigenen Einträge. Abholen:
+
+```sh
+modal volume get anyfield-state feedback ./feedback
+```
+
+Ohne Login ist jeder `visitor`: Feedback ist dann anonym und nicht begrenzt (MRX-90).
+
 ## Tools
 
 | Tool | Tools |
@@ -98,6 +118,7 @@ Verlauf), `app` und `instance` (welche anyfield-App, welche Seite), `ms`, `rev`,
 | Phantom (BIfTI) | `list_phantom_collections`, `list_phantoms`, `list_phantom_tissues`, `select_phantom`, `set_phantom_property`, `get_phantom_maps`, `open_phantom_browser`, `open_phantom_preview` |
 | Einstellungen | `get_user_settings`, `set_user_settings` (pro Nutzer, siehe unten) |
 | Log | `get_session_log`, `log_event`, `open_log_viewer` (siehe oben) |
+| Feedback | `send_feedback`, `open_feedback` (siehe oben) |
 | Workspace | `open_workspace` (Anordnung im Zustandsfeld `layout`, geändert mit `patch_state`) |
 | Sequenz | `list_sequence_sources`, `get_default_sequence_sources`, `list_sequences`, `get_sequence_params`, `get_sequence_code`, `select_sequence`, `open_sequence_browser`, `open_protocol` (alles vom Gateway, siehe unten) |
 

@@ -220,5 +220,19 @@
   "log_event_warning": "Aviso",
   "log_event_action": "Acción en la app",
   "log_event_info": "Nota",
-  "log_hint": "Cada llamada de herramienta de la sesión y lo que informa la app. Sin sondeos; se guarda unos días."
+  "log_hint": "Cada llamada de herramienta de la sesión y lo que informa la app. Sin sondeos; se guarda unos días.",
+  "feedback_button": "Comentarios",
+  "feedback_title": "Comentarios para el equipo de anyfield",
+  "feedback_placeholder": "Preguntas, ideas, deseos, problemas …",
+  "feedback_mood": "¿Qué tal va? (opcional)",
+  "feedback_mood_1": "Muy mal",
+  "feedback_mood_2": "Mal",
+  "feedback_mood_3": "Regular",
+  "feedback_mood_4": "Bien",
+  "feedback_mood_5": "Genial",
+  "feedback_privacy": "Se envía también: tu inicio de sesión (o «visitor»), desde dónde lo envías y, con una sesión abierta, su estado, sus últimos pasos y errores. Solo se usa para mejorar anyfield; aquí no se puede volver a consultar.",
+  "feedback_send": "Enviar",
+  "feedback_thanks": "¡Gracias por tus comentarios!",
+  "feedback_another": "Enviar más comentarios",
+  "feedback_not_sent": "Comentarios no enviados"
 }

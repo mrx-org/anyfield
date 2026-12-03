@@ -22,7 +22,7 @@ from starlette.routing import Mount
 from starlette.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from . import calllog, file_tools, log_tools, phantom_tools, seq_tools
+from . import calllog, feedback, file_tools, log_tools, phantom_tools, seq_tools
 from . import fov as fov_ops
 from . import layout as layout_ops
 from . import settings as user_settings
@@ -75,10 +75,12 @@ def build(
     files: UserFiles | None = None,
     sequences: SequenceCatalog | None = None,
     call_log: CallLog | None = None,
+    feedback_box: feedback.FeedbackBox | None = None,
 ) -> FastMCP:
     """`gateway` serves the phantom catalog, CAS phantoms, maps and the user's
     files; tests pass `catalog`, `maps` and `files` instead. `sequences`: the
-    sequence sources (tests; else from the gateway)."""
+    sequence sources (tests; else from the gateway). `feedback_box`: where
+    send_feedback puts feedback (default: in memory)."""
     base_url = base_url.rstrip("/")
     # Gateway calls are listed in the log entry of the tool call they are made for
     call = calllog.traced(gateway.call_tool) if gateway else None
@@ -419,6 +421,17 @@ def build(
         mcp,
         call_log,
         projects,
+        opened=lambda key: opened(key),
+        app_html=lambda uri, name, file: app_html(mcp, uri, name, file, base_url, static_dir),
+    )
+
+    # --- Feedback to the team --------------------------------------------------
+
+    feedback.register(
+        mcp,
+        feedback_box if feedback_box is not None else feedback.MemoryFeedback(),
+        projects,
+        call_log,
         opened=lambda key: opened(key),
         app_html=lambda uri, name, file: app_html(mcp, uri, name, file, base_url, static_dir),
     )

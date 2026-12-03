@@ -220,5 +220,19 @@
   "log_event_warning": "Warning",
   "log_event_action": "Action in the app",
   "log_event_info": "Note",
-  "log_hint": "Every tool call for the session and what the app reports. Polls are left out; kept for a few days."
+  "log_hint": "Every tool call for the session and what the app reports. Polls are left out; kept for a few days.",
+  "feedback_button": "Feedback",
+  "feedback_title": "Feedback to the anyfield team",
+  "feedback_placeholder": "Questions, ideas, wishes, problems …",
+  "feedback_mood": "How is it going? (optional)",
+  "feedback_mood_1": "Very bad",
+  "feedback_mood_2": "Bad",
+  "feedback_mood_3": "Okay",
+  "feedback_mood_4": "Good",
+  "feedback_mood_5": "Great",
+  "feedback_privacy": "Sent along: your login (or “visitor”), where you send this from and, with an open session, its state, its last steps and errors. Used only to improve anyfield; you cannot read it back here.",
+  "feedback_send": "Send",
+  "feedback_thanks": "Thank you for your feedback!",
+  "feedback_another": "Send more feedback",
+  "feedback_not_sent": "Feedback not sent"
 }

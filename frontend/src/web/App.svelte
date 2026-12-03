@@ -1,6 +1,7 @@
 <script lang="ts">
   // Standalone web app: `/` lists your projects with their sessions (login), `/s/{key}`
   // opens a session.
+  import MessageSquareHeart from "@lucide/svelte/icons/message-square-heart";
   import X from "@lucide/svelte/icons/x";
   import { Dialog, Portal } from "@skeletonlabs/skeleton-svelte";
   import { onMount } from "svelte";
@@ -8,6 +9,7 @@
   import { LoginRedirect, McpHttpTransport } from "../lib/client/mcp-http";
   import SessionEditor from "../lib/components/session/SessionEditor.svelte";
   import FileManager from "../lib/components/files/FileManager.svelte";
+  import FeedbackForm from "../lib/components/feedback/FeedbackForm.svelte";
   import Workspace from "../lib/components/workspace/Workspace.svelte";
   import { LocalSelection } from "../lib/state/local.svelte";
   import ToolFrame from "../lib/components/ToolFrame.svelte";
@@ -34,11 +36,12 @@
   let loggedIn = $state(transport.loggedIn);
   let showState = $state(false);
   let showFiles = $state(false);
+  let showFeedback = $state(false);
 
   const sessionKey = $derived(path.match(/^\/s\/([^/]+)/)?.[1] ?? null);
   let store = $state<SessionStore | null>(null);
-  // The file manager needs a Selection: the session's (a .zip can become its
-  // phantom), else a local one
+  // The file manager and the feedback form need a Selection: the session's (a .zip
+  // can become its phantom; feedback sends a snapshot of it), else a local one
   const filesSel = $derived(store ?? new LocalSelection(client));
 
   // The session this page shows: named in every tool call, for its log
@@ -152,6 +155,10 @@
     <button class="btn btn-sm hover:preset-tonal {store && sessionKey ? '' : 'ml-auto'}" onclick={() => (showFiles = true)} aria-haspopup="dialog">
       {m.app_files()}
     </button>
+    <button class="btn btn-sm hover:preset-tonal" onclick={() => (showFeedback = true)} aria-haspopup="dialog">
+      <MessageSquareHeart class="size-4" aria-hidden="true" />
+      {m.feedback_button()}
+    </button>
     {#if store && sessionKey}
       <button class="btn btn-sm preset-outlined-surface-300-700" onclick={copyLink}>
         {m.app_copy_link()}
@@ -177,6 +184,26 @@
             <div class="min-h-0 overflow-auto">
               <ToolFrame name="file_manager"><FileManager sel={filesSel} /></ToolFrame>
             </div>
+          {/if}
+        </Dialog.Content>
+      </Dialog.Positioner>
+    </Portal>
+  </Dialog>
+
+  <!-- Feedback to the team (MCP tool open_feedback) as a modal; closes once sent -->
+  <Dialog open={showFeedback} onOpenChange={(e) => (showFeedback = e.open)}>
+    <Portal>
+      <Dialog.Backdrop class="fixed inset-0 z-[var(--z-popup)] bg-surface-50/50 backdrop-blur-sm dark:bg-surface-950/50" />
+      <Dialog.Positioner class="fixed inset-0 z-[var(--z-popup)] flex items-center justify-center p-4">
+        <Dialog.Content class="card flex w-full max-w-md flex-col gap-2 border border-border bg-bg p-3 shadow-xl">
+          <header class="flex items-center">
+            <Dialog.Title class="text-sm font-semibold">{m.feedback_title()}</Dialog.Title>
+            <Dialog.CloseTrigger class="btn-icon btn-icon-sm hover:preset-tonal ml-auto" aria-label={m.common_close()}>
+              <X class="size-4" aria-hidden="true" />
+            </Dialog.CloseTrigger>
+          </header>
+          {#if showFeedback}
+            <ToolFrame name="feedback"><FeedbackForm sel={filesSel} onsent={() => (showFeedback = false)} /></ToolFrame>
           {/if}
         </Dialog.Content>
       </Dialog.Positioner>

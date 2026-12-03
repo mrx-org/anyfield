@@ -220,5 +220,19 @@
   "log_event_warning": "Avertissement",
   "log_event_action": "Action dans l’app",
   "log_event_info": "Remarque",
-  "log_hint": "Chaque appel d’outil de la session et ce que l’app signale. Sans les sondages ; conservé quelques jours."
+  "log_hint": "Chaque appel d’outil de la session et ce que l’app signale. Sans les sondages ; conservé quelques jours.",
+  "feedback_button": "Retour",
+  "feedback_title": "Retour à l’équipe anyfield",
+  "feedback_placeholder": "Questions, idées, souhaits, problèmes …",
+  "feedback_mood": "Comment ça se passe ? (facultatif)",
+  "feedback_mood_1": "Très mal",
+  "feedback_mood_2": "Mal",
+  "feedback_mood_3": "Moyen",
+  "feedback_mood_4": "Bien",
+  "feedback_mood_5": "Super",
+  "feedback_privacy": "Envoyés aussi : ton identifiant (ou « visitor »), d’où tu envoies et, avec une session ouverte, son état, ses dernières étapes et erreurs. Utilisé uniquement pour améliorer anyfield ; impossible de le relire ici.",
+  "feedback_send": "Envoyer",
+  "feedback_thanks": "Merci pour ton retour !",
+  "feedback_another": "Envoyer un autre retour",
+  "feedback_not_sent": "Retour non envoyé"
 }

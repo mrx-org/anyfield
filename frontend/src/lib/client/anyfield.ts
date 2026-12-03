@@ -49,6 +49,15 @@ export class AnyfieldClient {
   logEvent = (key: string, event: LogEvent, message: string, detail?: unknown) =>
     this.call<LogEntry>("log_event", { session_key: key, event, message, ...(detail !== undefined ? { detail } : {}) });
 
+  /** Feedback to the anyfield team; with a session the server adds a snapshot of it. */
+  sendFeedback = (text: string, mood: number | null, key: string | null, context?: unknown) =>
+    this.call<{ id: string; received: true }>("send_feedback", {
+      text,
+      ...(mood ? { mood } : {}),
+      ...(key ? { session_key: key } : {}),
+      ...(context !== undefined ? { context } : {}),
+    });
+
   // Session state (session key only)
   getState = (key: string, knownRev?: number) =>
     this.call<SessionPoll>("get_state", { session_key: key, ...(knownRev !== undefined ? { known_rev: knownRev } : {}) });
