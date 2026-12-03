@@ -99,18 +99,21 @@
                       <span class="font-mono text-muted italic break-all" title={m.seq_unknown_default()}>{formatDefault(p.default)}</span>
                     {/if}
                   </td>
+                  <!-- The button's room is kept, so that it does not shift the row when it shows -->
                   <td class="align-middle">
-                    {#if changed(p)}
-                      <button
-                        type="button"
-                        class="btn-icon size-6 p-0 text-muted hover:preset-tonal"
-                        aria-label={m.protocol_reset()}
-                        title={m.protocol_reset_to({ value: formatDefault(p.default) })}
-                        onclick={() => set(p, undefined)}
-                      >
-                        <RotateCcw class="size-3.5" aria-hidden="true" />
-                      </button>
-                    {/if}
+                    <div class="size-5">
+                      {#if changed(p)}
+                        <button
+                          type="button"
+                          class="btn-icon size-5 p-0 text-muted hover:preset-tonal"
+                          aria-label={m.protocol_reset()}
+                          title={m.protocol_reset_to({ value: formatDefault(p.default) })}
+                          onclick={() => set(p, undefined)}
+                        >
+                          <RotateCcw class="size-3.5" aria-hidden="true" />
+                        </button>
+                      {/if}
+                    </div>
                   </td>
                 </tr>
               {/each}
