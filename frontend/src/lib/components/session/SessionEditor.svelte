@@ -4,11 +4,13 @@
   // if it does not validate, the server's message shows and the text stays. "Reload"
   // drops the edits and loads the current state. A warning on "Reload" says the
   // session has changed since it was loaded (by the AI, another tool or browser).
+  // "Auto-reload" always shows the current state, read only: then neither applies.
   // Bound to a Selection like every tool; the session (polled) or a local selection.
   import { m } from "../../../paraglide/messages.js";
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
   import Save from "@lucide/svelte/icons/save";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
+  import { askConfirm } from "../../dialog.svelte";
   import { diffPatch } from "../../state/patch";
   import type { Selection } from "../../state/selection";
   import type { State, StatePatch } from "../../types";
@@ -22,6 +24,8 @@
   let busy = $state(false);
   let error = $state<string | null>(null);
   let saved = $state<string | null>(null);
+  /** Always the current state (read only); per view, not in the state. */
+  let auto = $state(false);
 
   const dirty = $derived(!!base && text !== base.text);
   const outdated = $derived(!!base && !!sel.state && JSON.stringify(sel.state) !== JSON.stringify(base.state));
@@ -35,10 +39,20 @@
     error = null;
   }
 
-  // The first state that arrives
+  // The first state that arrives, and with auto-reload every change
   $effect(() => {
-    if (!base && sel.state) load();
+    if ((!base || (auto && outdated)) && sel.state) load();
   });
+
+  async function setAuto(on: boolean) {
+    if (on && dirty && !(await askConfirm({ title: m.session_auto_reload(), message: m.session_auto_discard() }))) {
+      auto = false;
+      return;
+    }
+    auto = on;
+    saved = null;
+    if (on) load();
+  }
 
   async function update() {
     if (!base) return;
@@ -81,8 +95,8 @@
 <div class="flex h-full min-h-0 flex-col gap-2 p-1 text-sm text-text">
   {#if base}
     <!-- A new editor per load: a reload to the same text still drops the edits -->
-    {#key base}
-      <CodeEditor language="json" value={base.text} onchange={(t) => (text = t)} class="min-h-64 flex-1" />
+    {#key auto || base}
+      <CodeEditor language="json" value={base.text} readonly={auto} onchange={(t) => (text = t)} class="min-h-64 flex-1" />
     {/key}
     {#if error}
       <p class="whitespace-pre-wrap text-xs text-error-500" role="alert">{error}</p>
@@ -93,21 +107,25 @@
       <span class="text-xs text-muted">
         {base.rev !== null ? `rev ${base.rev}` : m.session_local()}{dirty ? ` · ${m.session_edited()}` : ""}
       </span>
+      <label class="ml-auto flex items-center gap-1 text-xs" title={m.session_auto_reload_title()}>
+        <input type="checkbox" class="checkbox" checked={auto} onchange={(e) => setAuto(e.currentTarget.checked)} />
+        {m.session_auto_reload()}
+      </label>
       <button
         type="button"
-        class="btn btn-sm preset-tonal ml-auto"
+        class="btn btn-sm preset-tonal"
         onclick={reload}
-        disabled={busy}
+        disabled={busy || auto}
         title={outdated ? m.session_changed_since() : m.session_discard()}
       >
-        {#if outdated}
+        {#if outdated && !auto}
           <TriangleAlert class="size-4 text-warning-500" aria-label={m.session_changed()} />
         {:else}
           <RefreshCw class="size-4" aria-hidden="true" />
         {/if}
         {m.session_reload()}
       </button>
-      <button type="button" class="btn btn-sm preset-filled-primary-500" onclick={update} disabled={busy || !dirty}>
+      <button type="button" class="btn btn-sm preset-filled-primary-500" onclick={update} disabled={busy || auto || !dirty}>
         <Save class="size-4" aria-hidden="true" />
         {m.session_update()}
       </button>
