@@ -204,7 +204,7 @@
             {#if (e.count ?? 1) > 1}<span class="badge preset-tonal shrink-0 px-1 py-0 text-[10px]">{m.log_count({ count: formatNumber(e.count ?? 1) })}</span>{/if}
             <span class="min-w-0 flex-1 truncate text-muted" title={(e.change ?? []).join(", ")}>{(e.change ?? []).join(", ")}</span>
             <span class="shrink-0 truncate text-muted" style="max-width: 9rem" title={e.actor}>{e.app ?? actorName(e.actor)}</span>
-            {#if e.ms !== undefined}<span class="w-14 shrink-0 text-right text-muted">{m.log_ms({ ms: formatNumber(e.ms) })}</span>{/if}
+            {#if e.ms !== undefined}<span class="min-w-16 shrink-0 text-right whitespace-nowrap text-muted">{m.log_ms({ ms: formatNumber(e.ms) })}</span>{/if}
           </button>
           {#if expanded}
             <div class="flex flex-col gap-2 py-1 pr-1 pl-6">
@@ -252,7 +252,7 @@
                       <li class="flex gap-2 {g.error ? 'text-error-500' : ''}">
                         <span class="shrink-0">{g.tool}</span>
                         <span class="min-w-0 flex-1 truncate text-muted" title={json(g.args)}>{JSON.stringify(g.args)}</span>
-                        <span class="shrink-0 text-muted">{m.log_ms({ ms: formatNumber(g.ms) })}</span>
+                        <span class="shrink-0 whitespace-nowrap text-muted">{m.log_ms({ ms: formatNumber(g.ms) })}</span>
                       </li>
                       {#if g.error}<li class="pl-4 whitespace-pre-wrap text-error-500">{g.error}</li>{/if}
                     {/each}
