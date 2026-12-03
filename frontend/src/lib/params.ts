@@ -65,16 +65,20 @@ export function parseValue(input: ParamInput, text: string): { value: unknown } 
 /** Equal values (a list by its entries). */
 export const sameValue = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
+/** The candidates 1, 2, 5, 10 × 10ⁿ around `x`, without float noise (5 × 1e-5 ≠ 0.00005). */
+function nice(x: number, factors: number[]): number[] {
+  const e = 10 ** Math.floor(Math.log10(x));
+  return factors.map((f) => Number((f * e).toPrecision(12)));
+}
+
 /** The smallest of 1, 2, 5 × 10ⁿ that is at least `x` (> 0). */
 function niceAbove(x: number): number {
-  const e = 10 ** Math.floor(Math.log10(x));
-  return [1, 2, 5, 10].map((f) => f * e).find((n) => n >= x * (1 - 1e-12))!;
+  return nice(x, [1, 2, 5, 10]).find((n) => n >= x * (1 - 1e-12))!;
 }
 
 /** The largest of 1, 2, 5 × 10ⁿ that is at most `x` (> 0). */
 function niceBelow(x: number): number {
-  const e = 10 ** Math.floor(Math.log10(x));
-  return [5, 2, 1].map((f) => f * e).find((n) => n <= x * (1 + 1e-12))!;
+  return nice(x, [5, 2, 1]).find((n) => n <= x * (1 + 1e-12))!;
 }
 
 /**
