@@ -3,8 +3,9 @@
 Both anyfield and the gateway run on Modal and scale to zero. Modal tells how many
 containers the gateway has (`num_total_runners`): none means its next call starts
 one, which takes a while. A container that has not answered yet is starting, too:
-anyfield sees that as a gateway call that has been waiting for a while since the
-last answer. Asking for the status also wakes the gateway (at most once a minute),
+anyfield sees that as a gateway call that has been waiting for a while when the
+gateway has not answered for longer than it stays up idle. A slow call to a gateway
+that answered recently is just slow. Asking for the status also wakes the gateway (at most once a minute),
 so that it starts while the user is still looking at the page.
 """
 
@@ -82,11 +83,14 @@ class GatewayStatus:
         return wrapper
 
     def _waiting(self) -> bool:
-        """A call has been waiting for SLOW_S, and no answer came since it started."""
+        """A call has been waiting for SLOW_S, and the gateway has not answered for
+        longer than it stays up when idle: it is starting, not just slow."""
         if not self._pending:
             return False
+        now = self._clock()
         oldest = min(self._pending.values())
-        return self._clock() - oldest >= SLOW_S and (self._last_ok is None or self._last_ok < oldest)
+        asleep = self._last_ok is None or now - self._last_ok > IDLE_S
+        return now - oldest >= SLOW_S and asleep
 
     async def get(self) -> dict[str, Any]:
         stats = await self._stats() if self._stats else None

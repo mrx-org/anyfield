@@ -55,6 +55,29 @@ async def test_a_call_waiting_without_an_answer_means_starting(monkeypatch):
     assert (await s.get())["gateway"] == "running"
 
 
+async def test_a_slow_call_to_a_gateway_that_answered_recently_is_not_starting(monkeypatch):
+    monkeypatch.setattr(GatewayStatus, "wake", lambda self: None)
+    clock = Clock()
+    s = GatewayStatus("https://gw", stats(1), clock=clock)
+
+    async def fast(name, arguments):
+        return {}
+
+    await s.track(fast)("t", {})
+    gate = asyncio.Event()
+
+    async def slow(name, arguments):
+        await gate.wait()
+        return {}
+
+    call = asyncio.ensure_future(s.track(slow)("t", {}))
+    await asyncio.sleep(0)
+    clock.t += 3
+    assert (await s.get())["gateway"] == "running"
+    gate.set()
+    await call
+
+
 async def test_without_modal_recent_answers_tell(monkeypatch):
     monkeypatch.setattr(GatewayStatus, "wake", lambda self: None)
     clock = Clock()
