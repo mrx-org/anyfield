@@ -28,7 +28,8 @@ from . import layout as layout_ops
 from . import settings as user_settings
 from .args import ExpectedRev, OptionalSessionKey, SessionKey, Vec3Arg
 from .auth import AuthProvider, make_login_on_demand, require_user
-from .calllog import CallLog, CallLogMiddleware, MemoryKV
+from .cache import FreshnessMiddleware
+from .calllog import KV, CallLog, CallLogMiddleware, MemoryKV
 from .file_tools import UserFiles
 from .gateway import GATEWAY_URL, GatewayClient
 from .models import Layout, PhantomChoice, Project, Session, State, Vec3, merge_patch
@@ -76,18 +77,21 @@ def build(
     sequences: SequenceCatalog | None = None,
     call_log: CallLog | None = None,
     feedback_box: feedback.FeedbackBox | None = None,
+    gateway_cache: KV | None = None,
 ) -> FastMCP:
     """`gateway` serves the phantom catalog, CAS phantoms, maps and the user's
     files; tests pass `catalog`, `maps` and `files` instead. `sequences`: the
     sequence sources (tests; else from the gateway). `feedback_box`: where
-    send_feedback puts feedback (default: in memory)."""
+    send_feedback puts feedback (default: in memory). `gateway_cache`: where the
+    last known catalog answers outlive the container (cache.py; default: memory)."""
     base_url = base_url.rstrip("/")
     # Gateway calls are listed in the log entry of the tool call they are made for
     call = calllog.traced(gateway.call_tool) if gateway else None
-    catalog = catalog or Catalog(call)
+    gateway_cache = gateway_cache or MemoryKV()
+    catalog = catalog or Catalog(call, store=gateway_cache)
     maps = maps or PhantomMaps(call)
     files = files or UserFiles(call, gateway.url if gateway else GATEWAY_URL)
-    sequences = sequences or SequenceCatalog(call)
+    sequences = sequences or SequenceCatalog(call, store=gateway_cache)
     mcp = FastMCP(
         "anyfield",
         instructions=(
@@ -111,6 +115,7 @@ def build(
         return s.project if s else None
 
     mcp.add_middleware(CallLogMiddleware(call_log, project_of, current_actor))
+    mcp.add_middleware(FreshnessMiddleware())
 
     def public(s: Session, project: Project | None = None) -> dict[str, Any]:
         return {

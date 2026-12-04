@@ -12,8 +12,10 @@ from __future__ import annotations
 
 from typing import Any
 
+from .cache import Cached
+from .calllog import KV
 from .models import CasSequence, SeqType, Sequence, SourceSequence
-from .phantoms import Call, _Cached
+from .phantoms import Call
 
 
 class SequenceError(ValueError):
@@ -25,15 +27,15 @@ def _result(answer: Any) -> Any:
     return answer.get("result", answer) if isinstance(answer, dict) and set(answer) == {"result"} else answer
 
 
-class SequenceCatalog(_Cached):
+class SequenceCatalog(Cached):
     """The sequence sources and their sequences. `call(tool, arguments)` calls a
     gateway tool. The gateway pins each file to a commit (or a package version),
     and the sources change rarely, so answers are cached for 10 minutes."""
 
     unavailable = SequenceError
 
-    def __init__(self, call: Call | None, ttl_s: float = 600) -> None:
-        super().__init__(call, ttl_s)
+    def __init__(self, call: Call | None, ttl_s: float = 600, store: KV | None = None) -> None:
+        super().__init__(call, ttl_s, store)
 
     async def sources(self) -> list[dict[str, Any]]:
         """`{source, type, origin, description}` per source; `type` is folder, file or module."""

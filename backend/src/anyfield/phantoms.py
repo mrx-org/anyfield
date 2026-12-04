@@ -6,15 +6,14 @@ data of its own; it only shows what the gateway returns.
 
 from __future__ import annotations
 
-import asyncio
-import json
 import re
-import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
 import numpy as np
 
+from .cache import Cached
+from .calllog import KV
 from .fov import rotation_matrix
 from .models import CasPhantom, Fov, Int3, Phantom, PhantomChoice
 
@@ -56,42 +55,16 @@ def subtree(phantoms: list, path: list[str]) -> list:
     return phantoms
 
 
-class _Cached:
-    """Gateway answers cached for `ttl_s`, with concurrent identical calls merged.
-    Without a gateway every call raises `unavailable`."""
-
-    unavailable: type[Exception] = PhantomError
-
-    def __init__(self, call: Call | None, ttl_s: float) -> None:
-        self._call = call
-        self.ttl_s = ttl_s
-        self._cache: dict[str, tuple[float, Any]] = {}
-        self._pending: dict[str, asyncio.Task] = {}
-
-    async def _cached(self, tool: str, arguments: dict[str, Any]) -> Any:
-        key = json.dumps([tool, arguments], sort_keys=True)
-        hit = self._cache.get(key)
-        if hit is not None and time.monotonic() - hit[0] < self.ttl_s:
-            return hit[1]
-        if self._call is None:
-            raise self.unavailable("The MRX gateway is not available on this server.")
-        if key not in self._pending:
-            self._pending[key] = asyncio.ensure_future(self._call(tool, arguments))
-        try:
-            value = await self._pending[key]
-        finally:
-            self._pending.pop(key, None)
-        self._cache[key] = (time.monotonic(), value)
-        return value
-
-
-class Catalog(_Cached):
+class Catalog(Cached):
     """The phantom catalog. `call(tool, arguments)` calls a gateway tool, e.g.
     `GatewayClient.call_tool`. The registry changes rarely and is the same for
-    every user, so answers are cached for 10 minutes."""
+    every user, so answers are cached for 10 minutes; with a `store` the last
+    known one outlives the container (cache.py)."""
 
-    def __init__(self, call: Call | None, ttl_s: float = 600) -> None:
-        super().__init__(call, ttl_s)
+    unavailable = PhantomError
+
+    def __init__(self, call: Call | None, ttl_s: float = 600, store: KV | None = None) -> None:
+        super().__init__(call, ttl_s, store)
 
     async def collections(self) -> list[dict[str, Any]]:
         """`{collection, description, phantom_count}` per collection."""
@@ -145,10 +118,13 @@ def to_phantom_frame(native: dict[str, Any], world: np.ndarray) -> list[list[flo
     return [[round(float(v), 6) + 0.0 for v in row] for row in rows]
 
 
-class PhantomMaps(_Cached):
+class PhantomMaps(Cached):
     """Display maps of a phantom from the gateway: one NIfTI per property (tissues
     combined), with label, unit, value range and a URL any browser may load. The
-    gateway remembers computed maps; answers are cached here for 10 minutes."""
+    gateway remembers computed maps; answers are cached here for 10 minutes, in
+    memory only (their URLs point into the CAS, which evicts)."""
+
+    unavailable = PhantomError
 
     def __init__(self, call: Call | None, ttl_s: float = 600) -> None:
         super().__init__(call, ttl_s)

@@ -28,6 +28,8 @@ sessions_dict = modal.Dict.from_name("anyfield-sessions", create_if_missing=True
 state_volume = modal.Volume.from_name("anyfield-state", create_if_missing=True, version=2)
 # The call log of each project (calllog.py): not durable, entries expire after 7 days unused
 logs_dict = modal.Dict.from_name("anyfield-logs", create_if_missing=True)
+# The last known catalog answers of the gateway (cache.py): shown while it starts
+gateway_cache_dict = modal.Dict.from_name("anyfield-gateway-cache", create_if_missing=True)
 
 image = modal.Image.debian_slim(python_version="3.13")
 if modal.is_local():
@@ -78,6 +80,7 @@ def web():
             static_dir=STATIC_DIR,
             gateway=GatewayClient.from_env(),
             call_log=CallLog(ModalKV(logs_dict)),
+            gateway_cache=ModalKV(gateway_cache_dict),
             # One file per feedback; fetch with `modal volume get anyfield-state feedback`
             feedback_box=VolumeFeedback(state_volume, STATE_PATH / "feedback"),
         )
