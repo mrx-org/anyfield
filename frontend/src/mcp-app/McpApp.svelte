@@ -14,6 +14,7 @@
   import { McpAppTransport } from "../lib/client/mcp-app";
   import ToolFrame from "../lib/components/ToolFrame.svelte";
   import Dialogs from "../lib/components/Dialogs.svelte";
+  import ServerStatus from "../lib/components/ServerStatus.svelte";
   import Toaster from "../lib/components/Toaster.svelte";
   import { LocalSelection } from "../lib/state/local.svelte";
   import type { Selection } from "../lib/state/selection";
@@ -152,6 +153,7 @@
 </script>
 
 <div class="flex w-full flex-col p-1" style={sizeStyle}>
+  <ServerStatus {client} class="mb-1 self-end" />
   <ToolFrame name={toolName} class="flex-1">
     {#if sel}
       <!-- Messages read the locale when called: a new language renders the tool anew -->

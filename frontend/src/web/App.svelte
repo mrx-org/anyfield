@@ -14,6 +14,7 @@
   import { TOOLS } from "../lib/tools";
   import ToolFrame from "../lib/components/ToolFrame.svelte";
   import Dialogs from "../lib/components/Dialogs.svelte";
+  import ServerStatus from "../lib/components/ServerStatus.svelte";
   import Toaster from "../lib/components/Toaster.svelte";
   import { askConfirm, askText } from "../lib/dialog.svelte";
   import { toaster } from "../lib/toast";
@@ -106,6 +107,7 @@
 
   function logout() {
     transport.logout();
+    client.forgetUser();
     loggedIn = false;
     projects = null;
   }
@@ -152,10 +154,13 @@
       <span class="text-muted">/</span>
       {#if store.server}<span class="size-2.5 shrink-0 rounded-full" style="background: {store.server.color}" aria-hidden="true"></span>{/if}
       <span class="truncate">{store.server?.name ?? "…"}</span>
+      <ServerStatus {client} />
       <button class="btn btn-sm hover:preset-tonal ml-auto" onclick={() => (showState = true)} aria-haspopup="dialog">
         <StateIcon class="size-4" aria-hidden="true" />
         {m.app_state_json()}
       </button>
+    {:else}
+      <ServerStatus {client} />
     {/if}
     <button class="btn btn-sm hover:preset-tonal {store && sessionKey ? '' : 'ml-auto'}" onclick={() => (showFiles = true)} aria-haspopup="dialog">
       <FilesIcon class="size-4" aria-hidden="true" />
