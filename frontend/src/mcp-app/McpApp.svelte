@@ -20,6 +20,7 @@
   import { SessionStore } from "../lib/state/session.svelte";
   import type { Session, State } from "../lib/types";
   import { bindSession, reportUncaughtErrors } from "../lib/events";
+  import { probeStorage } from "../lib/storage-probe";
   import { i18n } from "../lib/i18n.svelte";
   import { applyPrefs, chatTheme, loadPrefs, prefs } from "../lib/settings.svelte";
   import { m } from "../paraglide/messages.js";
@@ -70,6 +71,7 @@
     if (sel instanceof SessionStore) sel.stop();
     // Named in every tool call, for the session's log
     bindSession(client, key);
+    void probeStorage(toolName);
     const store = new SessionStore(client, key);
     // The history tool switches sessions: in the chat, this app shows the other one
     store.navigate = openSession;
