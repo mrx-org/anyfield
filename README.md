@@ -322,6 +322,8 @@ backend/   Python (uv), FastMCP, Modal
   src/anyfield/history.py    Hash, geänderte Schlüssel, Zusammenfassen (rein)
   src/anyfield/calllog.py    Log der Aufrufe: Middleware, Speicher (Chunks), Lesen mit Cursor
   src/anyfield/log_tools.py  Log-Tools (lesen, Ereignis, Log Viewer)
+  src/anyfield/cache.py      Cache der Gateway-Antworten (letzte bekannte im Modal Dict), `_meta` Frische
+  src/anyfield/status.py     Zustand des Gateways (`get_server_status`), Aufwecken
   src/anyfield/phantoms.py   Katalog und Karten vom Gateway, FOV → Scan-Raster
   src/anyfield/phantom_tools.py  Phantom-Tool
   src/anyfield/sequences.py  Sequenz-Quellen, Dateien und Parameter vom Gateway
@@ -330,8 +332,9 @@ backend/   Python (uv), FastMCP, Modal
   src/anyfield/file_tools.py     Datei-Tools (Upload, Liste, Download über das Gateway)
   src/anyfield/modal_app.py  Deployment
 frontend/  Svelte 5, TypeScript, Vite, NiiVue, Skeleton (UI), Lucide (Icons)
-  src/lib/client/            Transport: MCP-HTTP (Web), MCP App, Mock
-  src/lib/state/             Selection: SessionStore (Polling, optimistisch) oder LocalSelection
+  src/lib/client/            Transport: MCP-HTTP (Web), MCP App, Mock; Browser-Cache (cache.ts)
+  src/lib/state/             Selection: SessionStore (Polling, optimistisch) oder LocalSelection;
+                             Resource (Cache + Neuladen), ServerStatus
   src/lib/components/fov/    FOV-Planer (Slider) und visueller FOV-Planer
   src/lib/components/phantom/  Phantom-Browser, Phantom-Vorschau, Viewer-Baustein PhantomViewer
   src/lib/components/session/  Zustands-Editor (JSON, Tool `state`)
@@ -347,6 +350,37 @@ frontend/  Svelte 5, TypeScript, Vite, NiiVue, Skeleton (UI), Lucide (Icons)
                              (scripts/build-apps.mjs, alle Einstiege)
   dev/app-host.html          Test-Host für die MCP App
 ```
+
+## Cache und Serverstatus
+
+anyfield und das Gateway laufen auf Modal und stoppen im Leerlauf; der nächste Aufruf
+wartet dann auf einen Container. Damit die UI trotzdem sofort zeigt, was sie schon kennt,
+gibt es zwei Caches für Daten des Gateways:
+
+- **Browser** (`src/lib/client/cache.ts`, `src/lib/state/resource.svelte.ts`): Kataloge
+  (Sequenz-Quellen und ihre Dateien, Phantom-Sammlungen und ihre Phantome), die eigenen
+  Dateien und an Commit oder Hash gebundene Daten (Parameter, Quelltext, Gewebe) liegen
+  in `localStorage` und erscheinen sofort. Neu geladen wird im Hintergrund, wenn nichts
+  da ist, wenn die Daten zu alt sind (Kataloge 1 Tag, Dateien 5 Minuten) oder auf Klick.
+  Ein anderer `origin` einer Quelle ist ein anderer Eintrag. In MCP Apps auf claude.ai
+  gilt der Speicher pro Chat (eigene Origin je Chat): ein neuer Chat beginnt leer.
+- **Server** (`backend/src/anyfield/cache.py`): die letzte Antwort des Gateways auf
+  Katalog-Aufrufe bleibt im Modal Dict `anyfield-gateway-cache`. Ist sie älter als
+  10 Minuten und braucht das Gateway länger als 1,5 s, antwortet anyfield mit ihr und
+  holt die neue im Hintergrund. Das hilft auch einem neuen Chat und der KI.
+
+Frische geht über `_meta`, die Tools selbst bleiben gleich: ein Ergebnis aus dem Cache
+trägt `anyfield/freshness` (`fetched_at`, `stale`), ein Aufruf mit `anyfield/refresh`
+geht am Server-Cache vorbei. Nach einer `stale` Antwort fragt der Client sofort mit
+`refresh` nach. Der Knopf „Aktualisieren“ (`RefreshButton`) in Sequenz-Browser,
+Phantom-Browser und Dateiliste zeigt das: grau und drehend, solange geladen wird,
+im Tooltip der Stand; ein Klick lädt am Cache vorbei.
+
+Hängt ein Aufruf länger als 1,5 s, fragt der Client `get_server_status`: antwortet
+anyfield nicht, startet anyfield selbst, sonst sagt die Antwort, ob das Gateway startet
+(Container-Zahl von Modal, wartende Gateway-Aufrufe). Die Kopfzeile zeigt dann „anyfield
+startet …“ bzw. „Gateway startet …“ (`ServerStatus.svelte`). Jede Seite und App fragt
+beim Öffnen einmal; das weckt ein schlafendes Gateway, bevor es gebraucht wird.
 
 ## Sprachen
 
