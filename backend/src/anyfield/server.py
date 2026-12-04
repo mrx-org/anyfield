@@ -36,6 +36,7 @@ from .models import Layout, PhantomChoice, Project, Session, State, Vec3, merge_
 from .phantoms import PROPERTY_KEYS, Catalog, PhantomMaps
 from .projects import Projects, current_actor
 from .sequences import SequenceCatalog
+from .status import GatewayStatus
 from .store import SessionStore
 
 FOV_APP_URI = "ui://anyfield/fov-planner.html"
@@ -78,6 +79,7 @@ def build(
     call_log: CallLog | None = None,
     feedback_box: feedback.FeedbackBox | None = None,
     gateway_cache: KV | None = None,
+    gateway_status: GatewayStatus | None = None,
 ) -> FastMCP:
     """`gateway` serves the phantom catalog, CAS phantoms, maps and the user's
     files; tests pass `catalog`, `maps` and `files` instead. `sequences`: the
@@ -86,7 +88,8 @@ def build(
     last known catalog answers outlive the container (cache.py; default: memory)."""
     base_url = base_url.rstrip("/")
     # Gateway calls are listed in the log entry of the tool call they are made for
-    call = calllog.traced(gateway.call_tool) if gateway else None
+    status = gateway_status or GatewayStatus(gateway.url if gateway else None)
+    call = calllog.traced(status.track(gateway.call_tool)) if gateway else None
     gateway_cache = gateway_cache or MemoryKV()
     catalog = catalog or Catalog(call, store=gateway_cache)
     maps = maps or PhantomMaps(call)
@@ -572,6 +575,14 @@ def build(
     )
 
     user_settings.register(mcp, store)
+
+    @mcp.tool(annotations={"readOnlyHint": True})
+    async def get_server_status() -> dict[str, Any]:
+        """Whether the MRX gateway (phantoms, sequences, files) is up: `gateway` is
+        running, starting (its calls wait until it is), idle (stopped, the next call
+        starts it) or unknown. Asking also wakes it up. For the UI's notice; a tool
+        call that needs the gateway waits for it anyway."""
+        return await status.get()
 
     # --- HTTP routes ----------------------------------------------------------
 

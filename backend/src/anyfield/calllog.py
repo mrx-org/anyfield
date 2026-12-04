@@ -50,7 +50,7 @@ MAX_STACK = 4000  # characters of a stack
 MAX_READ = 500  # entries per read
 
 # Not logged as calls: reading the log, and log_event (it is its own entry)
-UNLOGGED = {"get_session_log", "log_event"}
+UNLOGGED = {"get_session_log", "log_event", "get_server_status"}
 # Tools that are not counted together with the one before (each is a step of its own)
 UNMERGED = {"create_session", "delete_session", "rename_session", "undo", "redo", "goto_state"}
 
