@@ -79,8 +79,6 @@ export class AnyfieldClient {
   }
 
   // Until the components show the resources themselves (their update buttons)
-  listPhantomCollections = () => this.phantomCollections().value();
-  listPhantoms = (collection: string) => this.phantoms(collection).value();
   listUserFiles = async (mode: FileMode = "all", refresh = false): Promise<UserFile[]> => {
     const r = this.userFiles(mode);
     if (refresh) await r.refresh(true);

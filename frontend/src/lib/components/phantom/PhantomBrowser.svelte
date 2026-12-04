@@ -6,20 +6,24 @@
   // Bound to a Selection: a session or local (MCP App without session, result back
   // to the chat). The phantom preview folds out at the top; folded (the
   // default) it is not rendered, so changing the phantom loads no maps here.
+  // Collections and the phantoms of the collections opened show at once from the
+  // browser's cache; the update button shows them loading in the background and loads
+  // them again on a click.
   import { m } from "../../../paraglide/messages.js";
   import {
     Collapsible,
     Tabs,
     TreeView,
     createTreeViewCollection,
-    type TreeViewRootProps,
   } from "@skeletonlabs/skeleton-svelte";
-  import { onMount } from "svelte";
+  import { untrack } from "svelte";
   import { isCas, phantomPatch, phantomSource } from "../../phantom";
   import { DEFAULT_PHANTOM } from "../../state/patch";
+  import type { Resource } from "../../state/resource.svelte";
   import type { Selection } from "../../state/selection";
   import type { CatalogPhantom, PhantomCollection, PhantomTree } from "../../types";
   import FileList from "../files/FileList.svelte";
+  import RefreshButton from "../RefreshButton.svelte";
   import ToolFrame from "../ToolFrame.svelte";
   import PhantomPreview from "./PhantomPreview.svelte";
   import TissueMenu from "./TissueMenu.svelte";
@@ -28,7 +32,7 @@
 
   let { sel }: { sel: Selection } = $props();
 
-  /** A catalog node: a collection (children loaded on expand), a group or a phantom file. */
+  /** A catalog node: a collection (children once opened), a group or a phantom file. */
   interface Node {
     id: string;
     name: string;
@@ -48,10 +52,25 @@
       rootNode: { id: "root", name: "", kind: "root", collection: "", children },
     });
 
-  let tree = $state(catalog([]));
-  let loaded = $state(false);
+  // The client stays the same for the life of a page or app (only the selection changes)
+  // svelte-ignore state_referenced_locally
+  const collectionsRes = sel.client.phantomCollections();
+  /** The phantom lists of the collections opened (expanded, or holding the chosen phantom). */
+  let opened = $state<Record<string, Resource<PhantomTree>>>({});
+  const loaded = $derived(!!collectionsRes.data);
+  const tree = $derived(
+    catalog(
+      (collectionsRes.data ?? []).map((c) => {
+        const node = collectionNode(c);
+        const list = opened[c.collection]?.data;
+        return list ? { ...node, children: phantomNodes(c.collection, list) } : node;
+      }),
+    ),
+  );
   let expanded = $state<string[]>([]);
-  let loadError = $state<string | null>(null);
+  const loadError = $derived(
+    collectionsRes.data ? (Object.values(opened).find((r) => !r.data && r.error)?.error ?? null) : collectionsRes.error,
+  );
   /** Preview folded out: per view (device), not in the state. */
   let previewOpen = $state(false);
 
@@ -81,37 +100,30 @@
     tab = kind;
   });
 
-  onMount(async () => {
-    try {
-      tree = catalog((await sel.client.listPhantomCollections()).map(collectionNode));
-      loaded = true;
-    } catch (e) {
-      loadError = message(e);
-    }
-  });
+  /** The phantom list of a collection, from now on part of the tree. */
+  function open(collection: string): Resource<PhantomTree> {
+    const known = untrack(() => opened[collection]);
+    if (known) return known;
+    const r = sel.client.phantoms(collection);
+    opened = { ...untrack(() => opened), [collection]: r };
+    return r;
+  }
+
+  function onExpanded(ids: string[]) {
+    expanded = ids;
+    for (const id of ids) if (id.startsWith("c:")) open(id.slice(2));
+  }
 
   async function reveal(choice: CatalogPhantom) {
     const id = `${choice.collection}/${choice.name}`;
     if (revealed === id) return;
     revealed = id;
-    const collectionOf = () => (tree.rootNode.children ?? []).find((n) => n.collection === choice.collection);
-    let node = collectionOf();
-    if (!node) return;
+    if (!collectionsRes.data?.some((c) => c.collection === choice.collection)) return;
     try {
-      if (!node.children) {
-        const children = phantomNodes(node.collection, await sel.client.listPhantoms(node.collection));
-        // A new node, not a mutated one: the keyed {#each} only re-renders a node
-        // whose object changed. Take the tree as it is now (other collections may
-        // have loaded meanwhile).
-        node = { ...(collectionOf() ?? node), children };
-        const loadedNode = node;
-        tree = catalog((tree.rootNode.children ?? []).map((n) => (n.id === loadedNode.id ? loadedNode : n)));
-      }
-      const path = [node.id, ...(pathTo(node.children ?? [], choice.name) ?? [])];
-      expanded = [...new Set([...expanded, ...path])];
-      loadError = null;
-    } catch (e) {
-      loadError = message(e);
+      const nodes = phantomNodes(choice.collection, await open(choice.collection).value());
+      const path = [`c:${choice.collection}`, ...(pathTo(nodes, choice.name) ?? [])];
+      expanded = [...new Set([...untrack(() => expanded), ...path])];
+    } catch {
       // Not revealed: the next run of the effect (state changed) tries again
       if (revealed === id) revealed = null;
     }
@@ -162,9 +174,6 @@
     return null;
   }
 
-  const loadChildren: TreeViewRootProps<Node>["loadChildren"] = async ({ node }) =>
-    node.kind === "collection" ? phantomNodes(node.collection, await sel.client.listPhantoms(node.collection)) : [];
-
   function choose(name: string | undefined, collection: string) {
     if (!name) return;
     if (currentCatalog === phantom && phantom?.collection === collection && phantom.name === name) return;
@@ -172,7 +181,6 @@
     sel.patch({ phantom: phantomPatch({ collection, name }), tissues: null });
   }
 
-  const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 </script>
 
 <div class="flex h-full flex-col gap-3 overflow-y-auto p-3 text-sm text-text">
@@ -211,18 +219,16 @@
     </Tabs.List>
   <Tabs.Content value="catalog">
   <section class="flex flex-col gap-1">
-    {#if loadError}<p class="text-xs text-error-500">{loadError}</p>{/if}
-    {#if !loaded && !loadError}<p class="text-xs text-muted">{m.phantom_loading_catalog()}</p>{/if}
+    <div class="flex items-center gap-2">
+      {#if loadError}<p class="min-w-0 flex-1 text-xs text-error-500">{loadError}</p>{/if}
+      {#if !loaded && !loadError}<p class="min-w-0 flex-1 text-xs text-muted">{m.phantom_loading_catalog()}</p>{/if}
+      <span class="ml-auto"></span>
+      <RefreshButton resources={[collectionsRes, ...Object.values(opened)]} />
+    </div>
     <TreeView
       collection={tree}
-      {loadChildren}
-      onLoadChildrenComplete={(d) => {
-        tree = d.collection;
-        loadError = null;
-      }}
-      onLoadChildrenError={(d) => (loadError = d.nodes.map((n) => message(n.error)).join("\n"))}
       expandedValue={expanded}
-      onExpandedChange={(d) => (expanded = d.expandedValue)}
+      onExpandedChange={(d) => onExpanded(d.expandedValue)}
       selectedValue={selected}
       onSelectionChange={(d) => {
         const n = d.selectedNodes[0];
@@ -252,11 +258,12 @@
     {#if node.children || node.childrenCount}
       <TreeView.Branch>
         <TreeView.BranchControl class="py-1">
-          <TreeView.BranchIndicator class="data-loading:hidden" />
-          <!-- Same size as the chevron (size-4), so the row keeps its height while loading -->
-          <TreeView.BranchIndicator class="hidden data-loading:inline-flex">
-            <LoaderCircle class="size-4 animate-spin" />
-          </TreeView.BranchIndicator>
+          {#if node.kind === "collection" && !node.children && opened[node.collection]?.refreshing}
+            <!-- Same size as the chevron (size-4), so the row keeps its height while loading -->
+            <LoaderCircle class="size-4 shrink-0 animate-spin" aria-hidden="true" />
+          {:else}
+            <TreeView.BranchIndicator />
+          {/if}
           <TreeView.BranchText class="min-w-0 flex-1" title={node.description ?? node.name}>
             <span class="truncate {node.kind === 'collection' ? 'font-medium' : 'text-muted'}">{node.name}</span>
             {#if node.kind === "collection"}
