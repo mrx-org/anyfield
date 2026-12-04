@@ -1,5 +1,5 @@
 import type { App } from "@modelcontextprotocol/ext-apps";
-import { type CallContext, callMeta, newCallContext, type Transport, unwrapResult } from "./transport";
+import { type CallContext, callMeta, newCallContext, resultMeta, type ToolAnswer, type Transport, unwrapResult } from "./transport";
 
 /** Inside an MCP App iframe: tool calls go through the host's connection. */
 export class McpAppTransport implements Transport {
@@ -16,14 +16,18 @@ export class McpAppTransport implements Transport {
   }
 
   async callTool(name: string, args: Record<string, unknown> = {}): Promise<unknown> {
+    return (await this.callToolMeta(name, args)).value;
+  }
+
+  async callToolMeta(name: string, args: Record<string, unknown>, meta: Record<string, unknown> = {}): Promise<ToolAnswer> {
     // postMessage cannot clone Svelte state proxies: send plain JSON
     const plain = JSON.parse(JSON.stringify(args)) as Record<string, unknown>;
-    const result = await this.app.callServerTool({
+    const result = (await this.app.callServerTool({
       name,
       arguments: plain,
-      ...(this.client ? { _meta: callMeta(this.client, this.context) } : {}),
-    });
-    return unwrapResult(name, result as Parameters<typeof unwrapResult>[1]);
+      _meta: { ...(this.client ? callMeta(this.client, this.context) : {}), ...meta },
+    })) as Parameters<typeof unwrapResult>[1];
+    return { value: unwrapResult(name, result), meta: resultMeta(result) };
   }
 
   async sendToChat(text: string): Promise<void> {

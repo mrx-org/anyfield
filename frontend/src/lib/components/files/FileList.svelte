@@ -100,7 +100,7 @@
   // On a new mode: the list loaded last for it at once, then the server's (cached
   // there); after an upload the gateway's
   $effect(() => {
-    files = sel.client.lastFiles.get(mode) ?? null;
+    files = sel.client.userFiles(mode).data ?? null;
     void load(reload > 0);
   });
 

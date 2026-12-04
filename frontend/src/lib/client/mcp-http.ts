@@ -6,7 +6,7 @@ import type {
   OAuthClientMetadata,
   OAuthTokens,
 } from "@modelcontextprotocol/sdk/shared/auth.js";
-import { type CallContext, callMeta, newCallContext, type Transport, unwrapResult } from "./transport";
+import { type CallContext, callMeta, newCallContext, resultMeta, type ToolAnswer, type Transport, unwrapResult } from "./transport";
 
 // v2: AuthKit. Older entries (GitHub OAuth app) are not reused.
 const STORE_PREFIX = "anyfield.oauth.v2.";
@@ -47,11 +47,19 @@ export class McpHttpTransport implements Transport {
   }
 
   async callTool(name: string, args: Record<string, unknown> = {}): Promise<unknown> {
+    return (await this.callToolMeta(name, args)).value;
+  }
+
+  async callToolMeta(name: string, args: Record<string, unknown>, meta: Record<string, unknown> = {}): Promise<ToolAnswer> {
     const client = await this.connect();
     try {
       // Who calls, for the history and the log (the server forgets `initialize` between requests)
-      const result = await client.callTool({ name, arguments: args, _meta: callMeta("anyfield-web", this.context) });
-      return unwrapResult(name, result as Parameters<typeof unwrapResult>[1]);
+      const result = (await client.callTool({
+        name,
+        arguments: args,
+        _meta: { ...callMeta("anyfield-web", this.context), ...meta },
+      })) as Parameters<typeof unwrapResult>[1];
+      return { value: unwrapResult(name, result), meta: resultMeta(result) };
     } catch (e) {
       if (e instanceof UnauthorizedError) throw new LoginRedirect();
       throw e;

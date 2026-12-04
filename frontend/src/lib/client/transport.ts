@@ -8,6 +8,9 @@
 export interface Transport {
   /** Calls an MCP tool; resolves with its structured result, rejects with ToolCallError. */
   callTool(name: string, args?: Record<string, unknown>): Promise<unknown>;
+  /** The same, with `_meta` both ways: sent (e.g. `anyfield/refresh`) and that of the
+   * result (e.g. `anyfield/freshness`). Absent (tests): `callTool`, no meta. */
+  callToolMeta?(name: string, args: Record<string, unknown>, meta?: Record<string, unknown>): Promise<ToolAnswer>;
   /** Sent with every call as `_meta`, for the session's log (see `callMeta`): which
    * app calls, which page or app instance, which session it shows. */
   readonly context?: CallContext;
@@ -21,6 +24,12 @@ export interface Transport {
   fullscreen?(): { available: boolean; active: boolean };
   /** In a chat: ask the host for fullscreen (true) or back inline (false). */
   setFullscreen?(on: boolean): Promise<void>;
+}
+
+/** A tool's result with the `_meta` of the result. */
+export interface ToolAnswer {
+  value: unknown;
+  meta: Record<string, unknown>;
 }
 
 /** Who calls, for the server's call log (`get_session_log`). */
@@ -59,6 +68,7 @@ export class ToolCallError extends Error {
 
 interface ToolResultLike {
   isError?: boolean;
+  _meta?: Record<string, unknown>;
   structuredContent?: Record<string, unknown>;
   content?: Array<{ type: string; text?: string }>;
 }
@@ -81,3 +91,6 @@ export function unwrapResult(tool: string, result: ToolResultLike): unknown {
   const keys = Object.keys(sc);
   return keys.length === 1 && keys[0] === "result" ? sc.result : sc;
 }
+
+/** The result's `_meta` (none: {}). */
+export const resultMeta = (result: ToolResultLike): Record<string, unknown> => result._meta ?? {};

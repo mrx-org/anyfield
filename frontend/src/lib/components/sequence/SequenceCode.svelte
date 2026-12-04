@@ -40,7 +40,7 @@
     error = null;
     if (!file) return;
     let stale = false;
-    sel.client.getSequenceCode(source, file.name).then(
+    sel.client.getSequenceCode(source, file).then(
       (c) => {
         if (stale) return;
         code = c;

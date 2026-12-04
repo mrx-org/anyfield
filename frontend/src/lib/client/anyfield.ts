@@ -3,20 +3,100 @@ import { isCasSequence, sequenceArgs } from "../sequence";
 import type { FileMode } from "../files";
 import type { CasSequenceFunctions, FovChange, History, LogEntry, LogEvent, PhantomChoice, PhantomCollection, PhantomMaps, PhantomTree, ProjectSummary, ScanGrid, SequenceChoice, SequenceCode, SequenceFile, SequenceParams, SequenceSource, Session, SessionLog, SessionLogQuery, StatePatch, UserFile, Vec3 } from "../types";
 import type { UserSettings } from "../settings.svelte";
+import { DAY, MINUTE, Resource, type Loaded, type Policy } from "../state/resource.svelte";
+import { ServerStatus, type StatusAnswer } from "../state/status.svelte";
+import { browserCache, type CacheStore } from "./cache";
 import type { Transport } from "./transport";
 
 export type SessionPoll = Session | { rev: number; unchanged: true };
 
-/** Typed wrappers for the anyfield MCP tools. */
-export class AnyfieldClient {
-  private maps = new Map<string, Promise<PhantomMaps>>();
-  private tissues = new Map<string, Promise<string[]>>();
-  private seqParams = new Map<string, Promise<SequenceParams>>();
+/** Catalogs (sources, collections): shown from the cache, loaded again after a day. */
+const CATALOG: Policy = { maxAge: DAY, persist: true };
+/** Pinned to a commit or a hash: never loaded again by itself. */
+const PINNED: Policy = { maxAge: Infinity, persist: true };
+/** The user's files: they change with an upload (which reloads them). */
+const FILES: Policy = { maxAge: 5 * MINUTE, persist: true };
+/** Only for this page (the maps' URLs point into the gateway's CAS, which evicts). */
+const PAGE: Policy = { maxAge: Infinity, persist: false };
 
-  constructor(readonly transport: Transport) {}
+const FRESHNESS = "anyfield/freshness";
+const REFRESH = "anyfield/refresh";
+/** Cache keys of what belongs to the user (dropped on logout). */
+const USER = "u:";
+
+/**
+ * Typed wrappers for the anyfield MCP tools. Gateway data (catalogs, sequence
+ * parameters, the user's files) are `Resource`s: shown at once from what this
+ * browser kept (`cache`), loaded again in the background; components show their
+ * state with `RefreshButton`. `status`: whether anyfield or the gateway is starting.
+ */
+export class AnyfieldClient {
+  readonly status: ServerStatus;
+  private resources = new Map<string, Resource<unknown>>();
+
+  constructor(
+    readonly transport: Transport,
+    private cache: CacheStore = browserCache(),
+  ) {
+    this.status = new ServerStatus(() => this.transport.callTool("get_server_status") as Promise<StatusAnswer>);
+  }
 
   private call<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
-    return this.transport.callTool(name, args) as Promise<T>;
+    return this.status.track(this.transport.callTool(name, args) as Promise<T>);
+  }
+
+  /** A call with the server's freshness (`refresh`: past its cache too). */
+  private async fetch<T>(name: string, args: Record<string, unknown>, refresh: boolean): Promise<Loaded<T>> {
+    if (!this.transport.callToolMeta) return { value: await this.call<T>(name, args) };
+    const answer = await this.status.track(this.transport.callToolMeta(name, args, refresh ? { [REFRESH]: true } : {}));
+    const f = answer.meta[FRESHNESS] as { fetched_at?: number; stale?: boolean } | undefined;
+    return {
+      value: answer.value as T,
+      ...(typeof f?.fetched_at === "number" ? { fetchedAt: f.fetched_at * 1000 } : {}),
+      ...(f?.stale ? { stale: true } : {}),
+    };
+  }
+
+  /** The resource of a tool call, one per key (`key`: default the call), started. */
+  resource<T>(
+    name: string,
+    args: Record<string, unknown>,
+    policy: Policy,
+    opts: { key?: string; map?: (raw: unknown) => T; load?: (refresh: boolean) => Promise<Loaded<unknown>> } = {},
+  ): Resource<T> {
+    const key = opts.key ?? `${name}:${JSON.stringify(args)}`;
+    let r = this.resources.get(key) as Resource<T> | undefined;
+    if (!r) {
+      const load = opts.load ?? ((refresh: boolean) => this.fetch<unknown>(name, args, refresh));
+      const map = opts.map ?? ((raw: unknown) => raw as T);
+      r = new Resource<T>(async (refresh) => {
+        const got = await load(refresh);
+        return { ...got, value: map(got.value) };
+      }, this.cache, key, policy);
+      this.resources.set(key, r as Resource<unknown>);
+    }
+    return r.ensure();
+  }
+
+  // Until the components show the resources themselves (their update buttons)
+  listPhantomCollections = () => this.phantomCollections().value();
+  listPhantoms = (collection: string) => this.phantoms(collection).value();
+  listSequenceSources = () => this.sequenceSources().value();
+  getDefaultSequenceSources = () => this.defaultSequenceSources().value();
+  listSequences = async (source: string) => {
+    const s = (await this.listSequenceSources()).find((x) => x.source === source);
+    return this.sequences(s ?? { source, type: "folder", origin: "" }).value();
+  };
+  listUserFiles = async (mode: FileMode = "all", refresh = false): Promise<UserFile[]> => {
+    const r = this.userFiles(mode);
+    if (refresh) await r.refresh(true);
+    return r.value();
+  };
+
+  /** Forget what belongs to the user (logout). */
+  forgetUser() {
+    this.cache.drop(USER);
+    for (const [k, r] of this.resources) if (k.startsWith(USER)) r.reset();
   }
 
   // Projects (need a login)
@@ -67,15 +147,13 @@ export class AnyfieldClient {
   moveFov = (key: string, delta_mm: Vec3) => this.call<FovChange>("move_fov", { session_key: key, delta_mm });
 
   // The user's files in the gateway's storage
-  /** The last list this client loaded per mode: shown at once while a new one loads. */
-  lastFiles = new Map<FileMode, UserFile[]>();
-  /** `mode` bifti: only the phantoms. `refresh`: past the server's cache of a few
-   * minutes (after an upload, reload). */
-  async listUserFiles(mode: FileMode = "all", refresh = false): Promise<UserFile[]> {
-    const files = await this.call<UserFile[]>("list_user_files", { mode, ...(refresh ? { refresh } : {}) });
-    this.lastFiles.set(mode, files);
-    return files;
-  }
+  /** `mode` bifti: only the phantoms. Its refresh goes past the server's cache of a
+   * few minutes (after an upload, reload). */
+  userFiles = (mode: FileMode = "all") =>
+    this.resource<UserFile[]>("list_user_files", { mode }, FILES, {
+      key: `${USER}list_user_files:${mode}`,
+      load: (refresh) => this.fetch("list_user_files", { mode, ...(refresh ? { refresh } : {}) }, refresh),
+    });
   createFileUploadUrl = (fileName: string) =>
     this.call<{ url: string; expires_in: number | null }>("create_file_upload_url", { file_name: fileName });
 
@@ -99,47 +177,42 @@ export class AnyfieldClient {
   }
 
   // Phantoms (BIfTI catalog from the gateway)
-  listPhantomCollections = () => this.call<PhantomCollection[]>("list_phantom_collections");
-  listPhantoms = (collection: string, path?: string[]) =>
-    this.call<PhantomTree>("list_phantoms", { collection, ...(path ? { path } : {}) });
+  phantomCollections = () => this.resource<PhantomCollection[]>("list_phantom_collections", {}, CATALOG);
+  phantoms = (collection: string) => this.resource<PhantomTree>("list_phantoms", { collection }, CATALOG);
 
   // Sequences (sources, files and parameters from the gateway)
-  listSequenceSources = () => this.call<SequenceSource[]>("list_sequence_sources");
+  sequenceSources = () => this.resource<SequenceSource[]>("list_sequence_sources", {}, CATALOG);
   /** The default sequence sources as TOML text (the registry the sources come from). */
-  getDefaultSequenceSources = () =>
-    this.call<{ toml: string }>("get_default_sequence_sources").then((r) => r.toml);
-  listSequences = (source: string) => this.call<SequenceFile[]>("list_sequences", { source });
-  /** The source text of a file of a source. */
-  getSequenceCode = (source: string, name: string) => this.call<SequenceCode>("get_sequence_code", { source, name });
+  defaultSequenceSources = () =>
+    this.resource<string>("get_default_sequence_sources", {}, CATALOG, { map: (r) => (r as { toml: string }).toml });
+  /** The files of a source; another origin of the source is another list. */
+  sequences = (source: SequenceSource) =>
+    this.resource<SequenceFile[]>("list_sequences", { source: source.source }, CATALOG, {
+      key: `list_sequences:${JSON.stringify([source.source, source.origin])}`,
+    });
+  /** The source text of a file of a source (its URL is pinned: the key). */
+  getSequenceCode = (source: string, file: Pick<SequenceFile, "name" | "url">) =>
+    this.resource<SequenceCode>("get_sequence_code", { source, name: file.name }, PINNED, {
+      key: `get_sequence_code:${JSON.stringify([source, file.url])}`,
+    }).value();
   /** The functions of a .py or .ipynb file in the CAS. */
   listCasSequenceFunctions = (sha256: string) =>
-    this.call<CasSequenceFunctions[]>("list_sequences", { sha256 }).then((r) => r[0] ?? { functions: [] });
+    this.resource<CasSequenceFunctions>("list_sequences", { sha256 }, PINNED, {
+      map: (r) => (r as CasSequenceFunctions[])[0] ?? { functions: [] },
+    }).value();
 
-  /** Docstring and parameters of a sequence, cached per sequence (they are read from a pinned file). */
-  getSequenceParams(s: SequenceChoice): Promise<SequenceParams> {
-    const id = JSON.stringify([isCasSequence(s) ? s.sha256 : `${s.source}|${s.url}`, s.func ?? null]);
-    let p = this.seqParams.get(id);
-    if (!p) {
-      p = this.call<SequenceParams>("get_sequence_params", sequenceArgs(s));
-      p.catch(() => this.seqParams.delete(id));
-      this.seqParams.set(id, p);
-    }
-    return p;
-  }
+  /** Docstring and parameters of a sequence (read from a pinned file or a hash). */
+  getSequenceParams = (s: SequenceChoice): Promise<SequenceParams> =>
+    this.resource<SequenceParams>("get_sequence_params", sequenceArgs(s), PINNED, {
+      key: `get_sequence_params:${JSON.stringify([isCasSequence(s) ? s.sha256 : `${s.source}|${s.url}`, s.func ?? null])}`,
+    }).value();
 
-  /** The tissue names of a phantom (null: the default), cached per phantom. */
-  listTissues(phantom: PhantomChoice | null): Promise<string[]> {
-    const id = phantom ? phantomKey(phantom) : "";
-    let p = this.tissues.get(id);
-    if (!p) {
-      p = this.call<{ tissues: string[] }>("list_phantom_tissues", phantom ? phantomArgs(phantom) : {}).then(
-        (r) => r.tissues,
-      );
-      p.catch(() => this.tissues.delete(id));
-      this.tissues.set(id, p);
-    }
-    return p;
-  }
+  /** The tissue names of a phantom (null: the default). */
+  listTissues = (phantom: PhantomChoice | null): Promise<string[]> =>
+    this.resource<string[]>("list_phantom_tissues", phantom ? phantomArgs(phantom) : {}, PINNED, {
+      key: `list_phantom_tissues:${phantom ? phantomKey(phantom) : ""}`,
+      map: (r) => (r as { tissues: string[] }).tissues,
+    }).value();
 
   /**
    * Maps of a phantom (null: the default), from the gateway. With `grid` resliced
@@ -154,12 +227,6 @@ export class AnyfieldClient {
     };
     if (grid) return this.call<PhantomMaps>("get_phantom_maps", args);
     const id = `${phantom ? phantomKey(phantom) : ""}|${tissues?.length ? [...tissues].sort().join(",") : ""}`;
-    let p = this.maps.get(id);
-    if (!p) {
-      p = this.call<PhantomMaps>("get_phantom_maps", args);
-      p.catch(() => this.maps.delete(id));
-      this.maps.set(id, p);
-    }
-    return p;
+    return this.resource<PhantomMaps>("get_phantom_maps", args, PAGE, { key: `get_phantom_maps:${id}` }).value();
   }
 }
