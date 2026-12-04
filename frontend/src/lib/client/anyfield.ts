@@ -78,13 +78,6 @@ export class AnyfieldClient {
     return r.ensure();
   }
 
-  // Until the components show the resources themselves (their update buttons)
-  listUserFiles = async (mode: FileMode = "all", refresh = false): Promise<UserFile[]> => {
-    const r = this.userFiles(mode);
-    if (refresh) await r.refresh(true);
-    return r.value();
-  };
-
   /** Forget what belongs to the user (logout). */
   forgetUser() {
     this.cache.drop(USER);

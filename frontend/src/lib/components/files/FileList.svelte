@@ -8,19 +8,21 @@
   // with a session in bifti mode instead the file becomes the session's phantom, in
   // sequence mode its sequence (its button filled). `select` (phantom and sequence
   // browser) picks it also into a local selection.
-  // Bump `reload` to load the list again (e.g. after an upload). Opened again, the list
-  // this client loaded last shows at once while the server's (cached a few minutes)
-  // comes in.
+  // Bump `reload` to load the list again (e.g. after an upload). The list shows at
+  // once from the browser's cache; the update button shows it loading in the
+  // background and loads it again on a click (past the server's cache too).
   import { m } from "../../../paraglide/messages.js";
   import ArrowDown from "@lucide/svelte/icons/arrow-down";
   import ArrowUp from "@lucide/svelte/icons/arrow-up";
   import Download from "@lucide/svelte/icons/download";
-  import RefreshCw from "@lucide/svelte/icons/refresh-cw";
   import { FILE_MODES, filterFiles, formatSize, formatTime, sortFiles, type FileMode, type SortKey } from "../../files";
   import { isCas, phantomPatch } from "../../phantom";
+  import { untrack } from "svelte";
   import { casSequence, isCasSequence, sequencePatch } from "../../sequence";
+  import type { Resource } from "../../state/resource.svelte";
   import type { Selection } from "../../state/selection";
   import type { UserFile } from "../../types";
+  import RefreshButton from "../RefreshButton.svelte";
   import FileName from "./FileName.svelte";
 
   let {
@@ -49,9 +51,11 @@
   ];
   const columns = $derived(fixedMode === "bifti" ? ALL_COLUMNS.filter((c) => c.key !== "type") : ALL_COLUMNS);
 
-  let files = $state<UserFile[] | null>(null);
-  let loading = $state(false);
-  let error = $state<string | null>(null);
+  /** The list of the mode (set in an effect: a resource starts loading). */
+  let filesRes = $state<Resource<UserFile[]> | null>(null);
+  const files = $derived(filesRes?.data ?? null);
+  let downloadError = $state<string | null>(null);
+  const error = $derived(downloadError ?? (filesRes && !filesRes.data ? filesRes.error : null));
   let query = $state("");
   let chosenMode = $state<FileMode>("all");
   const mode = $derived(fixedMode ?? chosenMode);
@@ -83,25 +87,13 @@
   const chat = $derived(!!sel.client.transport.openLink);
 
   // The list of the mode (filtered by the server, list_user_files)
-  async function load(refresh = false) {
-    const m = mode;
-    loading = true;
-    error = null;
-    try {
-      const listed = await sel.client.listUserFiles(m, refresh);
-      if (m === mode) files = listed;
-    } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
-    } finally {
-      loading = false;
-    }
-  }
-
-  // On a new mode: the list loaded last for it at once, then the server's (cached
-  // there); after an upload the gateway's
   $effect(() => {
-    files = sel.client.userFiles(mode).data ?? null;
-    void load(reload > 0);
+    filesRes = sel.client.userFiles(mode);
+  });
+
+  // After an upload: past the server's cache
+  $effect(() => {
+    if (reload > 0) void untrack(() => filesRes)?.refresh(true);
   });
 
   function sortBy(key: SortKey) {
@@ -117,7 +109,7 @@
     try {
       await sel.client.transport.openLink?.(f.url);
     } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
+      downloadError = e instanceof Error ? e.message : String(e);
     }
   }
 
@@ -137,16 +129,7 @@
     >
       {#each FILE_MODES as mode (mode.key)}<option value={mode.key}>{mode.label()}</option>{/each}
     </select>
-    <button
-      type="button"
-      class="btn-icon btn-icon-sm hover:preset-tonal shrink-0"
-      aria-label={m.files_reload()}
-      title={m.files_reload()}
-      onclick={() => load(true)}
-      disabled={loading}
-    >
-      <RefreshCw class="size-4 {loading ? 'animate-spin' : ''}" aria-hidden="true" />
-    </button>
+    <RefreshButton resources={[filesRes]} />
   </div>
 
   {#if error}<p class="text-xs text-error-500">{error}</p>{/if}
@@ -216,7 +199,7 @@
         {query ? m.files_no_match() : mode === "bifti" ? m.files_no_biftis() : m.files_no_sequences()}
       </p>
     {/if}
-  {:else if loading}
+  {:else if filesRes?.refreshing}
     <p class="p-2 text-xs text-muted">{m.files_loading()}</p>
   {/if}
 </div>

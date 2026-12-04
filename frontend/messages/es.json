@@ -99,7 +99,6 @@
   "files_mode_all": "Todos los archivos",
   "files_mode_bifti": "BIfTIs",
   "files_mode_sequence": "Secuencias",
-  "files_reload": "Recargar lista",
   "files_none": "Aún no hay archivos.",
   "files_download": "Descargar",
   "files_download_name": "Descargar {name}",
