@@ -81,12 +81,6 @@ export class AnyfieldClient {
   // Until the components show the resources themselves (their update buttons)
   listPhantomCollections = () => this.phantomCollections().value();
   listPhantoms = (collection: string) => this.phantoms(collection).value();
-  listSequenceSources = () => this.sequenceSources().value();
-  getDefaultSequenceSources = () => this.defaultSequenceSources().value();
-  listSequences = async (source: string) => {
-    const s = (await this.listSequenceSources()).find((x) => x.source === source);
-    return this.sequences(s ?? { source, type: "folder", origin: "" }).value();
-  };
   listUserFiles = async (mode: FileMode = "all", refresh = false): Promise<UserFile[]> => {
     const r = this.userFiles(mode);
     if (refresh) await r.refresh(true);

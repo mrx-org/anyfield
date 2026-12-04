@@ -11,7 +11,9 @@
   // docstring. Sources and files come
   // from the MRX gateway's sequence tools; a CAS .py/.ipynb picked without function
   // gets its function picked here; its docstring and parameters are the protocol
-  // tool's. "Sources" opens the sources as TOML text to edit.
+  // tool's. "Sources" opens the sources as TOML text to edit. Sources and files show
+  // at once from the browser's cache; the update button next to "Sources" shows them
+  // loading in the background and loads them again on a click.
   // Bound to a Selection: a session or local (MCP App without session, result back
   // to the chat).
   import { m } from "../../../paraglide/messages.js";
@@ -20,7 +22,7 @@
     TreeView,
     createTreeViewCollection,
   } from "@skeletonlabs/skeleton-svelte";
-  import { onMount, untrack } from "svelte";
+  import { untrack } from "svelte";
   import {
     ancestorIds,
     branchIds,
@@ -36,9 +38,11 @@
     sequenceTree,
     type SeqNode,
   } from "../../sequence";
+  import type { Resource } from "../../state/resource.svelte";
   import type { Selection } from "../../state/selection";
   import type { CasSequenceFunctions, SequenceChoice, SequenceFile, SequenceSource } from "../../types";
   import FileList from "../files/FileList.svelte";
+  import RefreshButton from "../RefreshButton.svelte";
   import ToolFrame from "../ToolFrame.svelte";
   import SequenceCode from "./SequenceCode.svelte";
   import SequenceDetail from "./SequenceDetail.svelte";
@@ -59,11 +63,17 @@
 
   /** Value of the CAS tab (no source name starts with "@"). */
   const CAS = "@cas";
-  let sources = $state<SequenceSource[] | null>(null);
-  let sourcesError = $state<string | null>(null);
-  /** Files per source, loaded when its tab is first shown. */
-  let files = $state<Record<string, SequenceFile[]>>({});
-  let filesError = $state<Record<string, string>>({});
+  // The client stays the same for the life of a page or app (only the selection changes)
+  // svelte-ignore state_referenced_locally
+  const sourcesRes = sel.client.sequenceSources();
+  const sources = $derived<SequenceSource[] | null>(sourcesRes.data ?? null);
+  const sourcesError = $derived(sourcesRes.data ? null : sourcesRes.error);
+  /** The files of the shown source (set in an effect: a resource starts loading). */
+  let filesRes = $state<Resource<SequenceFile[]> | null>(null);
+  const files = $derived(filesRes?.data ?? null);
+  const filesError = $derived(filesRes && !filesRes.data ? filesRes.error : null);
+  /** Sources whose tree was unfolded once (on its first list). */
+  const unfolded = new Set<string>();
   let query = $state("");
   let expanded = $state<string[]>([]);
   /** The functions of a CAS file chosen without one. */
@@ -84,14 +94,11 @@
   const current = $derived<SequenceChoice | null>(sel.state?.sequence ?? null);
   const currentTab = $derived(current ? (isCasSequence(current) ? CAS : current.source) : null);
 
-  onMount(async () => {
-    try {
-      sources = await sel.client.listSequenceSources();
-      if (!tab) tab = currentTab ?? sources[0]?.source ?? CAS;
-    } catch (e) {
-      sourcesError = message(e);
-      tab = CAS;
-    }
+  // The first tab: the chosen sequence's, else the first source (none: the CAS)
+  $effect(() => {
+    if (tab) return;
+    if (sources) tab = currentTab ?? sources[0]?.source ?? CAS;
+    else if (sourcesError) tab = CAS;
   });
 
   // Whenever another sequence is chosen, open the tab it comes from (once per change)
@@ -128,21 +135,22 @@
     if (current && isCasSequence(current)) sel.patch({ sequence: sequencePatch({ ...current, func }) });
   }
 
-  // The files of the shown source, once
+  // The files of the shown source; another origin of it is another list
   $effect(() => {
-    const source = tab;
-    if (!source || source === CAS || files[source] || filesError[source]) return;
-    sel.client.listSequences(source).then(
-      (listed) => {
-        files = { ...files, [source]: listed };
-        // Unfold everything: a source holds few files, and the leaves are what one picks
-        expanded = [...new Set([...expanded, ...branchIds(sequenceTree(source, listed))])];
-      },
-      (e) => (filesError = { ...filesError, [source]: message(e) }),
-    );
+    const source = tab && tab !== CAS ? sources?.find((x) => x.source === tab) : undefined;
+    filesRes = source ? sel.client.sequences(source) : null;
   });
 
-  const nodes = $derived(tab && tab !== CAS && files[tab] ? sequenceTree(tab, files[tab], query) : null);
+  // Unfold everything once: a source holds few files, and the leaves are what one picks
+  $effect(() => {
+    const source = tab;
+    if (!files || !source || unfolded.has(source)) return;
+    unfolded.add(source);
+    const now = untrack(() => expanded);
+    expanded = [...new Set([...now, ...branchIds(sequenceTree(source, files))])];
+  });
+
+  const nodes = $derived(tab && tab !== CAS && files ? sequenceTree(tab, files, query) : null);
   const tree = $derived(
     nodes
       ? createTreeViewCollection<SeqNode>({
@@ -177,7 +185,8 @@
     defaulting = true;
     const source = sources[0].source;
     sel.client
-      .listSequences(source)
+      .sequences(sources[0])
+      .value()
       .then((listed) => {
         const n = firstChoosable(sequenceTree(source, listed));
         const choice = n && nodeChoice(source, n);
@@ -236,9 +245,11 @@
   <div class="flex items-center gap-2">
     {#if sourcesError}<p class="min-w-0 flex-1 text-xs text-error-500">{sourcesError}</p>{/if}
     {#if !sources && !sourcesError}<p class="min-w-0 flex-1 text-xs text-muted">{m.seq_loading_sources()}</p>{/if}
+    <span class="ml-auto"></span>
+    <RefreshButton resources={[sourcesRes, filesRes]} />
     <button
       type="button"
-      class="btn btn-sm preset-tonal ml-auto shrink-0 text-xs"
+      class="btn btn-sm preset-tonal shrink-0 text-xs"
       title={m.seq_sources_title()}
       onclick={() => (sourcesOpen = true)}
     >
@@ -266,7 +277,7 @@
             <section class="flex flex-col gap-1">
               <span class="truncate text-xs text-muted" title={s.origin}>{s.description ?? s.origin}</span>
               <input class="input text-xs" type="search" placeholder={m.seq_search()} bind:value={query} />
-              {#if filesError[s.source]}<p class="text-xs text-error-500">{filesError[s.source]}</p>{/if}
+              {#if filesError}<p class="text-xs text-error-500">{filesError}</p>{/if}
               {#if tree}
                 {#if !tree.rootNode.children?.length}
                   <p class="p-2 text-xs text-muted">{query ? m.seq_no_match() : m.seq_empty()}</p>
@@ -287,7 +298,7 @@
                     {/each}
                   </TreeView.Tree>
                 </TreeView>
-              {:else if !filesError[s.source]}
+              {:else if !filesError}
                 <p class="text-xs text-muted">{m.seq_loading()}</p>
               {/if}
             </section>

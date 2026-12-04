@@ -61,3 +61,22 @@ export const formatTime = (d: Date) => d.toLocaleTimeString(i18n.locale, { hour:
 
 /** Compare two strings as the UI's language sorts them. */
 export const compareText = (a: string, b: string) => a.localeCompare(b, i18n.locale);
+
+/** How long ago, in words (e.g. "3 hours ago", "vor 2 Tagen"). */
+export function formatAge(ms: number, now = Date.now()): string {
+  const s = Math.round((ms - now) / 1000);
+  const steps: [Intl.RelativeTimeFormatUnit, number][] = [
+    ["second", 60],
+    ["minute", 60],
+    ["hour", 24],
+    ["day", 30],
+    ["month", 12],
+    ["year", Infinity],
+  ];
+  let v = s;
+  for (const [unit, size] of steps) {
+    if (Math.abs(v) < size) return new Intl.RelativeTimeFormat(i18n.locale, { numeric: "auto" }).format(v, unit);
+    v = Math.round(v / size);
+  }
+  return "";
+}

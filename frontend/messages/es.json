@@ -235,5 +235,12 @@
   "feedback_thanks": "¡Gracias por tus comentarios!",
   "feedback_another": "Enviar más comentarios",
   "feedback_not_sent": "Comentarios no enviados",
-  "tool_feedback": "Comentarios"
+  "tool_feedback": "Comentarios",
+  "cache_refresh": "Actualizar",
+  "cache_updating": "Actualizando …",
+  "cache_as_of": "Estado: {age}. Haz clic para actualizar.",
+  "cache_failed": "Error al actualizar: {error}",
+  "status_anyfield_starting": "anyfield se está iniciando …",
+  "status_gateway_starting": "El gateway se está iniciando …",
+  "status_starting_title": "El servidor estaba inactivo y se está iniciando. Las solicitudes continúan en cuanto esté listo."
 }

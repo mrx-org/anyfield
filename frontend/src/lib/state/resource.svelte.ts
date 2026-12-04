@@ -24,11 +24,19 @@ export interface Policy {
   persist: boolean;
 }
 
+/** What an update button needs of a resource. */
+export interface Refreshable {
+  readonly refreshing: boolean;
+  readonly error: string | null;
+  readonly fetchedAt: number | null;
+  refresh(force?: boolean): Promise<void>;
+}
+
 export const MINUTE = 60_000;
 export const HOUR = 60 * MINUTE;
 export const DAY = 24 * HOUR;
 
-export class Resource<T> {
+export class Resource<T> implements Refreshable {
   data = $state<T | undefined>(undefined);
   /** When `data` was fetched (ms since the epoch). */
   fetchedAt = $state<number | null>(null);

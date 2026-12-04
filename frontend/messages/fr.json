@@ -235,5 +235,12 @@
   "feedback_thanks": "Merci pour ton retour !",
   "feedback_another": "Envoyer un autre retour",
   "feedback_not_sent": "Retour non envoyé",
-  "tool_feedback": "Retour"
+  "tool_feedback": "Retour",
+  "cache_refresh": "Actualiser",
+  "cache_updating": "Actualisation …",
+  "cache_as_of": "État : {age}. Cliquer pour actualiser.",
+  "cache_failed": "Échec de l'actualisation : {error}",
+  "status_anyfield_starting": "anyfield démarre …",
+  "status_gateway_starting": "La passerelle démarre …",
+  "status_starting_title": "Le serveur était inactif et démarre. Les requêtes continuent dès qu'il est prêt."
 }

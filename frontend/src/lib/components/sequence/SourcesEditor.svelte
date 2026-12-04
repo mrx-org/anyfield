@@ -21,7 +21,7 @@
   $effect(() => {
     if (!open || text !== null) return;
     error = null;
-    client.getDefaultSequenceSources().then(
+    client.defaultSequenceSources().value().then(
       (toml) => (text ??= toml),
       (e) => (error = e instanceof Error ? e.message : String(e)),
     );

@@ -235,5 +235,12 @@
   "feedback_thanks": "Thank you for your feedback!",
   "feedback_another": "Send more feedback",
   "feedback_not_sent": "Feedback not sent",
-  "tool_feedback": "Feedback"
+  "tool_feedback": "Feedback",
+  "cache_refresh": "Update",
+  "cache_updating": "Updating …",
+  "cache_as_of": "As of {age}. Click to update.",
+  "cache_failed": "Update failed: {error}",
+  "status_anyfield_starting": "anyfield is starting …",
+  "status_gateway_starting": "Gateway is starting …",
+  "status_starting_title": "The server was idle and is starting up. Requests continue as soon as it is ready."
 }

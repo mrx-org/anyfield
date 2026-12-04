@@ -235,5 +235,12 @@
   "feedback_thanks": "Grazie per il tuo feedback!",
   "feedback_another": "Invia altro feedback",
   "feedback_not_sent": "Feedback non inviato",
-  "tool_feedback": "Feedback"
+  "tool_feedback": "Feedback",
+  "cache_refresh": "Aggiorna",
+  "cache_updating": "Aggiornamento …",
+  "cache_as_of": "Stato: {age}. Clicca per aggiornare.",
+  "cache_failed": "Aggiornamento non riuscito: {error}",
+  "status_anyfield_starting": "anyfield si sta avviando …",
+  "status_gateway_starting": "Il gateway si sta avviando …",
+  "status_starting_title": "Il server era inattivo e si sta avviando. Le richieste proseguono appena è pronto."
 }
