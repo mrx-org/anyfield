@@ -241,5 +241,6 @@
   "cache_failed": "Aktualisieren fehlgeschlagen: {error}",
   "status_anyfield_starting": "anyfield startet …",
   "status_gateway_starting": "Gateway startet …",
-  "status_starting_title": "Der Server war im Leerlauf und startet. Anfragen laufen weiter, sobald er bereit ist."
+  "status_starting_title": "Der Server war im Leerlauf und startet. Anfragen laufen weiter, sobald er bereit ist.",
+  "app_loading_projects": "Lade deine Projekte …"
 }

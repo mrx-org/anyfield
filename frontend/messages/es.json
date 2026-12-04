@@ -241,5 +241,6 @@
   "cache_failed": "Error al actualizar: {error}",
   "status_anyfield_starting": "anyfield se está iniciando …",
   "status_gateway_starting": "El gateway se está iniciando …",
-  "status_starting_title": "El servidor estaba inactivo y se está iniciando. Las solicitudes continúan en cuanto esté listo."
+  "status_starting_title": "El servidor estaba inactivo y se está iniciando. Las solicitudes continúan en cuanto esté listo.",
+  "app_loading_projects": "Cargando tus proyectos …"
 }

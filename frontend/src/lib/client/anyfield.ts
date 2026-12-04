@@ -16,6 +16,8 @@ const CATALOG: Policy = { maxAge: DAY, persist: true };
 const PINNED: Policy = { maxAge: Infinity, persist: true };
 /** The user's files: they change with an upload (which reloads them). */
 const FILES: Policy = { maxAge: 5 * MINUTE, persist: true };
+/** The user's own data that changes anytime: shown at once, loaded again on every open. */
+const USER_LIVE: Policy = { maxAge: 0, persist: true };
 /** Only for this page (the maps' URLs point into the gateway's CAS, which evicts). */
 const PAGE: Policy = { maxAge: Infinity, persist: false };
 
@@ -85,7 +87,9 @@ export class AnyfieldClient {
   }
 
   // Projects (need a login)
-  listProjects = () => this.call<ProjectSummary[]>("list_projects");
+  /** The user's projects: shown at once from the cache, always loaded again (only
+   * with a token: without one the call starts the login). */
+  projects = () => this.resource<ProjectSummary[]>("list_projects", {}, USER_LIVE, { key: `${USER}list_projects` });
   createProject = (name?: string) => this.call<Session>("create_project", name ? { name } : {});
   renameProject = (id: string, name: string) => this.call<ProjectSummary>("rename_project", { project_id: id, name });
   deleteProject = (id: string) => this.call<string>("delete_project", { project_id: id });

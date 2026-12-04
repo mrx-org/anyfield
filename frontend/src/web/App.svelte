@@ -3,7 +3,7 @@
   // opens a session.
   import X from "@lucide/svelte/icons/x";
   import { Dialog, Portal } from "@skeletonlabs/skeleton-svelte";
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { AnyfieldClient } from "../lib/client/anyfield";
   import { LoginRedirect, McpHttpTransport } from "../lib/client/mcp-http";
   import SessionEditor from "../lib/components/session/SessionEditor.svelte";
@@ -14,10 +14,12 @@
   import { TOOLS } from "../lib/tools";
   import ToolFrame from "../lib/components/ToolFrame.svelte";
   import Dialogs from "../lib/components/Dialogs.svelte";
+  import RefreshButton from "../lib/components/RefreshButton.svelte";
   import ServerStatus from "../lib/components/ServerStatus.svelte";
   import Toaster from "../lib/components/Toaster.svelte";
   import { askConfirm, askText } from "../lib/dialog.svelte";
   import { toaster } from "../lib/toast";
+  import type { Resource } from "../lib/state/resource.svelte";
   import { SessionStore } from "../lib/state/session.svelte";
   import type { ProjectSummary } from "../lib/types";
   import { bindSession, reportUncaughtErrors } from "../lib/events";
@@ -31,7 +33,12 @@
   reportUncaughtErrors();
 
   let path = $state(location.pathname);
-  let projects = $state<ProjectSummary[] | null>(null);
+  /** The user's projects: with a token at once from the cache, checked with the server
+   * in the background. Only without a token is there a login button. */
+  let projectsRes = $state<Resource<ProjectSummary[]> | null>(null);
+  const projects = $derived(projectsRes?.data ?? null);
+  /** The login redirect is handled (onMount): only then load. */
+  let ready = $state(false);
   let error = $state<string | null>(null);
   let keyInput = $state("");
   let loggedIn = $state(transport.loggedIn);
@@ -62,6 +69,10 @@
     return () => s.stop();
   });
 
+  function openKey() {
+    if (keyInput.trim()) go(`/s/${keyInput.trim()}`);
+  }
+
   function go(to: string) {
     history.pushState(null, "", to);
     path = to;
@@ -76,14 +87,20 @@
     }
   }
 
-  // A project without sessions gets one from the server (`default`)
-  const loadProjects = () => run(async () => {
-    const was = loggedIn;
-    projects = await client.listProjects();
-    loggedIn = transport.loggedIn;
-    // Logged in just now: the user's settings
-    if (loggedIn && !was) await loadPrefs(client, true);
+  // With a token on the projects page: the projects (a project without sessions
+  // gets one from the server, `default`)
+  $effect(() => {
+    if (!ready || !loggedIn || sessionKey) return;
+    const r = client.projects();
+    projectsRes = r;
+    // Back on this page: checked again (the first time, `projects()` started that already)
+    untrack(() => !r.refreshing && void r.refresh(false));
   });
+  const projectsError = $derived(projectsRes && !projectsRes.data ? projectsRes.error : null);
+
+  /** Without a token: listing the projects needs a login, so the page goes there. */
+  const login = () => run(() => client.projects().value());
+  const reloadProjects = () => projectsRes?.refresh(true);
 
   async function create() {
     const s = await run(() => client.createProject(`${m.app_new_project()} ${formatDateTime(new Date())}`));
@@ -92,7 +109,7 @@
 
   async function rename(p: ProjectSummary) {
     const name = await askText({ title: m.app_rename_project(), input: p.name, placeholder: m.app_new_name(), confirm: m.app_rename() });
-    if (name) await run(() => client.renameProject(p.id, name).then(loadProjects));
+    if (name) await run(() => client.renameProject(p.id, name).then(reloadProjects));
   }
 
   async function remove(p: ProjectSummary) {
@@ -102,14 +119,14 @@
       confirm: m.app_delete(),
       danger: true,
     });
-    if (ok) await run(() => client.deleteProject(p.id).then(loadProjects));
+    if (ok) await run(() => client.deleteProject(p.id).then(reloadProjects));
   }
 
   function logout() {
     transport.logout();
     client.forgetUser();
     loggedIn = false;
-    projects = null;
+    projectsRes = null;
   }
 
   async function copyLink() {
@@ -132,9 +149,9 @@
       await transport.completeLogin();
       path = location.pathname;
       loggedIn = transport.loggedIn;
+      ready = true;
       // The settings: this browser's, then the user's (with a login)
       await loadPrefs(client, true);
-      if (loggedIn && !sessionKey) await loadProjects();
     });
     return () => {
       removeEventListener("popstate", onPop);
@@ -251,21 +268,36 @@
     <main class="mx-auto flex w-full max-w-xl flex-col gap-6 p-6">
       <section class="flex flex-col gap-2">
         <h2 class="text-sm font-semibold uppercase tracking-wide text-muted">{m.app_open_session()}</h2>
-        <form class="flex gap-2" onsubmit={(e) => { e.preventDefault(); if (keyInput.trim()) go(`/s/${keyInput.trim()}`); }}>
-          <input bind:value={keyInput} placeholder={m.app_session_key()} class="input flex-1" />
-          <button class="btn preset-filled-primary-500">{m.app_open()}</button>
-        </form>
+        <div class="flex gap-2">
+          <input
+            bind:value={keyInput}
+            placeholder={m.app_session_key()}
+            class="input flex-1"
+            onkeydown={(e) => e.key === "Enter" && openKey()}
+          />
+          <button class="btn preset-filled-primary-500" onclick={openKey}>{m.app_open()}</button>
+        </div>
       </section>
 
       <section class="flex flex-col gap-2">
         <div class="flex items-center">
           <h2 class="text-sm font-semibold uppercase tracking-wide text-muted">{m.app_my_projects()}</h2>
-          {#if loggedIn}<button class="btn btn-sm hover:preset-tonal ml-auto text-xs" onclick={logout}>{m.app_logout()}</button>{/if}
+          {#if loggedIn}
+            <span class="ml-auto"></span>
+            <RefreshButton resources={[projectsRes]} />
+            <button class="btn btn-sm hover:preset-tonal text-xs" onclick={logout}>{m.app_logout()}</button>
+          {/if}
         </div>
-        {#if projects === null}
-          <button class="btn preset-outlined-surface-300-700 self-start" onclick={loadProjects}>
+        {#if !loggedIn}
+          <button class="btn preset-outlined-surface-300-700 self-start" onclick={login}>
             {m.app_login()}
           </button>
+        {:else if projects === null}
+          {#if projectsError}
+            <p class="text-xs text-error-500">{projectsError}</p>
+          {:else}
+            <p class="text-xs text-muted">{m.app_loading_projects()}</p>
+          {/if}
         {:else}
           <!-- Each project with its sessions (newest first) -->
           <ul class="flex flex-col gap-2">

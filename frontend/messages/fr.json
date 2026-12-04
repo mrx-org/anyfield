@@ -241,5 +241,6 @@
   "cache_failed": "Échec de l'actualisation : {error}",
   "status_anyfield_starting": "anyfield démarre …",
   "status_gateway_starting": "La passerelle démarre …",
-  "status_starting_title": "Le serveur était inactif et démarre. Les requêtes continuent dès qu'il est prêt."
+  "status_starting_title": "Le serveur était inactif et démarre. Les requêtes continuent dès qu'il est prêt.",
+  "app_loading_projects": "Chargement de vos projets …"
 }
