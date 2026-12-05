@@ -97,7 +97,10 @@ export interface SequenceParam {
   name: string;
   type: string;
   default: unknown;
+  /** Markdown (inline): from the docstring, or the comment after the parameter. */
   doc?: string | null;
+  /** The type the docstring gives it, as written ("tuple of float"); only text. */
+  doc_type?: string;
 }
 
 /** The properties of a sequence (`get_sequence_params`); a .seq file has none. */

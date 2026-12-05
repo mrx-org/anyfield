@@ -1,7 +1,7 @@
 <script lang="ts">
   // The protocol: the chosen sequence (state field `sequence`) with the first
-  // paragraph of its docstring and an input per parameter (ParamField; type and doc
-  // in the tooltip), from the MRX gateway's get_sequence_params. A value that differs from
+  // paragraph of its docstring and an input per parameter (ParamField; its type,
+  // default and doc, as Markdown, in a tooltip on its name), from the MRX gateway's get_sequence_params. A value that differs from
   // the default is kept in the sequence's `params` and has a reset button; one
   // without plain default (or a nested list) only shows it. The sequence is chosen in
   // the sequence browser (also a CAS .py/.ipynb's function). Bound to a Selection: a
@@ -13,6 +13,8 @@
   import { formatDefault, isCasSequence, sequenceLabel, sequenceSource } from "../../sequence";
   import type { Selection } from "../../state/selection";
   import type { SequenceChoice, SequenceParam, SequenceParams } from "../../types";
+  import Markdown from "../Markdown.svelte";
+  import Tip from "../Tip.svelte";
   import ParamField from "./ParamField.svelte";
 
   let { sel }: { sel: Selection } = $props();
@@ -90,8 +92,13 @@
             <tbody>
               {#each params.params as p (p.name)}
                 {@const input = paramInput(p)}
-                <tr title={[p.type, p.doc].filter(Boolean).join(" · ")}>
-                  <td class="font-mono align-middle">{p.name}</td>
+                <tr>
+                  <td class="font-mono align-middle">
+                    <Tip>
+                      {p.name}
+                      {#snippet content()}{@render paramTip(p)}{/snippet}
+                    </Tip>
+                  </td>
                   <td class="w-full">
                     {#if input}
                       <ParamField param={p} {input} value={valueOf(p)} onchange={(v) => set(p, v)} />
@@ -129,3 +136,21 @@
     </section>
   {/if}
 </div>
+
+<!-- A parameter's tooltip: its type (the docstring's too, if it says more), its
+     default and its doc -->
+{#snippet paramTip(p: SequenceParam)}
+  <div class="flex flex-col gap-1.5">
+    <div class="flex flex-wrap items-baseline gap-x-2 font-mono">
+      <span class="font-semibold">{p.name}</span>
+      <span class="text-muted">{p.type}</span>
+      {#if p.doc_type && p.doc_type !== p.type}<span class="text-muted italic">{p.doc_type}</span>{/if}
+    </div>
+    <span class="text-muted">{m.protocol_default({ value: formatDefault(p.default) })}</span>
+    {#if p.doc}
+      <Markdown source={p.doc} openLink={sel.client.openLink} />
+    {:else}
+      <span class="text-muted">{m.protocol_no_param_doc()}</span>
+    {/if}
+  </div>
+{/snippet}

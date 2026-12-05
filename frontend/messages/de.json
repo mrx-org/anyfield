@@ -77,6 +77,8 @@
   "protocol_value": "Wert",
   "protocol_reset": "Zurücksetzen",
   "protocol_reset_to": "Zurück zum Default: {value}",
+  "protocol_default": "Default: {value}",
+  "protocol_no_param_doc": "Keine Beschreibung.",
   "protocol_required": "erforderlich",
   "protocol_bad_ints": "Ganze Zahlen, durch Kommas getrennt",
   "protocol_bad_floats": "Zahlen, durch Kommas getrennt",

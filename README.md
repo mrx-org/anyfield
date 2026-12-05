@@ -188,8 +188,8 @@ gibt). Die Quelle selbst bleibt unverändert. Eine CAS-`.py`/`.ipynb`, ohne Funk
 gewählt (aus der Dateiliste), bekommt im Browser ihre Funktion.
 
 Das **Protokoll** (`protocol`, `open_protocol`) zeigt die gewählte Sequenz mit dem ersten
-Absatz ihres Docstrings und einer Eingabe je Parameter, Typ und Doku im Tooltip
-(`get_sequence_params`): `int` als Feld zwischen Minus und Plus, `float` als Slider mit
+Absatz ihres Docstrings und einer Eingabe je Parameter; Typ, Default und Doku (Markdown)
+zeigt ein Tooltip auf dem Namen (`get_sequence_params`): `int` als Feld zwischen Minus und Plus, `float` als Slider mit
 Feld zum Eintippen (Bereich aus dem Default: 0 bis eine runde Zahl ab dem Doppelten,
 negativ symmetrisch; ein eingetippter Wert außerhalb weitet ihn), Haken für `bool`,
 Textfeld für `str`, Listen (`list`, flaches `ndarray`) als ein Feld je Eintrag (ganze

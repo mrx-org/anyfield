@@ -77,6 +77,8 @@
   "protocol_value": "Valor",
   "protocol_reset": "Restablecer",
   "protocol_reset_to": "Volver al valor predeterminado: {value}",
+  "protocol_default": "Predeterminado: {value}",
+  "protocol_no_param_doc": "Sin descripción.",
   "protocol_required": "obligatorio",
   "protocol_bad_ints": "Números enteros separados por comas",
   "protocol_bad_floats": "Números separados por comas",
