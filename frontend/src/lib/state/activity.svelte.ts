@@ -5,7 +5,7 @@
 // from someone else (e.g. the AI) counts as activity too (`touch`). One per page or
 // MCP App (each app is its own page); `Paused.svelte` shows it.
 
-export const IDLE_MS = 60_000;
+export const IDLE_MS = 5 * 60_000;
 
 const EVENTS = ["pointerdown", "pointermove", "keydown", "wheel", "touchstart", "focus"] as const;
 

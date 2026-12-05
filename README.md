@@ -383,8 +383,8 @@ startet …“ bzw. „Gateway startet …“ (`ServerStatus.svelte`). Jede Seit
 beim Öffnen einmal; das weckt ein schlafendes Gateway, bevor es gebraucht wird.
 
 Jeder Poll (Session alle 500 ms, versteckt 5 s; History; Log) hält anyfield auf Modal
-wach (`scaledown_window` 300 s). Darum pausiert jede Seite und jede MCP App nach einer
-Minute ohne Eingabe (Zeiger, Tasten, Rad, Fokus, Tab wieder sichtbar): alle Polls halten
+wach (`scaledown_window` 300 s). Darum pausiert jede Seite und jede MCP App nach fünf
+Minuten ohne Eingabe (Zeiger, Tasten, Rad, Fokus, Tab wieder sichtbar): alle Polls halten
 an, ein graues, verschwommenes Overlay mit Mond und „Pausiert“ liegt über allem
 (`Paused.svelte`). Die nächste Eingabe weckt sie und fragt sofort nach. Eine Änderung von
 anderen (z. B. der KI) zählt auch als Aktivität. Polls laufen deshalb über
