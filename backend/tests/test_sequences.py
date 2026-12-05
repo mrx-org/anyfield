@@ -84,6 +84,13 @@ class FakeGateway:
                 return {"result": [{"name": "f", "type": "py", "functions": functions, "docs": {}}]}
             if arguments["source"] not in FILES:
                 raise ToolError("Unknown source")
+            if arguments.get("doc_format") == "markdown":
+                return {
+                    "result": [
+                        {**f, "docs": {k: f"**{v}**" for k, v in f.get("docs", {}).items()}}
+                        for f in FILES[arguments["source"]]
+                    ]
+                }
             return {"result": FILES[arguments["source"]]}
         if tool == "seq_get_code":
             if arguments["url"] == "https://x/broken.py":
@@ -94,7 +101,8 @@ class FakeGateway:
                 ]
             }
         if tool == "seq_get_params":
-            return {"func": arguments["func"], "doc": "Create a GRE.", "params": PARAMS}
+            doc = "#### Create a GRE." if arguments.get("doc_format") == "markdown" else "Create a GRE."
+            return {"func": arguments["func"], "doc": doc, "summary": "Create a GRE.", "params": PARAMS}
         raise ToolError(tool)
 
 
@@ -280,6 +288,30 @@ async def test_sequence_params(client, gateway):
     assert gateway.calls[-1] == ("seq_get_params", {"sha256": PY, "func": "seq_mine"})
     r = await call(client, "get_sequence_params", sha256=SEQ, name="my.seq")
     assert r["params"] == [] and r["doc"] is None
+
+
+async def test_doc_format_goes_to_the_gateway(client, gateway):
+    args = {"source": "pypulseq_examples", "name": "write_gre.py", "func": "main"}
+    r = await call(client, "get_sequence_params", **args, doc_format="markdown")
+    assert (r["doc"], r["summary"]) == ("#### Create a GRE.", "Create a GRE.")
+    assert gateway.calls[-1] == (
+        "seq_get_params",
+        {"source": "pypulseq_examples", "url": GRE_URL, "func": "main", "doc_format": "markdown"},
+    )
+    files = await call(client, "list_sequences", source="pypulseq_examples", doc_format="markdown")
+    assert files[0]["docs"] == {"main": "**A GRE.**"}
+    assert gateway.calls[-1] == (
+        "seq_list_sequences",
+        {"source": "pypulseq_examples", "doc_format": "markdown"},
+    )
+    # The default is the gateway's: not sent, so the listing get_sequence_params
+    # resolved the file with is the one cached
+    await call(client, "list_sequences", source="pypulseq_examples", doc_format="summary")
+    listed = [a for t, a in gateway.calls if t == "seq_list_sequences"]
+    assert listed == [
+        {"source": "pypulseq_examples"},
+        {"source": "pypulseq_examples", "doc_format": "markdown"},
+    ]
 
 
 async def test_sequence_code(client, gateway):

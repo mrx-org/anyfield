@@ -23,7 +23,15 @@ from .file_tools import UserFiles
 from .models import CasSequence, Sequence, State
 from .phantom_tools import Ctx
 from .phantoms import PhantomError
-from .sequences import SequenceCatalog, SequenceError
+from .sequences import DocFormat, SequenceCatalog, SequenceError
+
+DocFormatArg = Annotated[
+    DocFormat,
+    Field(
+        description="How to give docstrings: 'none', 'summary' (first paragraph, one line), "
+        "'text' (whole, as written) or 'markdown' (whole, rendered as Markdown)"
+    ),
+]
 
 SEQUENCE_APP_URI = "ui://anyfield/sequence-browser.html"
 PROTOCOL_APP_URI = "ui://anyfield/protocol.html"
@@ -124,18 +132,19 @@ def register(
         sha256: Annotated[
             str | None, Field(description="Instead of `source`: a .py or .ipynb file in the CAS")
         ] = None,
+        doc_format: DocFormatArg = "summary",
     ) -> list:
         """The sequence files of a source: `name`, `type` (seq, py, ipynb, module), `url`
         (pinned to a commit; for a module its dotted path and version), `functions` (its
         sequence functions and protocols, none for .seq), `protocols` (protocol function ->
-        the sequence function it calls with other defaults, null if none), `docs` (first
-        docstring line per function) and `error` for a file that cannot be read. With `sha256` instead: the one CAS
+        the sequence function it calls with other defaults, null if none), `docs` (per
+        function its docstring as `doc_format` asks, the first paragraph by default) and `error` for a file that cannot be read. With `sha256` instead: the one CAS
         file, `{functions, docs}`. Nothing is run, the source text is read."""
         if (source is None) == (sha256 is None):
             raise ToolError("Give exactly one of source and sha256.")
         if sha256 is not None:
-            return [await guard(catalog.cas_functions(sha256.lower()))]
-        return await guard(catalog.sequences(source))
+            return [await guard(catalog.cas_functions(sha256.lower(), doc_format))]
+        return await guard(catalog.sequences(source, doc_format))
 
     @mcp.tool(annotations={"readOnlyHint": True})
     async def get_sequence_params(
@@ -143,16 +152,17 @@ def register(
         name: SeqNameArg = None,
         func: FuncArg = None,
         sha256: SeqSha256Arg = None,
+        doc_format: DocFormatArg = "text",
     ) -> dict[str, Any]:
         """The properties of a sequence (named as for select_sequence): the docstring of
-        its function (`doc`) and its parameters (`params`: name, type, default, doc;
+        its function (`doc`, as `doc_format` asks; `summary` its first paragraph) and its parameters (`params`: name, type, default, doc;
         type 'unknown' means the default is no plain value). Units are the sequence's
         own (usually SI; flip angles in degrees). A .seq file has none. Values that
         differ from the defaults go into the session's sequence: patch_state
         {"sequence": {"params": {"TE": 0.01}}} (null resets one). Read from the source
         text, nothing is run."""
         choice = await resolve(catalog, files, source, name, func, sha256)
-        return {"sequence": choice.model_dump(), **await guard(catalog.params(choice))}
+        return {"sequence": choice.model_dump(), **await guard(catalog.params(choice, doc_format))}
 
     @mcp.tool(annotations={"readOnlyHint": True})
     async def get_sequence_code(

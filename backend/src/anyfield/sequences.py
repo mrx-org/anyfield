@@ -10,16 +10,26 @@ keeps no sequences of its own; it only shows what the gateway returns. Building 
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from .cache import Cached
 from .calllog import KV
 from .models import CasSequence, SeqType, Sequence, SourceSequence
 from .phantoms import Call
 
+# How the gateway gives docstrings (seq_list_sequences, seq_get_params `doc_format`):
+# left out, the first paragraph on one line, as written, or rendered as Markdown
+DocFormat = Literal["none", "summary", "text", "markdown"]
+
 
 class SequenceError(ValueError):
     pass
+
+
+def _doc_format(doc_format: DocFormat, default: DocFormat) -> dict[str, str]:
+    """The argument, only if it is not the gateway's default: the same call keeps
+    the same cache key."""
+    return {} if doc_format == default else {"doc_format": doc_format}
 
 
 def _result(answer: Any) -> Any:
@@ -50,34 +60,42 @@ class SequenceCatalog(Cached):
             raise SequenceError("The gateway answered seq_get_default_sources without a 'toml' text.")
         return toml
 
-    async def sequences(self, source: str) -> list[dict[str, Any]]:
+    async def sequences(self, source: str, doc_format: DocFormat = "summary") -> list[dict[str, Any]]:
         """The files of a source: `{name, type, url, functions, protocols, docs}`
         (`error` for one that could not be read; `protocols` maps each protocol among
         `functions` to the sequence function it calls). `type` is py, ipynb, seq or module; `url` is
-        pinned (for a module its dotted path and version); `docs` the first line of
-        each function's docstring."""
-        return list(_result(await self._cached("seq_list_sequences", {"source": source})))
+        pinned (for a module its dotted path and version); `docs` each function's
+        docstring as `doc_format` asks."""
+        args = {"source": source, **_doc_format(doc_format, "summary")}
+        return list(_result(await self._cached("seq_list_sequences", args)))
 
-    async def cas_functions(self, sha256: str) -> dict[str, Any]:
+    async def cas_functions(self, sha256: str, doc_format: DocFormat = "summary") -> dict[str, Any]:
         """The sequence functions of a .py or .ipynb file in the CAS: `{functions, docs}`."""
-        files = _result(await self._cached("seq_list_sequences", {"sha256": sha256}))
+        args = {"sha256": sha256, **_doc_format(doc_format, "summary")}
+        files = _result(await self._cached("seq_list_sequences", args))
         f = files[0] if files else {}
         if f.get("error"):
             raise SequenceError(f"{f.get('name') or sha256}: {f['error']}")
         return {"functions": list(f.get("functions", [])), "docs": dict(f.get("docs") or {})}
 
-    async def params(self, seq: Sequence) -> dict[str, Any]:
-        """`{doc, params}` of the sequence's function: per parameter its name, type,
-        default and doc. A .seq file is built already: no parameters."""
+    async def params(self, seq: Sequence, doc_format: DocFormat = "text") -> dict[str, Any]:
+        """`{doc, summary, params}` of the sequence's function: its docstring as
+        `doc_format` asks, its first paragraph on one line, and per parameter its name,
+        type, default and doc. A .seq file is built already: no parameters."""
         if seq.func is None:
             if seq.type != "seq":
                 raise SequenceError(f"{seq.name!r}: give the sequence function.")
-            return {"doc": None, "params": []}
+            return {"doc": None, "summary": None, "params": []}
         where = (
             {"sha256": seq.sha256} if isinstance(seq, CasSequence) else {"source": seq.source, "url": seq.url}
         )
-        answer = await self._cached("seq_get_params", {**where, "func": seq.func})
-        return {"doc": answer.get("doc"), "params": list(answer.get("params", []))}
+        args = {**where, "func": seq.func, **_doc_format(doc_format, "text")}
+        answer = await self._cached("seq_get_params", args)
+        return {
+            "doc": answer.get("doc"),
+            "summary": answer.get("summary"),
+            "params": list(answer.get("params", [])),
+        }
 
     async def code(self, source: str, name: str) -> dict[str, Any]:
         """The source text of file `name` in `source` (`seq_get_code`): `{name, type,
