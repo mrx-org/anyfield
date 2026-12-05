@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @plugin "@tailwindcss/forms";
+@plugin "@tailwindcss/typography";
 
 /* Skeleton: design system (core + Svelte components) and the active theme.
    The theme is set with data-theme on <html>; dark mode with the "dark" class. */
@@ -43,6 +44,40 @@
   --color-text: var(--color-surface-950-50);
   --color-muted: var(--color-surface-600-400);
   --color-accent: var(--color-primary-500);
+}
+
+/* Rendered Markdown (Markdown.svelte, Tailwind's prose) in anyfield's colours, so it
+   follows the theme, dark mode and an MCP App's chat colours. Unlayered: wins over
+   the plugin's grays. Inline code as in the rest of the app: a tinted box, without
+   the plugin's backticks. */
+.prose {
+  --tw-prose-body: var(--color-text);
+  --tw-prose-headings: var(--color-text);
+  --tw-prose-lead: var(--color-muted);
+  --tw-prose-links: var(--color-accent);
+  --tw-prose-bold: var(--color-text);
+  --tw-prose-counters: var(--color-muted);
+  --tw-prose-bullets: var(--color-muted);
+  --tw-prose-hr: var(--color-border);
+  --tw-prose-quotes: var(--color-text);
+  --tw-prose-quote-borders: var(--color-border);
+  --tw-prose-captions: var(--color-muted);
+  --tw-prose-kbd: var(--color-text);
+  --tw-prose-code: var(--color-text);
+  --tw-prose-pre-code: var(--color-text);
+  --tw-prose-pre-bg: var(--color-panel);
+  --tw-prose-th-borders: var(--color-border);
+  --tw-prose-td-borders: var(--color-border);
+}
+.prose :where(code):not(:where(pre *)) {
+  background: var(--color-panel);
+  border-radius: 0.25rem;
+  padding: 0.05rem 0.25rem;
+  font-weight: 400;
+}
+.prose :where(code):not(:where(pre *))::before,
+.prose :where(code):not(:where(pre *))::after {
+  content: none;
 }
 
 /* Number fields without the browser's spin buttons (NumberInput has minus and plus). */

@@ -17,6 +17,7 @@
     "@skeletonlabs/skeleton-svelte": "^5.0.4",
     "@sveltejs/vite-plugin-svelte": "^7.3.1",
     "@tailwindcss/forms": "^0.5.11",
+    "@tailwindcss/typography": "^0.5.20",
     "@tailwindcss/vite": "^4.3.5",
     "@tsconfig/svelte": "^5.0.9",
     "@types/node": "^22.20.5",
@@ -41,7 +42,8 @@
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@niivue/niivue": "^0.69.0",
     "codemirror": "^6.0.2",
-    "dockview": "8.10.0"
+    "dockview": "8.10.0",
+    "markdown-it": "^15.0.3"
   },
   "packageManager": "pnpm@10.28.0"
 }
