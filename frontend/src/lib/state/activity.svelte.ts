@@ -4,6 +4,10 @@
 // started with `poll` stops; the next input wakes it and polls at once. A change
 // from someone else (e.g. the AI) counts as activity too (`touch`). One per page or
 // MCP App (each app is its own page); `Paused.svelte` shows it.
+// `poll` and `touch` read `asleep` untracked: an effect that starts a poll (the page's
+// SessionStore) must not run again, with an empty session, whenever it changes.
+
+import { untrack } from "svelte";
 
 export const IDLE_MS = 5 * 60_000;
 
@@ -32,17 +36,22 @@ export class Activity {
   }
 
   /** Somebody uses the page (or something changed): stay awake, or wake up. */
-  touch = (): void => {
-    this.last = this.now();
-    if (!this.asleep) return;
-    this.asleep = false;
-    this.schedule(this.idleMs);
-    for (const wake of [...this.wakers]) wake();
-  };
+  touch = (): void =>
+    untrack(() => {
+      this.last = this.now();
+      if (!this.asleep) return;
+      this.asleep = false;
+      this.schedule(this.idleMs);
+      for (const wake of [...this.wakers]) wake();
+    });
 
   /** Run `fn` every `ms()` while awake (after it finished), and at once on waking.
    * Returns the function that stops it. */
-  poll(fn: () => unknown, ms: () => number, { immediate = true }: PollOptions = {}): () => void {
+  poll(fn: () => unknown, ms: () => number, opts: PollOptions = {}): () => void {
+    return untrack(() => this.startPoll(fn, ms, opts));
+  }
+
+  private startPoll(fn: () => unknown, ms: () => number, { immediate = true }: PollOptions): () => void {
     let stopped = false;
     let running = false;
     let timer: ReturnType<typeof setTimeout> | null = null;

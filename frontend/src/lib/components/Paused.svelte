@@ -3,8 +3,8 @@
   // the live updates are paused so the server can stop when idle. The next input
   // (moving the pointer over it, a click, a key) wakes the page and removes it.
   // Mounted once per page or app; shown only where something polls (a session).
-  // Built like a dialog's backdrop (in <body>, the blurred layer empty, the panel in
-  // a layer of its own): inside the page, the blur hid the workspace's panels.
+  // Built like a dialog's backdrop: in <body>, the blurred layer empty, the panel in
+  // a layer of its own.
   import Moon from "@lucide/svelte/icons/moon";
   import { Portal } from "@skeletonlabs/skeleton-svelte";
   import { m } from "../../paraglide/messages.js";
