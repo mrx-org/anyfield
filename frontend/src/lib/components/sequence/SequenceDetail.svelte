@@ -1,7 +1,8 @@
 <script lang="ts">
   // A sequence or protocol of the sequence browser in a modal dialog: its docstring
-  // (from get_sequence_params; the listing's first paragraph until it is there).
+  // as Markdown (from get_sequence_params; the listing's until it is there).
   import X from "@lucide/svelte/icons/x";
+  import Markdown from "../Markdown.svelte";
   import { Dialog, Portal } from "@skeletonlabs/skeleton-svelte";
   import { m } from "../../../paraglide/messages.js";
   import type { AnyfieldClient } from "../../client/anyfield";
@@ -21,7 +22,10 @@
   let height = $state(0);
 
   const open = $derived(!!node);
-  const summary = $derived((node?.func && node.file?.docs?.[node.func]) || null);
+  /** The listing's docstring, shown until get_sequence_params answers. */
+  const listed = $derived((node?.func && node.file?.docs?.[node.func]) || null);
+  /** Links in the docstring: through the host in an MCP App, else a new tab. */
+  const openLink = $derived(client.transport.openLink ? (url: string) => client.transport.openLink?.(url) : undefined);
 
   $effect(() => {
     doc = null;
@@ -61,12 +65,14 @@
               </Dialog.CloseTrigger>
             </header>
             <Dialog.Description class="truncate text-xs text-muted" title={node.file?.url}>{node.file?.name}</Dialog.Description>
-            {#if doc !== null}
-              <pre class="max-h-[60vh] overflow-auto font-mono text-xs whitespace-pre-wrap">{doc.trim() || m.seq_no_doc()}</pre>
-            {:else}
-              <p class="text-xs text-muted">{summary ?? (error ? "" : m.seq_loading_params())}</p>
-              {#if error}<p class="text-xs text-error-500">{error}</p>{/if}
+            {#if (doc ?? listed)?.trim()}
+              <div class="max-h-[60vh] overflow-auto"><Markdown source={(doc ?? listed)!} {openLink} /></div>
+            {:else if doc !== null}
+              <p class="text-xs text-muted">{m.seq_no_doc()}</p>
+            {:else if !error}
+              <p class="text-xs text-muted">{m.seq_loading_params()}</p>
             {/if}
+            {#if error}<p class="text-xs text-error-500">{error}</p>{/if}
             <div class="flex justify-end">
               <Dialog.CloseTrigger class="btn btn-sm preset-tonal">{m.common_close()}</Dialog.CloseTrigger>
             </div>

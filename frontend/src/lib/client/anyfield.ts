@@ -174,26 +174,27 @@ export class AnyfieldClient {
   /** The default sequence sources as TOML text (the registry the sources come from). */
   defaultSequenceSources = () =>
     this.resource<string>("get_default_sequence_sources", {}, CATALOG, { map: (r) => (r as { toml: string }).toml });
-  /** The files of a source; another origin of the source is another list. */
+  /** The files of a source, their docstrings as Markdown; another origin of the
+   * source is another list. */
   sequences = (source: SequenceSource) =>
-    this.resource<SequenceFile[]>("list_sequences", { source: source.source }, CATALOG, {
-      key: `list_sequences:${JSON.stringify([source.source, source.origin])}`,
+    this.resource<SequenceFile[]>("list_sequences", { source: source.source, doc_format: "markdown" }, CATALOG, {
+      key: `list_sequences:${JSON.stringify([source.source, source.origin, "markdown"])}`,
     });
   /** The source text of a file of a source (its URL is pinned: the key). */
   getSequenceCode = (source: string, file: Pick<SequenceFile, "name" | "url">) =>
     this.resource<SequenceCode>("get_sequence_code", { source, name: file.name }, PINNED, {
       key: `get_sequence_code:${JSON.stringify([source, file.url])}`,
     }).value();
-  /** The functions of a .py or .ipynb file in the CAS. */
+  /** The functions of a .py or .ipynb file in the CAS, their docstrings as Markdown. */
   listCasSequenceFunctions = (sha256: string) =>
-    this.resource<CasSequenceFunctions>("list_sequences", { sha256 }, PINNED, {
+    this.resource<CasSequenceFunctions>("list_sequences", { sha256, doc_format: "markdown" }, PINNED, {
       map: (r) => (r as CasSequenceFunctions[])[0] ?? { functions: [] },
     }).value();
 
-  /** Docstring and parameters of a sequence (read from a pinned file or a hash). */
+  /** Docstring (Markdown) and parameters of a sequence (read from a pinned file or a hash). */
   getSequenceParams = (s: SequenceChoice): Promise<SequenceParams> =>
-    this.resource<SequenceParams>("get_sequence_params", sequenceArgs(s), PINNED, {
-      key: `get_sequence_params:${JSON.stringify([isCasSequence(s) ? s.sha256 : `${s.source}|${s.url}`, s.func ?? null])}`,
+    this.resource<SequenceParams>("get_sequence_params", { ...sequenceArgs(s), doc_format: "markdown" }, PINNED, {
+      key: `get_sequence_params:${JSON.stringify([isCasSequence(s) ? s.sha256 : `${s.source}|${s.url}`, s.func ?? null, "markdown"])}`,
     }).value();
 
   /** The tissue names of a phantom (null: the default). */

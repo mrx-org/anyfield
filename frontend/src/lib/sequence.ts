@@ -63,10 +63,6 @@ export const sequenceArgs = (s: SequenceChoice): Record<string, string> => ({
   ...(s.func ? { func: s.func } : {}),
 });
 
-/** The first paragraph of a docstring (the rest repeats the parameters). */
-export const docSummary = (doc: string | null | undefined): string =>
-  (doc ?? "").trim().split(/\n\s*\n/)[0].replace(/\s+/g, " ");
-
 /** A parameter's default for display: JSON, but a number in short form. */
 export const formatDefault = (v: unknown): string =>
   typeof v === "number" ? String(Number(v.toPrecision(6))) : typeof v === "string" ? v : JSON.stringify(v);

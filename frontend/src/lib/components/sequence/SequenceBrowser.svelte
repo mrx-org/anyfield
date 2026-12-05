@@ -8,7 +8,8 @@
   // protocols is not chosen itself: its "Default" protocol, first below it, is the
   // sequence with its defaults. A click on a sequence or protocol chooses it; a file of the source has a button for its source code (an
   // edited copy is saved to the CAS and chosen), a sequence or protocol one for its
-  // docstring. Sources and files come
+  // docstring. Hovering a sequence or protocol shows its docstring (Markdown, from the
+  // listing) in a tooltip, a file its URL. Sources and files come
   // from the MRX gateway's sequence tools; a CAS .py/.ipynb picked without function
   // gets its function picked here; its docstring and parameters are the protocol
   // tool's. "Sources" opens the sources as TOML text to edit. Sources and files show
@@ -42,7 +43,9 @@
   import type { Selection } from "../../state/selection";
   import type { CasSequenceFunctions, SequenceChoice, SequenceFile, SequenceSource } from "../../types";
   import FileList from "../files/FileList.svelte";
+  import Markdown from "../Markdown.svelte";
   import RefreshButton from "../RefreshButton.svelte";
+  import Tip from "../Tip.svelte";
   import ToolFrame from "../ToolFrame.svelte";
   import SequenceCode from "./SequenceCode.svelte";
   import SequenceDetail from "./SequenceDetail.svelte";
@@ -200,6 +203,12 @@
   const label = (n: SeqNode) => (n.isDefault ? m.seq_default_protocol() : n.func === NOTEBOOK_FUNC ? m.seq_notebook() : n.name);
 
   const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+  /** Links in a docstring: through the host in an MCP App, else a new tab. */
+  const openLink = $derived.by(() => {
+    const transport = sel.client.transport;
+    return transport.openLink ? (url: string) => transport.openLink?.(url) : undefined;
+  });
 </script>
 
 <div class="flex h-full flex-col gap-3 overflow-y-auto p-3 text-sm text-text">
@@ -224,12 +233,12 @@
         {#if casFunctions}
           <div class="flex flex-wrap gap-1">
             {#each casFunctions.functions as fn (fn)}
-              <button
-                type="button"
-                class="btn btn-sm preset-outlined-surface-300-700 text-xs"
-                title={casFunctions.docs?.[fn]}
-                onclick={() => pickCasFunc(fn)}>{fn}</button
-              >
+              <Tip>
+                <button type="button" class="btn btn-sm preset-outlined-surface-300-700 text-xs" onclick={() => pickCasFunc(fn)}
+                  >{fn}</button
+                >
+                {#snippet content()}{@render docTip(casFunctions?.docs?.[fn])}{/snippet}
+              </Tip>
             {:else}
               <span class="text-xs text-muted">{m.seq_no_functions()}</span>
             {/each}
@@ -317,15 +326,17 @@
 </div>
 
 {#snippet treeNode(source: string, node: SeqNode, indexPath: number[])}
-  {@const doc = (node.func && node.file?.docs?.[node.func]) || node.file?.url}
   <TreeView.NodeProvider value={{ node, indexPath }}>
     {#if node.children}
       <TreeView.Branch>
         <TreeView.BranchControl class="py-1 data-selected:preset-tonal-primary">
           <TreeView.BranchIndicator />
-          <TreeView.BranchText class="min-w-0 flex-1" title={doc}>
-            {@render icon(node)}
-            <span class="truncate">{label(node)}</span>
+          <TreeView.BranchText class="min-w-0 flex-1">
+            <Tip class="flex min-w-0 flex-1 items-center gap-[inherit]">
+              {@render icon(node)}
+              <span class="truncate">{label(node)}</span>
+              {#snippet content()}{@render nodeTip(node)}{/snippet}
+            </Tip>
           </TreeView.BranchText>
           {@render actions(source, node, indexPath)}
         </TreeView.BranchControl>
@@ -337,19 +348,43 @@
         </TreeView.BranchContent>
       </TreeView.Branch>
     {:else if node.kind === "file" && node.file?.error}
-      <TreeView.Item class="py-1 text-muted" title={node.file.error}>
-        {@render icon(node)}
-        <span class="min-w-0 flex-1 truncate">{label(node)} <span class="text-error-500">· {node.file.error}</span></span>
+      <TreeView.Item class="py-1 text-muted">
+        <Tip class="flex min-w-0 flex-1 items-center gap-[inherit]">
+          {@render icon(node)}
+          <span class="min-w-0 flex-1 truncate">{label(node)} <span class="text-error-500">· {node.file.error}</span></span>
+          {#snippet content()}{@render nodeTip(node)}{/snippet}
+        </Tip>
         {@render actions(source, node, indexPath)}
       </TreeView.Item>
     {:else}
-      <TreeView.Item class="py-1 data-selected:preset-tonal-primary" title={doc}>
-        {@render icon(node)}
-        <span class="min-w-0 flex-1 truncate">{label(node)}</span>
+      <TreeView.Item class="py-1 data-selected:preset-tonal-primary">
+        <Tip class="flex min-w-0 flex-1 items-center gap-[inherit]">
+          {@render icon(node)}
+          <span class="min-w-0 flex-1 truncate">{label(node)}</span>
+          {#snippet content()}{@render nodeTip(node)}{/snippet}
+        </Tip>
         {@render actions(source, node, indexPath)}
       </TreeView.Item>
     {/if}
   </TreeView.NodeProvider>
+{/snippet}
+
+<!-- The tooltip of a tree row: a file's URL (or why it cannot be read), a sequence's
+     or protocol's docstring -->
+{#snippet nodeTip(node: SeqNode)}
+  {#if node.kind === "file"}
+    <span class="break-all" class:text-error-500={!!node.file?.error}>{node.file?.error ?? node.file?.url}</span>
+  {:else}
+    {@render docTip(node.func ? node.file?.docs?.[node.func] : undefined)}
+  {/if}
+{/snippet}
+
+{#snippet docTip(doc: string | undefined)}
+  {#if doc}
+    <Markdown source={doc} {openLink} />
+  {:else}
+    <span class="text-muted">{m.seq_no_doc()}</span>
+  {/if}
 {/snippet}
 
 <!-- Files by their kind, sequences (with protocols: another) and protocols as in the tools that show them -->

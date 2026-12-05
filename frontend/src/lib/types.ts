@@ -68,7 +68,7 @@ export interface SequenceFile {
   /** The protocols among `functions` (prot_*: other defaults, calling a sequence
    * function): the sequence function each one calls, null if none of the file. */
   protocols?: Record<string, string | null>;
-  /** First docstring line per function. */
+  /** Docstring per function, as Markdown (functions without one are left out). */
   docs?: Record<string, string>;
   /** Set if the gateway could not read the file. */
   error?: string;
@@ -88,6 +88,7 @@ export interface SequenceCode {
 
 export interface CasSequenceFunctions {
   functions: string[];
+  /** Docstring per function, as Markdown. */
   docs?: Record<string, string>;
 }
 
@@ -102,7 +103,10 @@ export interface SequenceParam {
 /** The properties of a sequence (`get_sequence_params`); a .seq file has none. */
 export interface SequenceParams {
   sequence: SequenceChoice;
+  /** The function's docstring as Markdown; null for a .seq file. */
   doc: string | null;
+  /** Its first paragraph, on one line. */
+  summary: string | null;
   params: SequenceParam[];
 }
 

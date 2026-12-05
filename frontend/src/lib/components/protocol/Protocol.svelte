@@ -10,7 +10,7 @@
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
   import { paramInput, sameValue } from "../../params";
   import { untrack } from "svelte";
-  import { docSummary, formatDefault, isCasSequence, sequenceLabel, sequenceSource } from "../../sequence";
+  import { formatDefault, isCasSequence, sequenceLabel, sequenceSource } from "../../sequence";
   import type { Selection } from "../../state/selection";
   import type { SequenceChoice, SequenceParam, SequenceParams } from "../../types";
   import ParamField from "./ParamField.svelte";
@@ -81,7 +81,7 @@
   {:else if current}
     <section class="flex flex-col gap-2">
       {#if params}
-        {#if docSummary(params.doc)}<p class="text-xs text-muted">{docSummary(params.doc)}</p>{/if}
+        {#if params.summary}<p class="text-xs text-muted">{params.summary}</p>{/if}
         {#if params.params.length}
           <table class="table text-xs">
             <thead>

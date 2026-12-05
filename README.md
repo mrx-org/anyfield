@@ -177,7 +177,10 @@ mit Suche, schmal horizontal scrollbar) und einen Reiter **CAS** (Dateiliste im 
 Sequenzfunktionen. Eine Sequenz mit Protokollen ist selbst nicht wählbar: unter ihr
 steht zuerst ihr Protokoll **Default** (die Sequenz mit ihren Defaults), dann die
 Protokolle; sie hat ein anderes Icon als eine Sequenz ohne Protokolle. Ein Klick auf
-eine Sequenz oder ein Protokoll (oder eine `.seq`-Datei) wählt sie. Sequenzen ohne
+eine Sequenz oder ein Protokoll (oder eine `.seq`-Datei) wählt sie. Fährt man über
+eine Sequenz oder ein Protokoll, zeigt ein Tooltip den ganzen Docstring als Markdown
+(das Gateway rendert numpy-, Google- und reST-Docstrings, `doc_format="markdown"`),
+über eine Datei ihre URL. Sequenzen ohne
 Protokolle und Protokolle haben einen Info-Knopf (Docstring), die Dateien einen Quelltext-Knopf: Er öffnet die Datei im
 Editor (`get_sequence_code`); Speichern lädt die bearbeitete Kopie in die eigenen
 Dateien im CAS und wählt sie (mit der vorher gewählten Funktion, wenn es sie dort noch
@@ -426,6 +429,13 @@ In MCP Apps wird die Seite bei offenem Dialog höher, damit der Chat Platz macht
 UI-Bausteine kommen aus Skeleton (`@skeletonlabs/skeleton-svelte`), Icons **immer** aus
 Lucide (`@lucide/svelte`, je Icon importiert: `import ChevronRight from
 "@lucide/svelte/icons/chevron-right"`). Keine Unicode-Zeichen oder eigenen SVGs als Icons.
+
+Markdown zeigt `Markdown.svelte` (markdown-it, `lib/markdown.ts`) in Tailwinds
+Typografie (`prose`), deren Farben in `app.css` auf die Theme-Farben zeigen. Rohes HTML
+wird escaped und unsichere Links fallen weg, also taugt sie auch für fremden Text wie
+Docstrings. Links öffnet in MCP Apps der Host (`openLink`), sonst ein neuer Tab. Für
+längere Tooltips (scrollbar, man kann hineinfahren) gibt es `Tip.svelte`, einen
+Skeleton-Tooltip, der seinen Inhalt erst beim Öffnen rendert.
 
 ## Session-Schema und Migrationen
 

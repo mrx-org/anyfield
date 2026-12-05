@@ -4,7 +4,6 @@ import {
   ancestorIds,
   branchIds,
   casSequence,
-  docSummary,
   editedFunc,
   editedName,
   firstChoosable,
@@ -156,10 +155,8 @@ describe("sequenceTree", () => {
   });
 });
 
-describe("docSummary and formatDefault", () => {
-  it("keep a docstring's first paragraph and short numbers", () => {
-    expect(docSummary("Create a GRE\n  sequence.\n\nParameters\n----")).toBe("Create a GRE sequence.");
-    expect(docSummary(null)).toBe("");
+describe("formatDefault", () => {
+  it("keeps numbers short", () => {
     expect(formatDefault(0.30000000000000004)).toBe("0.3");
     expect(formatDefault([0.22, 0.22, 0.008])).toBe("[0.22,0.22,0.008]");
     expect(formatDefault("gre.seq")).toBe("gre.seq");
