@@ -108,13 +108,17 @@
     view?.dispatch({ effects: editing.reconfigure(editable(ro)) });
   });
 
-  // A new value (or reset) from outside replaces the text
+  // A new value (or reset) from outside replaces the text. The scroll snapshot points
+  // into the old text, a transaction's effects into the new: map it through the change.
+  // Unmapped, it stays pending in an editor that is not measured (a hidden tab) and
+  // the next change maps a position past the end (RangeError).
   $effect(() => {
     const v = value;
     void resetKey;
     const now = view?.state.doc.toString();
     if (view && now !== undefined && v !== now) {
-      view.dispatch({ changes: minimalChange(now, v), effects: view.scrollSnapshot() });
+      const changes = view.state.changes(minimalChange(now, v));
+      view.dispatch({ changes, effects: view.scrollSnapshot().map(changes) });
     }
   });
 </script>
