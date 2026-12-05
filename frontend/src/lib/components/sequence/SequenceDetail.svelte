@@ -24,8 +24,6 @@
   const open = $derived(!!node);
   /** The listing's docstring, shown until get_sequence_params answers. */
   const listed = $derived((node?.func && node.file?.docs?.[node.func]) || null);
-  /** Links in the docstring: through the host in an MCP App, else a new tab. */
-  const openLink = $derived(client.transport.openLink ? (url: string) => client.transport.openLink?.(url) : undefined);
 
   $effect(() => {
     doc = null;
@@ -66,7 +64,7 @@
             </header>
             <Dialog.Description class="truncate text-xs text-muted" title={node.file?.url}>{node.file?.name}</Dialog.Description>
             {#if (doc ?? listed)?.trim()}
-              <div class="max-h-[60vh] overflow-auto"><Markdown source={(doc ?? listed)!} {openLink} /></div>
+              <div class="max-h-[60vh] overflow-auto"><Markdown source={(doc ?? listed)!} openLink={client.openLink} /></div>
             {:else if doc !== null}
               <p class="text-xs text-muted">{m.seq_no_doc()}</p>
             {:else if !error}

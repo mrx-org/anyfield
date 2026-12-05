@@ -203,12 +203,6 @@
   const label = (n: SeqNode) => (n.isDefault ? m.seq_default_protocol() : n.func === NOTEBOOK_FUNC ? m.seq_notebook() : n.name);
 
   const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
-  /** Links in a docstring: through the host in an MCP App, else a new tab. */
-  const openLink = $derived.by(() => {
-    const transport = sel.client.transport;
-    return transport.openLink ? (url: string) => transport.openLink?.(url) : undefined;
-  });
 </script>
 
 <div class="flex h-full flex-col gap-3 overflow-y-auto p-3 text-sm text-text">
@@ -381,7 +375,7 @@
 
 {#snippet docTip(doc: string | undefined)}
   {#if doc}
-    <Markdown source={doc} {openLink} />
+    <Markdown source={doc} openLink={sel.client.openLink} />
   {:else}
     <span class="text-muted">{m.seq_no_doc()}</span>
   {/if}

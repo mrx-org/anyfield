@@ -43,6 +43,13 @@ export class AnyfieldClient {
     this.status = new ServerStatus(() => this.transport.callTool("get_server_status") as Promise<StatusAnswer>);
   }
 
+  /** Opens a link outside the page where the transport can (an MCP App's host: its
+   * sandbox cannot navigate); undefined where a plain link does (a new tab). */
+  get openLink(): ((url: string) => Promise<void>) | undefined {
+    const transport = this.transport;
+    return transport.openLink ? (url) => transport.openLink!(url) : undefined;
+  }
+
   private call<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
     return this.status.track(this.transport.callTool(name, args) as Promise<T>);
   }
