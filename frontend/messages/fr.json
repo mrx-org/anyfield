@@ -242,5 +242,7 @@
   "status_anyfield_starting": "anyfield démarre …",
   "status_gateway_starting": "La passerelle démarre …",
   "status_starting_title": "Le serveur était inactif et démarre. Les requêtes continuent dès qu'il est prêt.",
+  "paused_label": "En pause",
+  "paused_hint": "Pas de mises à jour en direct tant que personne n’utilise la page. Bougez le pointeur, cliquez ou appuyez sur une touche pour reprendre.",
   "app_loading_projects": "Chargement de vos projets …"
 }

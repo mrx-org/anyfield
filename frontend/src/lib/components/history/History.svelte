@@ -15,6 +15,7 @@
   import { askConfirm, askText } from "../../dialog.svelte";
   import { actorName, childrenOf, graphRows } from "../../history";
   import { formatDateTime } from "../../i18n.svelte";
+  import { activity } from "../../state/activity.svelte";
   import type { Selection } from "../../state/selection";
   import type { History, Session } from "../../types";
 
@@ -54,13 +55,12 @@
   }
 
   // Again whenever this session changes (here, by the AI, elsewhere), and now and
-  // then for the other sessions of the project
+  // then for the other sessions of the project (not while the page is asleep)
   $effect(() => {
     void sel.rev;
     void load();
   });
-  const timer = setInterval(() => void load(), 5000);
-  onDestroy(() => clearInterval(timer));
+  onDestroy(activity.poll(load, () => 5000, { immediate: false }));
 
   async function act(fn: () => Promise<Session | void>) {
     if (busy) return;

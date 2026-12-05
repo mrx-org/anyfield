@@ -15,6 +15,7 @@
   import ToolFrame from "../lib/components/ToolFrame.svelte";
   import Dialogs from "../lib/components/Dialogs.svelte";
   import RefreshButton from "../lib/components/RefreshButton.svelte";
+  import Paused from "../lib/components/Paused.svelte";
   import ServerStatus from "../lib/components/ServerStatus.svelte";
   import Toaster from "../lib/components/Toaster.svelte";
   import { askConfirm, askText } from "../lib/dialog.svelte";
@@ -338,5 +339,6 @@
   {/if}
 </div>
 {/key}
+<Paused />
 <Toaster />
 <Dialogs />

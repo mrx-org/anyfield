@@ -23,6 +23,7 @@
   import { m } from "../../../paraglide/messages.js";
   import { actorName } from "../../history";
   import { formatNumber, formatTime } from "../../i18n.svelte";
+  import { activity } from "../../state/activity.svelte";
   import { byAi, gatewayCalls, gotoNode, isError, matchesText, mergeEntries, title } from "../../log";
   import type { Selection } from "../../state/selection";
   import { toaster } from "../../toast";
@@ -108,8 +109,8 @@
     loaded = false;
     void reload();
   });
-  const timer = setInterval(() => void poll(), POLL_MS);
-  onDestroy(() => clearInterval(timer));
+  // Not while the page is asleep (activity)
+  onDestroy(activity.poll(poll, () => POLL_MS, { immediate: false }));
 
   // Names and colours of the project's sessions, when entries of several are shown
   $effect(() => {

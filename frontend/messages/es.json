@@ -242,5 +242,7 @@
   "status_anyfield_starting": "anyfield se está iniciando …",
   "status_gateway_starting": "El gateway se está iniciando …",
   "status_starting_title": "El servidor estaba inactivo y se está iniciando. Las solicitudes continúan en cuanto esté listo.",
+  "paused_label": "En pausa",
+  "paused_hint": "Sin actualizaciones en vivo mientras nadie usa la página. Mueve el puntero, haz clic o pulsa una tecla para continuar.",
   "app_loading_projects": "Cargando tus proyectos …"
 }

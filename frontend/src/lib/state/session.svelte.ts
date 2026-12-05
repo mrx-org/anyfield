@@ -1,5 +1,6 @@
 import type { AnyfieldClient } from "../client/anyfield";
 import type { Session, State, StatePatch } from "../types";
+import { activity as pageActivity, type Activity } from "./activity.svelte";
 import { applyPatch, composePatch } from "./patch";
 import type { Selection } from "./selection";
 
@@ -10,13 +11,15 @@ export interface SessionStoreOptions {
   hiddenPollMs?: number;
   /** Minimum time between commits while dragging (ms). */
   commitMs?: number;
+  /** Pauses the polls when nobody uses the page (default: the page's). */
+  activity?: Activity;
 }
 
 /**
  * Client-side view of one session. The server owns the state; this keeps the
  * last confirmed copy, polls for changes from others (e.g. the AI), and applies
  * local edits optimistically: pending patches win over poll results until the
- * server has confirmed them.
+ * server has confirmed them. Polls pause while the page is asleep (`activity`).
  */
 export class SessionStore implements Selection {
   server = $state<Session | null>(null);
@@ -29,11 +32,10 @@ export class SessionStore implements Selection {
     this.server ? (this.pending ? applyPatch(this.server.state, this.pending) : this.server.state) : null,
   );
 
-  private timer: ReturnType<typeof setTimeout> | null = null;
+  private stopPoll: (() => void) | null = null;
   private commitTimer: ReturnType<typeof setTimeout> | null = null;
   private lastCommit = 0;
   private inFlight = false;
-  private stopped = true;
   private opts: Required<SessionStoreOptions>;
 
   constructor(
@@ -41,7 +43,7 @@ export class SessionStore implements Selection {
     readonly key: string,
     opts: SessionStoreOptions = {},
   ) {
-    this.opts = { pollMs: 500, hiddenPollMs: 5000, commitMs: 100, ...opts };
+    this.opts = { pollMs: 500, hiddenPollMs: 5000, commitMs: 100, activity: pageActivity, ...opts };
   }
 
   get sessionKey(): string {
@@ -55,6 +57,8 @@ export class SessionStore implements Selection {
   /** Accept a newer server state (from a poll, a tool result or a commit). */
   accept(session: Session): void {
     if (this.server && session.rev < this.server.rev) return;
+    // A change (by someone else, e.g. the AI) keeps the page awake: it may be watched
+    if (this.server && session.rev > this.server.rev) this.opts.activity.touch();
     this.server = session;
     this.error = null;
   }
@@ -70,22 +74,19 @@ export class SessionStore implements Selection {
   }
 
   start(): void {
-    if (!this.stopped) return;
-    this.stopped = false;
-    const loop = async () => {
-      if (this.stopped) return;
-      await this.refresh();
-      if (this.stopped) return;
-      const hidden = typeof document !== "undefined" && document.visibilityState === "hidden";
-      this.timer = setTimeout(loop, hidden ? this.opts.hiddenPollMs : this.opts.pollMs);
-    };
-    void loop();
+    if (this.stopPoll) return;
+    this.stopPoll = this.opts.activity.poll(
+      () => this.refresh(),
+      () =>
+        typeof document !== "undefined" && document.visibilityState === "hidden"
+          ? this.opts.hiddenPollMs
+          : this.opts.pollMs,
+    );
   }
 
   stop(): void {
-    this.stopped = true;
-    if (this.timer) clearTimeout(this.timer);
-    this.timer = null;
+    this.stopPoll?.();
+    this.stopPoll = null;
   }
 
   /** Change the state locally right away; commit to the server throttled. */

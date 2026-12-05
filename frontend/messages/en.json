@@ -242,5 +242,7 @@
   "status_anyfield_starting": "anyfield is starting …",
   "status_gateway_starting": "Gateway is starting …",
   "status_starting_title": "The server was idle and is starting up. Requests continue as soon as it is ready.",
+  "paused_label": "Paused",
+  "paused_hint": "No live updates while nobody uses the page. Move the pointer, click or press a key to resume.",
   "app_loading_projects": "Loading your projects …"
 }

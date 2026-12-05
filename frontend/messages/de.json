@@ -242,5 +242,7 @@
   "status_anyfield_starting": "anyfield startet …",
   "status_gateway_starting": "Gateway startet …",
   "status_starting_title": "Der Server war im Leerlauf und startet. Anfragen laufen weiter, sobald er bereit ist.",
+  "paused_label": "Pausiert",
+  "paused_hint": "Keine Live-Updates, solange niemand die Seite nutzt. Maus bewegen, klicken oder eine Taste drücken, um fortzufahren.",
   "app_loading_projects": "Lade deine Projekte …"
 }
