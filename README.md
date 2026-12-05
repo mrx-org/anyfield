@@ -434,8 +434,10 @@ Markdown zeigt `Markdown.svelte` (markdown-it, `lib/markdown.ts`) in Tailwinds
 Typografie (`prose`), deren Farben in `app.css` auf die Theme-Farben zeigen. Rohes HTML
 wird escaped und unsichere Links fallen weg, also taugt sie auch für fremden Text wie
 Docstrings. Links öffnet in MCP Apps der Host (`openLink`), sonst ein neuer Tab. Für
-längere Tooltips (scrollbar, man kann hineinfahren) gibt es `Tip.svelte`, einen
-Skeleton-Tooltip, der seinen Inhalt erst beim Öffnen rendert.
+längere Tooltips gibt es `Tip.svelte`, einen Skeleton-Tooltip, der seinen Inhalt erst
+beim Öffnen rendert. Man kann hineinfahren, Text markieren und scrollen: Scrollen schließt
+ihn nicht, und wer mit gedrückter Taste über den Rand hinausfährt (Markieren,
+Scrollbalken), behält ihn offen bis zum Loslassen.
 
 ## Session-Schema und Migrationen
 
