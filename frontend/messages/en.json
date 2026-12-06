@@ -223,6 +223,7 @@
   "log_event_info": "Note",
   "log_hint": "Every tool call for the session and what the app reports. Polls are left out; kept for a few days.",
   "feedback_button": "Feedback",
+  "info_title": "Info & legal notice",
   "feedback_title": "Feedback to the anyfield team",
   "feedback_placeholder": "Questions, ideas, wishes, problems …",
   "feedback_mood": "How is it going? (optional)",

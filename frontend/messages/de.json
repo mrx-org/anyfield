@@ -223,6 +223,7 @@
   "log_event_info": "Hinweis",
   "log_hint": "Jeder Tool-Aufruf für die Session und was die App meldet. Ohne Polls; bleibt ein paar Tage.",
   "feedback_button": "Feedback",
+  "info_title": "Info & Impressum",
   "feedback_title": "Feedback an das anyfield-Team",
   "feedback_placeholder": "Fragen, Ideen, Wünsche, Probleme …",
   "feedback_mood": "Wie läuft’s? (optional)",

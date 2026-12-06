@@ -8,7 +8,8 @@
     "dev": "pnpm i18n && vite",
     "build": "pnpm i18n && vite build && node scripts/build-apps.mjs",
     "check": "pnpm i18n && svelte-check --tsconfig ./tsconfig.json",
-    "test": "pnpm i18n && vitest run"
+    "test": "pnpm i18n && vitest run",
+    "licenses:md": "node scripts/licenses.mjs"
   },
   "devDependencies": {
     "@inlang/paraglide-js": "3.2.2",

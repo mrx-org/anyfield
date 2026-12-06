@@ -1,6 +1,7 @@
 <script lang="ts">
   // Standalone web app: `/` lists your projects with their sessions (login), `/s/{key}`
   // opens a session.
+  import Info from "@lucide/svelte/icons/info";
   import X from "@lucide/svelte/icons/x";
   import { Dialog, Portal } from "@skeletonlabs/skeleton-svelte";
   import { onMount, untrack } from "svelte";
@@ -9,6 +10,7 @@
   import SessionEditor from "../lib/components/session/SessionEditor.svelte";
   import FileManager from "../lib/components/files/FileManager.svelte";
   import FeedbackForm from "../lib/components/feedback/FeedbackForm.svelte";
+  import InfoDialog from "../lib/components/InfoDialog.svelte";
   import Workspace from "../lib/components/workspace/Workspace.svelte";
   import { LocalSelection } from "../lib/state/local.svelte";
   import { TOOLS } from "../lib/tools";
@@ -46,6 +48,7 @@
   let showState = $state(false);
   let showFiles = $state(false);
   let showFeedback = $state(false);
+  let showInfo = $state(false);
   // The header's buttons open these tools: with their icons from the workspace
   const StateIcon = TOOLS.state.icon;
   const FilesIcon = TOOLS.file_manager.icon;
@@ -193,7 +196,13 @@
         {m.app_copy_link()}
       </button>
     {/if}
+    <button class="btn-icon btn-icon-sm hover:preset-tonal" onclick={() => (showInfo = true)} aria-haspopup="dialog" aria-label={m.info_title()} title={m.info_title()}>
+      <Info class="size-4" aria-hidden="true" />
+    </button>
   </header>
+
+  <!-- Acknowledgements, legal notice, terms, privacy and licences (lib/info/*.md) -->
+  <InfoDialog bind:open={showInfo} />
 
   <!-- The file manager (MCP tool open_file_manager) as a modal: the user's files -->
   <Dialog open={showFiles} onOpenChange={(e) => (showFiles = e.open)}>

@@ -106,6 +106,20 @@ modal volume get anyfield-state feedback ./feedback
 
 Ohne Login ist jeder `visitor`: Feedback ist dann anonym und nicht begrenzt (MRX-90).
 
+## Info, Impressum, Lizenzen
+
+Der Info-Knopf im Header der Website öffnet einen Dialog (`InfoDialog.svelte`) mit
+Danksagung, Impressum, Nutzungsbedingungen, Datenschutz und den Open-Source-Lizenzen.
+Der Text ist Markdown und bleibt englisch (Rechtstext, wie in v3):
+
+- `frontend/src/lib/info/info.md`: von Hand gepflegt. Ein Bild `logos/<name>.svg`
+  zeigt je nach Farbschema `<name>-light.svg` oder `<name>-dark.svg` aus
+  `frontend/src/lib/info/logos/`; jedes Logo braucht beide.
+- `frontend/src/lib/info/licenses.md`: erzeugt, nicht von Hand ändern. Nach einer
+  Änderung der Abhängigkeiten neu erzeugen: `cd frontend && pnpm licenses:md`. Das
+  Frontend kommt aus `pnpm licenses list` (mit den Build-Tools), das Backend aus
+  `uv export --no-dev` mit den Markern für Linux und den Lizenzen von PyPI.
+
 ## Tools
 
 | Tool | Tools |

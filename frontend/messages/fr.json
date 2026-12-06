@@ -223,6 +223,7 @@
   "log_event_info": "Remarque",
   "log_hint": "Chaque appel d’outil de la session et ce que l’app signale. Sans les sondages ; conservé quelques jours.",
   "feedback_button": "Retour",
+  "info_title": "Infos et mentions légales",
   "feedback_title": "Retour à l’équipe anyfield",
   "feedback_placeholder": "Questions, idées, souhaits, problèmes …",
   "feedback_mood": "Comment ça se passe ? (facultatif)",

@@ -223,6 +223,7 @@
   "log_event_info": "Nota",
   "log_hint": "Cada llamada de herramienta de la sesión y lo que informa la app. Sin sondeos; se guarda unos días.",
   "feedback_button": "Comentarios",
+  "info_title": "Información y aviso legal",
   "feedback_title": "Comentarios para el equipo de anyfield",
   "feedback_placeholder": "Preguntas, ideas, deseos, problemas …",
   "feedback_mood": "¿Qué tal va? (opcional)",
