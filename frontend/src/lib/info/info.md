@@ -2,7 +2,7 @@
 
 We are grateful for support by BMFTR, KONWIHR, Uniklinikum Erlangen, and FAU Erlangen-Nürnberg.
 
-![BMFTR](logos/bmftr.svg) ![KONWIHR](logos/konwihr.png) ![Uniklinikum Erlangen](logos/uker.svg) ![FAU Erlangen-Nürnberg](logos/fau.svg)
+![BMFTR](logos/bmftr.svg) ![KONWIHR](logos/konwihr.svg) ![Uniklinikum Erlangen](logos/uker.svg) ![FAU Erlangen-Nürnberg](logos/fau.svg)
 
 ---
 
