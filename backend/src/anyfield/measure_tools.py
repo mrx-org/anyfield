@@ -124,20 +124,27 @@ def register(
             )
         )
 
-    @mcp.tool(annotations={"readOnlyHint": True})
+    # Not read-only: the first poll that sees a measurement's end writes it into its
+    # session's state (a new history node). Idempotent: written once, and only while
+    # the measurement is still running in the session's current state.
+    POLL = {"idempotentHint": True}
+
+    @mcp.tool(annotations=POLL)
     async def get_measurement(measurement_id: MeasurementId) -> ToolResult:
         """A measurement: `status` (running, done, failed, cancelled), its times, the
         configuration, the measured state (`node`), the result files (as links once
         done) or `error`; while a scan job (mode measure) runs, `progress` (its status at
-        the gateway: queued, measuring, ...). Poll it while it runs (every few seconds);
-        once it ended, its session's state gets the end too."""
+        the gateway: queued, measuring, ...). Poll it while it runs (every few seconds).
+        Not read-only: the first call that sees the end writes it into the session's
+        state (a new state in its history), once; calling again changes nothing."""
         return result(await measurements.get(measurement_id))
 
-    @mcp.tool(annotations={"readOnlyHint": True})
+    @mcp.tool(annotations=POLL)
     async def list_measurements(session_key: OptionalSessionKey = None) -> dict[str, Any]:
         """The measurements, newest first: with a session those in its current state;
         without one those this app started (none for a caller that is no anyfield app:
-        keep the ids of run_measurement). Running ones are polled (see get_measurement).
+        keep the ids of run_measurement). Running ones are polled (see get_measurement),
+        so this is not read-only: an end it sees is written into the session's state.
         `rev`: the session's revision if this wrote an end into it; `progress`: where the
         scan jobs of running measurements are, by id."""
         if session_key is not None:

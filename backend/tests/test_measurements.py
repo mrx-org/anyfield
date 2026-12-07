@@ -136,6 +136,15 @@ def test_default_scanner_configs():
     assert scanner.selected(changed) is None
 
 
+async def test_poll_tools_are_idempotent_not_read_only(c):
+    # Their poll writes a measurement's end into the session's state
+    tools = {t.name: t for t in await c.list_tools()}
+    for name in ("get_measurement", "list_measurements"):
+        a = tools[name].annotations
+        assert a is not None and a.readOnlyHint is None and a.idempotentHint is True
+        assert not a.destructiveHint
+
+
 async def test_simulation_start_poll_end(c, gateway):
     head = (await call(c, "get_state", session_key=c.key))["head"]
     r = await call(c, "run_measurement", session_key=c.key, name="t1")
