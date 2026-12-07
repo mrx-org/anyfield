@@ -279,9 +279,9 @@ gespeicherten; Zahnrad: Scanner-Konfiguration über `openTool`) und listet die M
 neueste zuerst, mit Icon des Modus und Status; solange eine läuft, pollt er alle 2 s
 `list_measurements` (über `activity.poll`). Je Messung: Abbrechen (laufend), „Protokoll
 übernehmen“ (`apply_measurement_protocol`), Sequenzansicht (kommt später) und die Downloads
-`.seq`, `.py` und `.nii.gz` (was da ist). „Bild anzeigen“ öffnet später den NIfTI-Viewer
-mit der URL der Rekonstruktion (`RECO_TOOL` in `src/lib/measure.ts`, bis dahin `null` und
-ausgeblendet). Ohne Session zeigt er die Messungen der App und schreibt sie in den Kontext
+`.seq`, `.py` und `.nii.gz` (was da ist). „Bild anzeigen“ öffnet den NIfTI-Viewer
+mit URL und Dateinamen der Magnitude-Rekonstruktion (`RECO_TOOL` in `src/lib/measure.ts`,
+über `openTool`; in einer einzelnen MCP App als Bitte in den Chat). Ohne Session zeigt er die Messungen der App und schreibt sie in den Kontext
 des Chats; `open_scanner` nimmt dann `state` wie `run_measurement`. Helfer (Auswahl,
 Patches, Downloads): `src/lib/measure.ts`.
 

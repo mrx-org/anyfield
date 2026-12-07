@@ -165,7 +165,7 @@
   }
 
   function showReco(f: FileRef) {
-    if (RECO_TOOL) sel.client.openTool?.(RECO_TOOL, { url: f.url }).catch((e) => (error = message(e)));
+    sel.client.openTool?.(RECO_TOOL, { url: f.url, title: f.file_name }).catch((e) => (error = message(e)));
   }
 
   function configure() {
@@ -259,7 +259,7 @@
                 <Eye class="size-4" aria-hidden="true" />
               </button>
             </span>
-            {#if RECO_TOOL && x.files.reco_magnitude}
+            {#if sel.client.openTool && x.files.reco_magnitude}
               {@const reco = x.files.reco_magnitude}
               <button
                 type="button"

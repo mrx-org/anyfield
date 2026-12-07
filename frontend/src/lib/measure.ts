@@ -18,8 +18,8 @@ export const PLANNED: ReadonlySet<ScanMode> = new Set(["mrzero", "seq_check"]);
 /** Modes the gateway's `measure` pipeline runs. */
 export const RUNNABLE: ReadonlySet<ScanMode> = new Set(["dry_run", "simulate"]);
 
-/** The tool that shows a reconstruction (by its URL); null while there is none. */
-export const RECO_TOOL: string | null = null;
+/** The tool that shows a reconstruction (options `url`, `title`). */
+export const RECO_TOOL = "nifti_viewer";
 
 /** A configuration or its settings as a plain object (for merge patches). */
 export const asRecord = (x: object): Record<string, unknown> => x as unknown as Record<string, unknown>;
