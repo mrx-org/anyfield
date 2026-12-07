@@ -9,7 +9,7 @@
   import { Collapsible } from "@skeletonlabs/skeleton-svelte";
   import type { Selection } from "../../state/selection";
   import ToolFrame from "../ToolFrame.svelte";
-  import PhantomPreview from "../phantom/PhantomPreview.svelte";
+  import NiftiViewer from "../viewer/NiftiViewer.svelte";
   import FovPanel from "./FovPanel.svelte";
 
   let { sel }: { sel: Selection } = $props();
@@ -28,8 +28,8 @@
       <Collapsible.Content class="mt-2">
         <!-- Only rendered while open: folded, nothing is resliced -->
         {#if previewOpen}
-          <ToolFrame name="phantom_preview">
-            <PhantomPreview {sel} grid={{ fov: sel.state.fov, matrix: sel.state.matrix }} />
+          <ToolFrame name="nifti_viewer">
+            <NiftiViewer {sel} grid="fov" />
           </ToolFrame>
         {/if}
       </Collapsible.Content>

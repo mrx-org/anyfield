@@ -17,11 +17,12 @@ export function phantomSummary(s: State): string {
   return `Chosen phantom: ${name}.`;
 }
 
-/** What the phantom preview hands back to the chat. */
-export function previewSummary(s: State): string {
+/** What the NIfTI viewer hands back to the chat: the NIfTI of its `url`, else the phantom. */
+export function niftiViewerSummary(s: State, options: Record<string, unknown> = {}): string {
+  if (typeof options.url === "string") return `NIfTI viewer: ${options.title ?? "NIfTI"} (${options.url}).`;
   const name = describe(s.phantom);
   const tissues = s.tissues?.length ? `tissues ${s.tissues.join(", ")}` : "all tissues";
-  return `Phantom preview of ${name}: property ${s.view.property}, ${tissues}.`;
+  return `NIfTI viewer, phantom ${name}: property ${s.view.property}, ${tissues}.`;
 }
 
 /** What the FOV planner hands back to the chat. */

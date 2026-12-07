@@ -129,7 +129,7 @@ Der Text ist Markdown und bleibt englisch (Rechtstext, wie in v3):
 | Zustand | `get_state` (`at`: ein früherer Zustand), `patch_state` (JSON Merge Patch), `open_state` (JSON-Editor) |
 | Dateien | `list_user_files`, `create_file_upload_url`, `open_file_upload`, `open_file_list`, `open_file_manager` |
 | FOV-Planer | `set_fov`, `move_fov`, `rotate_fov`, `open_fov_planner`, `open_fov_viewer` |
-| Phantom (BIfTI) | `list_phantom_collections`, `list_phantoms`, `list_phantom_tissues`, `select_phantom`, `set_phantom_property`, `get_phantom_maps`, `get_phantom_zip`, `open_phantom_browser`, `open_phantom_preview` |
+| Phantom (BIfTI) | `list_phantom_collections`, `list_phantoms`, `list_phantom_tissues`, `select_phantom`, `set_phantom_property`, `get_phantom_maps`, `get_phantom_zip`, `open_phantom_browser`, `open_nifti_viewer` |
 | Einstellungen | `get_user_settings`, `set_user_settings` (pro Nutzer, siehe unten) |
 | Log | `get_session_log`, `log_event`, `open_log_viewer` (siehe oben) |
 | Feedback | `send_feedback`, `open_feedback` (auch Workspace-Panel `feedback`; siehe oben) |
@@ -250,16 +250,31 @@ wenn das Ziehen fertig ist; ein anderswo geändertes Layout baut die Panels neu 
 bietet er Vollbild an, wo der Host es kann. Die Workspace-App enthält alle Tools und ist
 die größte App (etwa 1,2 MB gzip); die einzelnen Apps importieren nur ihr Tool.
 
-Tools lassen sich verschachteln: Der Phantom-Browser enthält die Phantom-Vorschau
-(`open_phantom_preview`) zum Aufklappen. Zugeklappt (Standard, pro Gerät) wird sie nicht
+Tools lassen sich verschachteln: Der Phantom-Browser enthält den NIfTI-Viewer mit dem
+Phantom (`open_nifti_viewer`) zum Aufklappen. Zugeklappt (Standard, pro Gerät) wird sie nicht
 gerendert und lädt keine Karten; so lässt sich das Phantom einer Session z. B. vom Handy
 aus wechseln, ohne es dort zu laden.
 
-`open_phantom_preview` ohne Session ist ein schneller Blick auf ein beliebiges Phantom:
-Die KI gibt `collection` und `phantom` an (Pflicht), optional `property` und `tissues` zum
-Start. Mit Session zeigt es Phantom und Ansicht der Session, die anderen Argumente
-entfallen. Im Test-Host werden weitere Query-Parameter zu Tool-Argumenten, z. B.
-`/dev/app-host.html?tool=open_phantom_preview&collection=endres-brainweb-001&name=subj04-3T-1mm.json&property=T1`.
+Der **NIfTI-Viewer** (`nifti_viewer`, `open_nifti_viewer`, bis Schema 3 „Phantom-Vorschau“
+`phantom_preview`) zeigt ein Volumen groß, mit Ebene. Was, legen seine Optionen fest (fest
+je Panel, nicht im Viewer wählbar; `NiftiViewerOptions` in `layout.py`):
+
+- ohne Optionen das Phantom der Session, seine Gewebe im Browser zusammengestellt, mit
+  Auswahl der Eigenschaft;
+- `grid: "fov"`: das Phantom auf dem geplanten Scan-Raster (`fov`, `matrix`, vom Gateway
+  resliced; so im FOV-Planer);
+- `url` (und `title`): ein beliebiges NIfTI, z. B. eine Rekonstruktion im CAS,
+  `<gateway>/files/<hash>`. Panel im Workspace:
+  `{"tool": "nifti_viewer", "options": {"url": "https://mcp.anyfield.net/files/<hash>", "title": "reco-nufft-magnitude.nii.gz"}}`,
+  im Chat `open_nifti_viewer(url=…, title=…)` mit oder ohne Session. Endet `title` auf
+  `.nii`/`.nii.gz`, sagt er NiiVue das Format (sonst gilt `.nii.gz`).
+
+Ohne Session ist `open_nifti_viewer` ein schneller Blick auf ein beliebiges Phantom: Die
+KI gibt `collection` und `name` (oder `sha256`) an, optional `property` und `tissues` zum
+Start, oder eine `url`. Mit Session zeigt es Phantom und Ansicht der Session; `collection`,
+`name`, `sha256`, `property`, `tissues` entfallen. Im Test-Host werden weitere
+Query-Parameter zu Tool-Argumenten, z. B.
+`/dev/app-host.html?tool=open_nifti_viewer&collection=endres-brainweb-001&name=subj04-3T-1mm.json&property=T1`.
 
 anyfield hält keine Phantomdaten. Katalog und Karten liefern die bifti-Tools des
 MRX-Gateways (`bifti_list_collections`, `bifti_list_phantoms`,
@@ -283,7 +298,7 @@ die anderen dichtegewichtet (Σρᵢpᵢ / Σρᵢ, unendlich zählt 0), B1± al
 Kanalmittels; Fenster 2./98. Perzentil, wo Gewebe ist. Das Ergebnis geht als NIfTI im
 Speicher (Scanner-Rahmen, wie die Karten) an den Viewer. Ein Gewebe-Klick braucht so
 keinen Gateway-Aufruf. Wo kein Worker startet (Sandbox), rechnet die Seite selbst.
-Phantom-Vorschau und visueller FOV-Planer nutzen das; die Vorschau auf dem FOV-Raster
+NIfTI-Viewer und visueller FOV-Planer nutzen das; die Vorschau auf dem FOV-Raster
 (FOV-Planer) lässt weiter das Gateway reslicen (`get_phantom_maps` mit `fov`).
 
 `@mrx-org/bifti` ist vorläufig als `file:../../bifti-phantoms-ts/typescript` eingebunden
@@ -292,10 +307,10 @@ Phantom-Vorschau und visueller FOV-Planer nutzen das; die Vorschau auf dem FOV-R
 
 FOV-Planung sind zwei Tools: der **FOV-Planer** (`fov_planner`) mit Slidern für Position,
 Rotation, Größe und Matrix (eine Affine mit Raster) und oben, zum Aufklappen, der
-Phantom-Vorschau auf diesem Raster („Vorschau - Resampled“); und der **visuelle
+Phantom-Vorschau auf diesem Raster („Vorschau - Resampled“, der NIfTI-Viewer mit `grid: "fov"`); und der **visuelle
 FOV-Planer** (`fov_viewer`, `open_fov_viewer`), das Phantom mit der FOV-Box, breit im
 2×2-Raster, schmal eine Ebene mit Auswahl-Dropdown. Beide nutzen denselben Viewer-Baustein
-wie die Phantom-Vorschau: den Viewer-Kern `VolumeViewer` (NiiVue, ein Volumen aus einer
+wie der NIfTI-Viewer: den Viewer-Kern `VolumeViewer` (NiiVue, ein Volumen aus einer
 URL oder im Speicher, Ebene, Histogramm mit Fensterung, FOV-Box).
 
 Im visuellen Planer wird die Box in den 2D-Ansichten mit der Maus bearbeitet (Strg oder
@@ -378,8 +393,9 @@ frontend/  Svelte 5, TypeScript, Vite, NiiVue, Skeleton (UI), Lucide (Icons)
   src/lib/state/             Selection: SessionStore (Polling, optimistisch) oder LocalSelection;
                              Resource (Cache + Neuladen), ServerStatus
   src/lib/components/fov/    FOV-Planer (Slider) und visueller FOV-Planer
-  src/lib/components/phantom/  Phantom-Browser, Phantom-Vorschau
-  src/lib/components/viewer/   Viewer-Kern VolumeViewer (NiiVue), Histogramm, Auswahl der Eigenschaft
+  src/lib/components/phantom/  Phantom-Browser
+  src/lib/components/viewer/   NIfTI-Viewer, Viewer-Kern VolumeViewer (NiiVue), Histogramm, Auswahl der Eigenschaft
+  src/lib/volume/            Gewebe zusammenstellen (Web Worker, @mrx-org/bifti), NIfTI im Speicher
   src/lib/components/session/  Zustands-Editor (JSON, Tool `state`)
   src/lib/components/history/  History-Tool (Graph aus src/lib/history.ts)
   src/lib/components/log/    Log Viewer (Helfer in src/lib/log.ts, Ereignisse aus src/lib/events.ts)
@@ -521,6 +537,11 @@ fehlen): v2 → v3 macht aus jeder Session ein Projekt (ID = alter Key, so bleib
 `o:<owner>` gültig) mit dem Zustand als Wurzelknoten und eine Session `default` unter dem
 alten Key; alte Links bleiben gültig. Im Layout heißt das Tool `session` jetzt `state`.
 
+v3 → v4: Im Layout heißt `phantom_preview` jetzt `nifti_viewer`. Der Schritt ändert nur den
+Zustand und steht darum auch in `STATE_STEPS`: Die Knoten des Verlaufs (`n:…`, unveränderlich,
+über ihren Hash adressiert) werden nicht umgeschrieben, sondern beim Lesen migriert
+(`migrate_node_json`, Undo, Redo, `goto_state`).
+
 Beim Start jedes Containers (`modal_app.web`) schreibt `migrate_modal_store` alle
 Sessions in Dict und Volume auf die aktuelle Version um. Ein Marker im Dict
 (`meta:schema_version`) lässt spätere Starts das überspringen; laufen mehrere Container
@@ -535,7 +556,7 @@ cd frontend && pnpm install && pnpm build      # dist/ wird vom Backend ausgelie
 cd backend && uv run pytest                    # Tests
 cd backend && uv run -m anyfield               # Testserver im Speicher, ohne Login (Nutzer "dev")
 cd frontend && pnpm dev                        # Web-App mit Hot Reload, Proxy auf den Testserver
-# MCP App testen: http://localhost:5173/dev/app-host.html[?key=<session key>][&tool=open_phantom_browser|open_phantom_preview]
+# MCP App testen: http://localhost:5173/dev/app-host.html[?key=<session key>][&tool=open_phantom_browser|open_nifti_viewer]
 ```
 
 Der Testserver ist nur für Tests und Frontend-Entwicklung; betrieben wird nur auf Modal.

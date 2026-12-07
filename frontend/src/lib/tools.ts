@@ -26,10 +26,10 @@ import FovViewer from "./components/fov/FovViewer.svelte";
 import History from "./components/history/History.svelte";
 import LogViewer from "./components/log/LogViewer.svelte";
 import PhantomBrowser from "./components/phantom/PhantomBrowser.svelte";
-import PhantomPreview from "./components/phantom/PhantomPreview.svelte";
 import Protocol from "./components/protocol/Protocol.svelte";
 import SequenceBrowser from "./components/sequence/SequenceBrowser.svelte";
 import SessionEditor from "./components/session/SessionEditor.svelte";
+import NiftiViewer from "./components/viewer/NiftiViewer.svelte";
 import { m } from "../paraglide/messages.js";
 import type { Selection } from "./state/selection";
 
@@ -52,7 +52,7 @@ const tool = (label: () => string, icon: unknown, component: unknown, needsSessi
 
 export const TOOLS: Record<string, ToolDef> = {
   phantom_browser: tool(m.tool_phantom_browser, Brain, PhantomBrowser),
-  phantom_preview: tool(m.tool_phantom_preview, ScanEye, PhantomPreview),
+  nifti_viewer: tool(m.tool_nifti_viewer, ScanEye, NiftiViewer),
   fov_viewer: tool(m.tool_fov_viewer, Move3d, FovViewer),
   fov_planner: tool(m.tool_fov_planner, SlidersHorizontal, FovPlanner),
   sequence_browser: tool(m.tool_sequence_browser, AudioWaveform, SequenceBrowser),

@@ -296,20 +296,21 @@ def test_grid_is_rotated_back_into_the_phantom_frame():
 async def test_phantom_browser_is_an_app(client):
     tools = {t.name: t for t in await client.list_tools()}
     assert tools["open_phantom_browser"].meta["ui"]["resourceUri"] == "ui://anyfield/phantom-browser.html"
-    assert tools["open_phantom_preview"].meta["ui"]["resourceUri"] == "ui://anyfield/phantom-preview.html"
+    assert tools["open_nifti_viewer"].meta["ui"]["resourceUri"] == "ui://anyfield/nifti-viewer.html"
+    assert "open_phantom_preview" not in tools  # now the NIfTI viewer
 
 
-async def test_phantom_preview_without_session_needs_a_phantom(client):
+async def test_nifti_viewer_without_session_needs_a_phantom(client):
     with pytest.raises(ToolError, match="give collection and phantom"):
-        await call(client, "open_phantom_preview")
+        await call(client, "open_nifti_viewer")
     with pytest.raises(ToolError, match="No phantom"):
-        await call(client, "open_phantom_preview", collection="demo-001", name="nope.json")
+        await call(client, "open_nifti_viewer", collection="demo-001", name="nope.json")
     with pytest.raises(ToolError, match="Unknown property"):
-        await call(client, "open_phantom_preview", collection="demo-001", name="shapes.json", property="x")
+        await call(client, "open_nifti_viewer", collection="demo-001", name="shapes.json", property="x")
 
     r = await call(
         client,
-        "open_phantom_preview",
+        "open_nifti_viewer",
         collection="demo-001",
         name="shapes.json",
         property="T2",
@@ -319,11 +320,23 @@ async def test_phantom_preview_without_session_needs_a_phantom(client):
     assert r["state"]["view"] == {"property": "T2"} and r["state"]["tissues"] is None
 
 
-async def test_phantom_preview_with_session_shows_the_session(client):
-    r = await call(client, "open_phantom_preview", session_key=client.key)
+async def test_nifti_viewer_shows_any_nifti_by_url(client):
+    url = f"{GATEWAY}/files/{'e' * 64}"
+    r = await call(client, "open_nifti_viewer", url=url, title="reco-nufft-magnitude.nii.gz")
+    assert r["key"] is None and r["state"]["phantom"] is None
+    r = await call(client, "open_nifti_viewer", session_key=client.key, url=url)
+    assert r["key"] == client.key
+    with pytest.raises(ToolError, match="Invalid url"):
+        await call(client, "open_nifti_viewer", url="file:///etc/passwd")
+    with pytest.raises(ToolError, match="not both"):
+        await call(client, "open_nifti_viewer", url=url, grid="fov")
+
+
+async def test_nifti_viewer_with_session_shows_the_session(client):
+    r = await call(client, "open_nifti_viewer", session_key=client.key)
     assert r["key"] == client.key
     with pytest.raises(ToolError, match="leave out"):
-        await call(client, "open_phantom_preview", session_key=client.key, name="shapes.json")
+        await call(client, "open_nifti_viewer", session_key=client.key, name="shapes.json")
 
 
 async def test_cas_phantoms_are_the_zips_of_the_callers_files(gateway):
@@ -364,7 +377,7 @@ async def test_cas_phantom_in_patch_state_and_preview(client):
     )
     assert r["state"]["phantom"] == {"sha256": CAS_ZIP, "name": "x.zip"}
 
-    r = await call(client, "open_phantom_preview", sha256=CAS_ZIP, property="T1")
+    r = await call(client, "open_nifti_viewer", sha256=CAS_ZIP, property="T1")
     assert r["state"]["phantom"]["sha256"] == CAS_ZIP and r["state"]["view"]["property"] == "T1"
 
 
@@ -422,7 +435,7 @@ async def test_tissues_of_the_chosen_phantom(client):
 
 
 async def test_a_cas_phantom_without_a_name_gets_its_file_name(client):
-    r = await call(client, "open_phantom_preview", sha256=CAS_ZIP)
+    r = await call(client, "open_nifti_viewer", sha256=CAS_ZIP)
     assert r["state"]["phantom"]["name"] == "mine.zip"  # from the caller's files
     r = await call(client, "select_phantom", sha256="d" * 64)
     assert r["phantom"]["name"] == "dddddddddddd….zip"  # not among them: the hash

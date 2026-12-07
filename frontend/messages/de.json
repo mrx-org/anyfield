@@ -34,7 +34,7 @@
   "workspace_needs_session": "{tool}: nur mit Session.",
   "workspace_unknown_tool": "Unbekanntes Tool: {tool}",
   "tool_phantom_browser": "Phantom-Browser",
-  "tool_phantom_preview": "Phantom-Vorschau",
+  "tool_nifti_viewer": "NIfTI-Viewer",
   "tool_fov_viewer": "Visueller FOV-Planer",
   "tool_fov_planner": "FOV-Planer",
   "tool_sequence_browser": "Sequenz-Browser",

@@ -1,5 +1,6 @@
 """Phantom tools: browse the BIfTI catalog and the caller's phantoms in the CAS
-(MRX gateway) and choose a phantom (browser), and view it (preview: property). With a session the choice is stored in its state; without one it goes
+(MRX gateway) and choose a phantom (browser), and view it (NIfTI viewer: property; it also
+shows any NIfTI by URL). With a session the choice is stored in its state; without one it goes
 back to the chat. Independent of the FOV planner."""
 
 from __future__ import annotations
@@ -7,7 +8,7 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastmcp import FastMCP
 from fastmcp.apps.config import AppConfig
@@ -17,6 +18,7 @@ from pydantic import Field, ValidationError
 from . import fov as fov_ops
 from .args import OptionalSessionKey, SessionKey
 from .file_tools import UserFiles
+from .layout import NiftiViewerOptions
 from .models import CasPhantom, Fov, Phantom, PhantomChoice, Session, State, View
 from .phantoms import (
     DEFAULT_PHANTOM,
@@ -31,7 +33,7 @@ from .phantoms import (
 )
 
 PHANTOM_APP_URI = "ui://anyfield/phantom-browser.html"
-PREVIEW_APP_URI = "ui://anyfield/phantom-preview.html"
+NIFTI_VIEWER_APP_URI = "ui://anyfield/nifti-viewer.html"
 PropertyArg = Annotated[
     str, Field(description=f"Property to show: one of {', '.join(PROPERTY_KEYS)} (if the phantom has it)")
 ]
@@ -58,6 +60,7 @@ TissuesArg = Annotated[
     Field(description="Tissues to combine, names from list_phantom_tissues (e.g. ['GM']); omit for all"),
 ]
 MAX_MATRIX = 1024
+_NIFTI_FIELDS = NiftiViewerOptions.model_fields
 
 
 @dataclass
@@ -290,13 +293,13 @@ def register(
     @mcp.tool(app=AppConfig(resource_uri=PHANTOM_APP_URI), annotations={"readOnlyHint": True})
     async def open_phantom_browser(session_key: OptionalSessionKey = None) -> dict[str, Any]:
         """Show the interactive phantom browser (catalog and the user's CAS phantoms,
-        selection, with the phantom preview to fold out). With a session the choice goes into the session; without
+        selection, with the NIfTI viewer of the phantom to fold out). With a session the choice goes into the session; without
         one the user picks and the choice comes back to the chat. In clients without
         MCP Apps this returns the state."""
         return await ctx.opened(session_key)
 
-    @mcp.tool(app=AppConfig(resource_uri=PREVIEW_APP_URI), annotations={"readOnlyHint": True})
-    async def open_phantom_preview(
+    @mcp.tool(app=AppConfig(resource_uri=NIFTI_VIEWER_APP_URI), annotations={"readOnlyHint": True})
+    async def open_nifti_viewer(
         session_key: OptionalSessionKey = None,
         collection: CollectionArg = None,
         name: NameArg = None,
@@ -311,20 +314,34 @@ def register(
                 description="Without a session: tissues to start with (list_phantom_tissues); omit for all"
             ),
         ] = None,
+        url: Annotated[str | None, Field(description=_NIFTI_FIELDS["url"].description)] = None,
+        title: Annotated[str | None, Field(description=_NIFTI_FIELDS["title"].description)] = None,
+        grid: Annotated[Literal["fov"] | None, Field(description=_NIFTI_FIELDS["grid"].description)] = None,
     ) -> dict[str, Any]:
-        """Show the phantom preview: a large view of a phantom, with the plane (tra,
-        cor, sag, 3D, chosen by the user) and the property (PD, T1, T2, ...) to pick.
+        """Show the NIfTI viewer: a large view of a volume, with the plane (tra, cor,
+        sag, 3D, chosen by the user). By default it shows a phantom, its tissues
+        combined, with the property (PD, T1, T2, ...) to pick.
         With a session: the session's phantom, tissues and view (state field `view`),
-        the property edited there; leave out the other arguments.
-        Without a session: a quick look at any phantom - give `collection` and
-        `name` (from list_phantoms) or `sha256` (a phantom in the CAS), optionally
-        the property to start with and the tissues to show; the view the user ends up
-        with comes back to the chat.
+        the property edited there; leave out collection, name, sha256, property and
+        tissues. Without a session: a quick look at any phantom - give `collection`
+        and `name` (from list_phantoms) or `sha256` (a phantom in the CAS),
+        optionally the property to start with and the tissues to show; the view the
+        user ends up with comes back to the chat.
+        With `url`: any NIfTI instead of the phantom (e.g. a reconstruction in the
+        gateway's CAS, `<gateway>/files/<sha256>`), named `title`; with or without a
+        session. `grid="fov"`: the phantom on the planned scan grid (fov, matrix).
+        In a workspace: panel {"tool": "nifti_viewer", "options": {"url": ..., "title": ...}}.
         In clients without MCP Apps this returns the state."""
+        try:
+            NiftiViewerOptions(url=url, title=title, grid=grid)
+        except ValidationError as e:
+            raise ToolError(f"Invalid url, title or grid: {e.errors()[0]['msg']}") from e
+        if url is not None and grid is not None:
+            raise ToolError("Give either url (a NIfTI) or grid (the phantom on the FOV grid), not both.")
         if session_key is not None:
             if any(v is not None for v in (collection, name, sha256, property, tissues)):
                 raise ToolError(
-                    "With a session the preview shows the session's phantom and view: leave out "
+                    "With a session the viewer shows the session's phantom and view: leave out "
                     "collection, name, sha256, property and tissues (change them with select_phantom "
                     "and set_phantom_property)."
                 )
@@ -332,14 +349,14 @@ def register(
         if property is not None and property not in PROPERTY_KEYS:
             raise ToolError(f"Unknown property {property!r}. Known: {', '.join(PROPERTY_KEYS)}")
         choice = await resolve(catalog, collection, name, sha256, files)
-        if choice is None:
+        if choice is None and url is None:
             raise ToolError(
-                "Without a session give collection and phantom (from list_phantoms), or sha256 "
-                "for a phantom in the CAS."
+                "Without a session give collection and phantom (from list_phantoms), sha256 "
+                "for a phantom in the CAS, or url for any NIfTI."
             )
         view = View(**({"property": property} if property is not None else {}))
         state = State(phantom=choice, tissues=tissues, view=view)
         return {"key": None, "state": state.model_dump()}
 
     app_html(mcp, PHANTOM_APP_URI, "Phantom browser", "phantom-app.html", ctx.base_url, static_dir)
-    app_html(mcp, PREVIEW_APP_URI, "Phantom preview", "phantom-preview-app.html", ctx.base_url, static_dir)
+    app_html(mcp, NIFTI_VIEWER_APP_URI, "NIfTI viewer", "nifti-viewer-app.html", ctx.base_url, static_dir)
