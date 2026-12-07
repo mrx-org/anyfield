@@ -15,7 +15,7 @@ import logging
 from pathlib import Path
 from typing import Any, Protocol
 
-from .migrations import migrate_json
+from .migrations import migrate_json, migrate_node_json
 from .models import Node, Project, Session
 
 log = logging.getLogger(__name__)
@@ -63,7 +63,7 @@ class Entries:
 
     async def get_node(self, project_id: str, h: str) -> Node | None:
         raw = await self._get(f"n:{project_id}:{h}")
-        return None if raw is None else Node.model_validate_json(raw)
+        return None if raw is None else Node.model_validate_json(migrate_node_json(raw))
 
     async def put_node(self, project_id: str, node: Node) -> None:
         await self._put(f"n:{project_id}:{node.hash}", node.model_dump_json())

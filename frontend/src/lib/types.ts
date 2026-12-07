@@ -210,6 +210,42 @@ export interface PhantomMaps {
   properties: PhantomProperty[];
 }
 
+/** A phantom as a bifti .zip with all its tissues on a coarser grid (`get_phantom_zip`): data, never stored in the state. */
+export interface PhantomZip {
+  phantom: PhantomChoice;
+  default: boolean;
+  sha256: string;
+  /** The .zip in the gateway's CAS, loads without login. */
+  url: string;
+  shape: Vec3;
+  spacing_mm: Vec3;
+  /** Voxel to scanner (patient position applied, like the maps). */
+  affine: [number[], number[], number[]];
+  /** Voxel to the phantom's RAS+ frame. */
+  affine_phantom: [number[], number[], number[]];
+  /** Integer factor the grid was coarsened by (1: not at all). */
+  coarsening: number;
+  /** All its tissues. */
+  tissues: string[] | null;
+}
+
+/** One volume a viewer shows (VolumeViewer): a NIfTI from a URL or built in memory. */
+export interface ViewVolume {
+  /** Stable id: another id loads anew, the same one stays. */
+  id: string;
+  /** Where the NIfTI is (e.g. the gateway's `/files/<hash>`, loads without login)... */
+  url?: string;
+  /** ... or its bytes (a NIfTI-1 file). */
+  bytes?: ArrayBuffer;
+  /** File name; NiiVue tells the format by its extension (`.nii`, `.nii.gz`). */
+  name: string;
+  /** The window to start with (e.g. 2nd and 98th percentile); null: NiiVue's. */
+  range?: [number, number] | null;
+  /** For the histogram, e.g. "T1" and "s". */
+  label: string;
+  unit: string;
+}
+
 /** The planned scan grid to reslice the maps onto. */
 export interface ScanGrid {
   fov: gen.Fov;

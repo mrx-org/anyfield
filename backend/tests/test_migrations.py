@@ -2,7 +2,14 @@ import json
 
 import pytest
 
-from anyfield.migrations import MARKER, SCHEMA_VERSION, migrate, migrate_json, migrate_modal_store
+from anyfield.migrations import (
+    MARKER,
+    SCHEMA_VERSION,
+    migrate,
+    migrate_json,
+    migrate_modal_store,
+    migrate_node_json,
+)
 from anyfield.models import Node, Project, Session
 from anyfield.store import MemoryStore
 
@@ -147,3 +154,54 @@ def test_startup_without_a_volume_dir(tmp_path):
     d = SyncDict({})
     assert migrate_modal_store(d, FakeVolume(), tmp_path / "missing") == 0
     assert d.data[MARKER] == SCHEMA_VERSION
+
+
+# The layout of a session as version 3 stored it (before 7.12.2026): the phantom preview,
+# nested in a split
+V3_LAYOUT = {
+    "root": {
+        "split": "row",
+        "sizes": [0.5, 0.5],
+        "children": [
+            {"tabs": [{"id": "a", "tool": "phantom_browser", "options": {}}], "active": 0},
+            {"tabs": [{"id": "b", "tool": "phantom_preview", "options": {}}], "active": 0},
+        ],
+    }
+}
+V3 = {
+    "version": 3,
+    "key": "k",
+    "project": "p",
+    "name": "default",
+    "head": "h",
+    "rev": 2,
+    "state": {**V2["state"], "layout": V3_LAYOUT},
+}
+
+
+def test_v3_phantom_preview_is_the_nifti_viewer():
+    s = migrate(V3)
+    assert "_extra" not in s
+    session = Session.model_validate(s)
+    tabs = [c.tabs[0] for c in session.state.layout.root.children]
+    assert [t.tool for t in tabs] == ["phantom_browser", "nifti_viewer"] and tabs[1].id == "b"
+    assert migrate({**V3, "state": {**V3["state"], "layout": None}})["state"]["layout"] is None
+
+
+async def test_old_nodes_are_migrated_when_read():
+    node = {
+        "version": 3,
+        "hash": "h",
+        "parent": None,
+        "state": V3["state"],
+        "change": [],
+        "actor": "a",
+        "time": 1.0,
+    }
+    store = MemoryStore()
+    store.entries["n:p:h"] = json.dumps(node)
+    n = await store.get_node("p", "h")
+    assert n.hash == "h" and n.state.layout.root.children[1].tabs[0].tool == "nifti_viewer"
+    assert json.loads(store.entries["n:p:h"])["version"] == 3  # immutable: not written back
+    current = json.dumps({**node, "version": SCHEMA_VERSION})
+    assert migrate_node_json(current) == current

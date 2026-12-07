@@ -38,6 +38,9 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: ^1.32.2
         version: 1.32.2(zod@4.6.7)
+      '@mrx-org/bifti':
+        specifier: file:../../bifti-phantoms-ts/typescript
+        version: file:../../bifti-phantoms-ts/typescript
       '@niivue/niivue':
         specifier: ^0.69.0
         version: 0.69.0
@@ -355,6 +358,9 @@ packages:
     peerDependenciesMeta:
       '@cfworker/json-schema':
         optional: true
+
+  '@mrx-org/bifti@file:../../bifti-phantoms-ts/typescript':
+    resolution: {directory: ../../bifti-phantoms-ts/typescript, type: directory}
 
   '@napi-rs/wasm-runtime@1.2.6':
     resolution: {integrity: sha512-mRyDmEw9/fCDXCGfL1sbgIw/GUK0PVxRW4YwgPN61F3LQ+fSyoBFarJVzgGyhF6kRzEQZ0FejDqm4WLXSeqQmw==}
@@ -2146,6 +2152,10 @@ snapshots:
       zod-to-json-schema: 3.25.2(zod@4.6.7)
     transitivePeerDependencies:
       - supports-color
+
+  '@mrx-org/bifti@file:../../bifti-phantoms-ts/typescript':
+    dependencies:
+      fflate: 0.8.3
 
   '@napi-rs/wasm-runtime@1.2.6(@emnapi/core@1.11.1)(@emnapi/runtime@1.11.1)':
     dependencies:

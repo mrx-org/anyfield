@@ -11,9 +11,9 @@ inside a split of the same direction (the UI's grid alternates directions).
 from __future__ import annotations
 
 import secrets
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .file_tools import FileMode
 from .models import Layout, Panel, Split, Stack
@@ -33,6 +33,26 @@ class _HistoryOptions(BaseModel):
     sessions: bool | None = None
 
 
+class NiftiViewerOptions(BaseModel):
+    """What the NIfTI viewer shows, fixed per panel (not chosen in it): without `url`
+    the session's phantom (tissues combined in the browser), else that NIfTI."""
+
+    model_config = ConfigDict(extra="forbid")
+    url: str | None = Field(
+        default=None,
+        pattern=r"^https?://",
+        max_length=2000,
+        description="A NIfTI (.nii, .nii.gz) to show instead of the phantom, e.g. a reconstruction "
+        "in the gateway's CAS: <gateway>/files/<sha256>",
+    )
+    title: str | None = Field(default=None, max_length=200, description="Its name above the view")
+    grid: Literal["fov"] | None = Field(
+        default=None,
+        description="'fov': the phantom resampled onto the planned scan grid (state fov and matrix); "
+        "default: on the phantom's own grid",
+    )
+
+
 class _NoOptions(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -41,7 +61,7 @@ class _NoOptions(BaseModel):
 # workspace itself is none of them: it does not nest.
 TOOLS: dict[str, type[BaseModel]] = {
     "phantom_browser": _NoOptions,
-    "phantom_preview": _NoOptions,
+    "nifti_viewer": NiftiViewerOptions,
     "fov_planner": _NoOptions,
     "fov_viewer": _NoOptions,
     "sequence_browser": _NoOptions,
