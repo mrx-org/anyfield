@@ -2,6 +2,107 @@
  * (backend/src/anyfield/schema.py). Do not edit; change the models and run `pnpm gen`. */
 
 /**
+ * What apply_measurement_protocol returns: the protocol and, with a session, the
+ * session after the change (else null: the caller applies it to its own state).
+ */
+export interface AppliedProtocol {
+  protocol: MeasuredProtocol;
+  session: SessionView | null;
+}
+/**
+ * What a measurement measured (its protocol), as apply_measurement_protocol puts it
+ * onto the state: the choices and the configuration it ran with, named
+ * `<configuration>@<sequence>`.
+ */
+export interface MeasuredProtocol {
+  config: DryRunConfig | SimulateConfig | MrzeroConfig | SeqCheckConfig | MeasureConfig;
+  fov: Fov;
+  /**
+   * @minItems 3
+   * @maxItems 3
+   */
+  matrix: [number, number, number];
+  phantom: PhantomChoice | CasPhantom | null;
+  sequence: SourceSequence | CasSequence | null;
+  tissues: string[] | null;
+}
+export interface DryRunConfig {
+  mode: "dry_run";
+  /**
+   * Its name: the entry of `scanner.configs` it came from (or is saved as)
+   */
+  name: string;
+}
+export interface SimulateConfig {
+  mode: "simulate";
+  /**
+   * Its name: the entry of `scanner.configs` it came from (or is saved as)
+   */
+  name: string;
+}
+export interface MrzeroConfig {
+  mode: "mrzero";
+  /**
+   * Its name: the entry of `scanner.configs` it came from (or is saved as)
+   */
+  name: string;
+}
+export interface SeqCheckConfig {
+  mode: "seq_check";
+  /**
+   * Its name: the entry of `scanner.configs` it came from (or is saved as)
+   */
+  name: string;
+}
+export interface MeasureConfig {
+  mode: "measure";
+  /**
+   * Its name: the entry of `scanner.configs` it came from (or is saved as)
+   */
+  name: string;
+  /**
+   * Which scanner (its name at the MRX gateway)
+   */
+  scanner: string;
+  /**
+   * The scanner's access token; a secret, masked in every log
+   */
+  token: string;
+}
+/**
+ * Field of view in world coordinates (RAS, mm), independent of the phantom grid.
+ *
+ * The box is centred on `center_mm`. Its axes are the world axes rotated by
+ * `rotation_deg`: first about X, then about Y, then about Z (as in v3).
+ */
+export interface Fov {
+  /**
+   * @minItems 3
+   * @maxItems 3
+   */
+  center_mm: [number, number, number];
+  /**
+   * @minItems 3
+   * @maxItems 3
+   */
+  rotation_deg: [number, number, number];
+  /**
+   * @minItems 3
+   * @maxItems 3
+   */
+  size_mm: [number, number, number];
+}
+/**
+ * A phantom of the BIfTI registry.
+ */
+export interface PhantomChoice {
+  collection: string;
+  /**
+   * Phantom file name, e.g. 'subj04-3T-1mm.json'
+   */
+  name: string;
+}
+/**
  * A phantom in the gateway's CAS: a bifti .zip (an upload or a get_phantom
  * result). The hash is the permission: whoever has it (e.g. in a shared
  * session) can see the phantom, whatever their own files are.
@@ -15,6 +116,38 @@ export interface CasPhantom {
    * Hash of the phantom's .zip in the CAS
    */
   sha256: string;
+}
+/**
+ * A sequence of a sequence source (list_sequence_sources): a file and, unless it
+ * is a .seq file, the sequence function in it.
+ */
+export interface SourceSequence {
+  /**
+   * Sequence function in the file; none for .seq
+   */
+  func: string | null;
+  /**
+   * File name, e.g. 'gre_seq.py'
+   */
+  name: string;
+  /**
+   * Parameter values that differ from the function's defaults (name -> JSON value, names and types from get_sequence_params); {}: all defaults
+   */
+  params: {
+    [k: string]: unknown;
+  };
+  /**
+   * Name of the sequence source, e.g. 'anyseq'
+   */
+  source: string;
+  /**
+   * Kind of file: seq, py, ipynb, or module (a Python package)
+   */
+  type: "seq" | "py" | "ipynb" | "module";
+  /**
+   * Where the file lives: its URL, for a module its dotted path
+   */
+  url: string;
 }
 /**
  * A sequence file in the gateway's CAS (.seq, .py or .ipynb, e.g. an upload).
@@ -44,93 +177,67 @@ export interface CasSequence {
    */
   type: "seq" | "py" | "ipynb" | "module";
 }
-export interface DryRunConfig {
-  mode: "dry_run";
-  /**
-   * Its name: the entry of `scanner.configs` it came from (or is saved as)
-   */
-  name: string;
-}
 /**
- * Build the sequence and export its protocol, nothing else (no phantom, no image).
+ * A session: a named pointer (`head`) into its project's history, with the state there
+ * (get_state, patch_state, create_session, every open_* tool with a session, ...).
  */
-export interface DryRunSettings {
-  mode: "dry_run";
-}
-/**
- * A file in the gateway's CAS (a result of a measurement).
- */
-export interface FileRef {
-  file_name: string;
-  mime: string;
-  sha256: string;
+export interface SessionView {
   /**
-   * Where to download it (no login needed: the hash is the permission)
+   * Its marker colour in the history
    */
-  url: string;
-}
-/**
- * Field of view in world coordinates (RAS, mm), independent of the phantom grid.
- *
- * The box is centred on `center_mm`. Its axes are the world axes rotated by
- * `rotation_deg`: first about X, then about Y, then about Z (as in v3).
- */
-export interface Fov {
-  /**
-   * @minItems 3
-   * @maxItems 3
-   */
-  center_mm: [number, number, number];
-  /**
-   * @minItems 3
-   * @maxItems 3
-   */
-  rotation_deg: [number, number, number];
-  /**
-   * @minItems 3
-   * @maxItems 3
-   */
-  size_mm: [number, number, number];
-}
-/**
- * What set_fov, move_fov and rotate_fov return.
- */
-export interface FovChange {
-  fov: Fov;
-  rev: number;
-  summary: string;
-}
-/**
- * The history of a session's project (get_history), newest first.
- */
-export interface History {
-  head: string;
-  leaves: string[];
-  project: HistoryProject;
-  session: string;
-  sessions: HistorySession[];
-  states: HistoryState[];
-  total: number;
-}
-export interface HistoryProject {
-  id: string;
-  name: string;
-}
-export interface HistorySession {
   color: string;
+  /**
+   * Hash of the state it is at
+   */
   head: string;
   key: string;
   name: string;
+  project: ProjectRef;
+  rev: number;
+  state: State;
+  updated_at: number;
+  web_url: string;
+}
+export interface ProjectRef {
+  id: string;
+  /**
+   * Left out if the project is unknown
+   */
+  name?: string | null;
 }
 /**
- * A state in a project's history: what changed (keys), by whom, when.
+ * What the user (or the AI) chose. `phantom` is a registry phantom
+ * ({collection, name}) or one in the CAS ({sha256, name}); `None` is the default
+ * phantom (`phantoms.DEFAULT_PHANTOM`, from the gateway like every other).
  */
-export interface HistoryState {
-  actor: string;
-  change: string[];
-  hash: string;
-  parent: string | null;
-  time: number;
+export interface State {
+  fov: Fov;
+  /**
+   * Tools in the workspace and their arrangement; null: the default
+   */
+  layout: Layout | null;
+  /**
+   * Resolution (x, y, z) of the planned scan
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  matrix: [number, number, number];
+  /**
+   * Measurements of this session, oldest first (run_measurement)
+   */
+  measurements: Measurement[];
+  phantom: PhantomChoice | CasPhantom | null;
+  scanner: Scanner;
+  /**
+   * Chosen sequence (select_sequence); null: none yet
+   */
+  sequence: SourceSequence | CasSequence | null;
+  /**
+   * The phantom's tissues that are viewed (and later simulated), names from list_phantom_tissues; null: all
+   */
+  tissues: string[] | null;
+  view: View;
 }
 /**
  * The workspace: a tree of splits and stacks of tabs (`root: null`: empty).
@@ -184,35 +291,6 @@ export interface Panel {
    */
   tool: string;
 }
-export interface MeasureConfig {
-  mode: "measure";
-  /**
-   * Its name: the entry of `scanner.configs` it came from (or is saved as)
-   */
-  name: string;
-  /**
-   * Which scanner (its name at the MRX gateway)
-   */
-  scanner: string;
-  /**
-   * The scanner's access token; a secret, masked in every log
-   */
-  token: string;
-}
-/**
- * Measure at a real scanner (not runnable yet).
- */
-export interface MeasureSettings {
-  mode: "measure";
-  /**
-   * Which scanner (its name at the MRX gateway)
-   */
-  scanner: string;
-  /**
-   * The scanner's access token; a secret, masked in every log
-   */
-  token: string;
-}
 /**
  * A run of a configuration on a state. The state it measured is the node `node`
  * of the history (its protocol); the results are files in the gateway's CAS.
@@ -244,6 +322,123 @@ export interface Measurement {
   warnings: string[];
 }
 /**
+ * A file in the gateway's CAS (a result of a measurement).
+ */
+export interface FileRef {
+  file_name: string;
+  mime: string;
+  sha256: string;
+  /**
+   * Where to download it (no login needed: the hash is the permission)
+   */
+  url: string;
+}
+/**
+ * How a measurement runs: the active configuration (`config`, with its name) and
+ * the saved ones (`configs`, name -> settings). An entry is the chosen one if
+ * `configs[config.name]` has the same settings as `config`; otherwise `config` is an
+ * unsaved change of it.
+ */
+export interface Scanner {
+  /**
+   * The active configuration: run_measurement uses it
+   */
+  config: DryRunConfig | SimulateConfig | MrzeroConfig | SeqCheckConfig | MeasureConfig;
+  /**
+   * Saved configurations by name
+   */
+  configs: {
+    [k: string]: DryRunSettings | SimulateSettings | MrzeroSettings | SeqCheckSettings | MeasureSettings;
+  };
+}
+/**
+ * Build the sequence and export its protocol, nothing else (no phantom, no image).
+ */
+export interface DryRunSettings {
+  mode: "dry_run";
+}
+/**
+ * Simulate the sequence on the phantom (rapisim) and reconstruct the image.
+ */
+export interface SimulateSettings {
+  mode: "simulate";
+}
+/**
+ * Simulation with MRzero (planned: shown, not runnable yet).
+ */
+export interface MrzeroSettings {
+  mode: "mrzero";
+}
+/**
+ * Check of the sequence against the scanner's limits (planned: shown, not runnable yet).
+ */
+export interface SeqCheckSettings {
+  mode: "seq_check";
+}
+/**
+ * Measure at a real scanner (not runnable yet).
+ */
+export interface MeasureSettings {
+  mode: "measure";
+  /**
+   * Which scanner (its name at the MRX gateway)
+   */
+  scanner: string;
+  /**
+   * The scanner's access token; a secret, masked in every log
+   */
+  token: string;
+}
+/**
+ * How the viewers show the phantom (each viewer picks its plane itself).
+ */
+export interface View {
+  /**
+   * Shown property: density, T1, T2, ...
+   */
+  property: string;
+}
+/**
+ * What set_fov, move_fov and rotate_fov return.
+ */
+export interface FovChange {
+  fov: Fov;
+  rev: number;
+  summary: string;
+}
+/**
+ * The history of a session's project (get_history), newest first.
+ */
+export interface History {
+  head: string;
+  leaves: string[];
+  project: HistoryProject;
+  session: string;
+  sessions: HistorySession[];
+  states: HistoryState[];
+  total: number;
+}
+export interface HistoryProject {
+  id: string;
+  name: string;
+}
+export interface HistorySession {
+  color: string;
+  head: string;
+  key: string;
+  name: string;
+}
+/**
+ * A state in a project's history: what changed (keys), by whom, when.
+ */
+export interface HistoryState {
+  actor: string;
+  change: string[];
+  hash: string;
+  parent: string | null;
+  time: number;
+}
+/**
  * What list_measurements returns: newest first.
  */
 export interface MeasurementList {
@@ -264,36 +459,6 @@ export interface MeasurementResult {
    */
   rev: number | null;
 }
-export interface MrzeroConfig {
-  mode: "mrzero";
-  /**
-   * Its name: the entry of `scanner.configs` it came from (or is saved as)
-   */
-  name: string;
-}
-/**
- * Simulation with MRzero (planned: shown, not runnable yet).
- */
-export interface MrzeroSettings {
-  mode: "mrzero";
-}
-/**
- * A phantom of the BIfTI registry.
- */
-export interface PhantomChoice {
-  collection: string;
-  /**
-   * Phantom file name, e.g. 'subj04-3T-1mm.json'
-   */
-  name: string;
-}
-export interface ProjectRef {
-  id: string;
-  /**
-   * Left out if the project is unknown
-   */
-  name?: string | null;
-}
 /**
  * A project with its sessions, most recently changed first (list_projects, list_sessions).
  */
@@ -312,144 +477,4 @@ export interface SessionSummary {
   name: string;
   updated_at: number;
   web_url: string;
-}
-/**
- * How a measurement runs: the active configuration (`config`, with its name) and
- * the saved ones (`configs`, name -> settings). An entry is the chosen one if
- * `configs[config.name]` has the same settings as `config`; otherwise `config` is an
- * unsaved change of it.
- */
-export interface Scanner {
-  /**
-   * The active configuration: run_measurement uses it
-   */
-  config: DryRunConfig | SimulateConfig | MrzeroConfig | SeqCheckConfig | MeasureConfig;
-  /**
-   * Saved configurations by name
-   */
-  configs: {
-    [k: string]: DryRunSettings | SimulateSettings | MrzeroSettings | SeqCheckSettings | MeasureSettings;
-  };
-}
-export interface SimulateConfig {
-  mode: "simulate";
-  /**
-   * Its name: the entry of `scanner.configs` it came from (or is saved as)
-   */
-  name: string;
-}
-export interface SeqCheckConfig {
-  mode: "seq_check";
-  /**
-   * Its name: the entry of `scanner.configs` it came from (or is saved as)
-   */
-  name: string;
-}
-/**
- * Simulate the sequence on the phantom (rapisim) and reconstruct the image.
- */
-export interface SimulateSettings {
-  mode: "simulate";
-}
-/**
- * Check of the sequence against the scanner's limits (planned: shown, not runnable yet).
- */
-export interface SeqCheckSettings {
-  mode: "seq_check";
-}
-/**
- * A session: a named pointer (`head`) into its project's history, with the state there
- * (get_state, patch_state, create_session, every open_* tool with a session, ...).
- */
-export interface SessionView {
-  /**
-   * Its marker colour in the history
-   */
-  color: string;
-  /**
-   * Hash of the state it is at
-   */
-  head: string;
-  key: string;
-  name: string;
-  project: ProjectRef;
-  rev: number;
-  state: State;
-  updated_at: number;
-  web_url: string;
-}
-/**
- * What the user (or the AI) chose. `phantom` is a registry phantom
- * ({collection, name}) or one in the CAS ({sha256, name}); `None` is the default
- * phantom (`phantoms.DEFAULT_PHANTOM`, from the gateway like every other).
- */
-export interface State {
-  fov: Fov;
-  /**
-   * Tools in the workspace and their arrangement; null: the default
-   */
-  layout: Layout | null;
-  /**
-   * Resolution (x, y, z) of the planned scan
-   *
-   * @minItems 3
-   * @maxItems 3
-   */
-  matrix: [number, number, number];
-  /**
-   * Measurements of this session, oldest first (run_measurement)
-   */
-  measurements: Measurement[];
-  phantom: PhantomChoice | CasPhantom | null;
-  scanner: Scanner;
-  /**
-   * Chosen sequence (select_sequence); null: none yet
-   */
-  sequence: SourceSequence | CasSequence | null;
-  /**
-   * The phantom's tissues that are viewed (and later simulated), names from list_phantom_tissues; null: all
-   */
-  tissues: string[] | null;
-  view: View;
-}
-/**
- * A sequence of a sequence source (list_sequence_sources): a file and, unless it
- * is a .seq file, the sequence function in it.
- */
-export interface SourceSequence {
-  /**
-   * Sequence function in the file; none for .seq
-   */
-  func: string | null;
-  /**
-   * File name, e.g. 'gre_seq.py'
-   */
-  name: string;
-  /**
-   * Parameter values that differ from the function's defaults (name -> JSON value, names and types from get_sequence_params); {}: all defaults
-   */
-  params: {
-    [k: string]: unknown;
-  };
-  /**
-   * Name of the sequence source, e.g. 'anyseq'
-   */
-  source: string;
-  /**
-   * Kind of file: seq, py, ipynb, or module (a Python package)
-   */
-  type: "seq" | "py" | "ipynb" | "module";
-  /**
-   * Where the file lives: its URL, for a module its dotted path
-   */
-  url: string;
-}
-/**
- * How the viewers show the phantom (each viewer picks its plane itself).
- */
-export interface View {
-  /**
-   * Shown property: density, T1, T2, ...
-   */
-  property: string;
 }

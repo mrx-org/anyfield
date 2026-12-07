@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .models import Fov, Measurement, State
+from .models import Fov, Int3, Measurement, Phantom, ScannerConfig, Sequence, State
 
 
 class _View(BaseModel):
@@ -107,3 +107,24 @@ class MeasurementList(_View):
 
     measurements: list[Measurement]
     rev: int | None = Field(description="The session's revision if the call wrote an end into it, else null")
+
+
+class MeasuredProtocol(_View):
+    """What a measurement measured (its protocol), as apply_measurement_protocol puts it
+    onto the state: the choices and the configuration it ran with, named
+    `<configuration>@<sequence>`."""
+
+    phantom: Phantom | None
+    tissues: list[str] | None
+    fov: Fov
+    matrix: Int3
+    sequence: Sequence | None
+    config: ScannerConfig
+
+
+class AppliedProtocol(_View):
+    """What apply_measurement_protocol returns: the protocol and, with a session, the
+    session after the change (else null: the caller applies it to its own state)."""
+
+    protocol: MeasuredProtocol
+    session: SessionView | None

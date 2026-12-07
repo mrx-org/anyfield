@@ -4,10 +4,12 @@ measurements.py, the configurations in scanner.py."""
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from typing import Annotated, Any
 
 import mcp_types as mt
 from fastmcp import FastMCP
+from fastmcp.apps.config import AppConfig
 from fastmcp.exceptions import ToolError
 from fastmcp.tools.base import ToolResult
 from pydantic import Field, ValidationError
@@ -15,7 +17,10 @@ from pydantic import Field, ValidationError
 from .args import OptionalSessionKey
 from .calllog import current_meta
 from .measurements import Measurements
-from .models import Measurement, State, merge_patch
+from .models import Measurement, Session, State, merge_patch
+
+SCANNER_APP_URI = "ui://anyfield/scanner.html"
+SCANNER_CONFIG_APP_URI = "ui://anyfield/scanner-config.html"
 
 MeasurementId = Annotated[str, Field(description="The measurement's `id` (from run_measurement)")]
 
@@ -42,7 +47,14 @@ def result(m: Measurement, rev: int | None) -> ToolResult:
     )
 
 
-def register(mcp: FastMCP, measurements: Measurements) -> None:
+def register(
+    mcp: FastMCP,
+    measurements: Measurements,
+    *,
+    opened: Callable[[str | None], Awaitable[dict[str, Any]]],
+    full: Callable[[Session], Awaitable[dict[str, Any]]],
+    app_html: Callable[[str, str, str], None],
+) -> None:
     projects = measurements.projects
 
     def instance() -> str | None:
@@ -127,3 +139,59 @@ def register(mcp: FastMCP, measurements: Measurements) -> None:
         An ended one stays as it is."""
         m, rev = await measurements.cancel(measurement_id)
         return result(m, rev)
+
+    @mcp.tool
+    async def apply_measurement_protocol(
+        measurement_id: MeasurementId,
+        session_key: OptionalSessionKey = None,
+    ) -> dict[str, Any]:
+        """Take over what a measurement measured (its protocol): phantom, tissues, FOV,
+        matrix, sequence (with its parameters) and the configuration it ran with, the
+        latter named '<configuration>@<sequence>' (unsaved: save it in the scanner
+        configuration). With a session this is a new change of its current state (not a
+        jump back in the history: use goto_state with the measurement's `node` for that);
+        returns `protocol` and the `session`. Without one (a measurement started without
+        a session) only `protocol`, for the caller's own state."""
+        protocol, s = await measurements.apply_protocol(measurement_id, session_key)
+        return {"protocol": protocol, "session": await full(s) if s else None}
+
+    @mcp.tool(app=AppConfig(resource_uri=SCANNER_APP_URI), annotations={"readOnlyHint": True})
+    async def open_scanner(
+        session_key: OptionalSessionKey = None,
+        state: Annotated[
+            dict[str, Any] | None,
+            Field(
+                description="Without a session: what to measure, as for run_measurement (fields left "
+                "out take their defaults). With a session leave it out"
+            ),
+        ] = None,
+    ) -> dict[str, Any]:
+        """Show the scanner: run a measurement (run_measurement) with a preset of the
+        saved configurations, follow the measurements (newest first, status, cancel),
+        download their results (.seq, protocol .py, image .nii.gz) and take a
+        measurement's protocol over (apply_measurement_protocol). With a session it
+        measures the session's state; without one `state`. In clients without MCP Apps
+        this returns the state and the web link."""
+        if session_key is not None or state is None:
+            if state is not None:
+                raise ToolError("With a session the session's state is measured: leave out `state`.")
+            return await opened(session_key)
+        try:
+            st = State.model_validate(merge_patch(State().model_dump(mode="json"), state))
+        except ValidationError as e:
+            raise ToolError(str(e)) from e
+        return {"key": None, "state": st.model_dump()}
+
+    @mcp.tool(app=AppConfig(resource_uri=SCANNER_CONFIG_APP_URI), annotations={"readOnlyHint": True})
+    async def open_scanner_config(session_key: OptionalSessionKey = None) -> dict[str, Any]:
+        """Show the scanner configurations (state field `scanner`): the active one first,
+        then the saved ones (`configs`) to choose; edit the active one per mode (dry_run,
+        simulate, measure with scanner and token; mrzero and seq_check are planned), save
+        it under a name (overwriting one of that name), rename or delete saved ones. With a
+        session it edits the session's; without one the user configures locally and sends
+        the result back to the chat. In clients without MCP Apps this returns the state
+        and the web link."""
+        return await opened(session_key)
+
+    app_html(SCANNER_APP_URI, "Scanner", "scanner-app.html")
+    app_html(SCANNER_CONFIG_APP_URI, "Scanner configuration", "scanner-config-app.html")

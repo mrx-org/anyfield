@@ -14,7 +14,10 @@ one write, already ended. Without a session only the record exists; the app
 instance that started it finds it with `list_measurements`.
 
 The measured state is the history node `node` (the session's head at the start):
-it is the measurement's protocol.
+it is the measurement's protocol. `apply_protocol` puts it onto the current state
+as a new change (the choices and the configuration it ran with, named
+`<configuration>@<sequence>`). Without a session the record keeps the protocol
+(without the scanner token).
 """
 
 from __future__ import annotations
@@ -25,13 +28,13 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from fastmcp.exceptions import ToolError
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 
 from .calllog import KV
-from .models import FileRef, Measurement, Session, State
+from .models import FileRef, Measurement, ScannerConfig, Sequence, Session, State
 from .projects import Projects
 from .runner import Call, Outcome, Runner, run
-from .scanner import check_runnable, measure_args
+from .scanner import SECRET_KEYS, check_runnable, measure_args
 
 # Measurements kept in a session's state (the oldest ended ones go first)
 MAX_IN_STATE = 50
@@ -40,6 +43,10 @@ MAX_PER_INSTANCE = 50
 # Single files of the pipeline's result, and the parts of its `reco`
 FILE_ROLES = ("seq", "protocol", "phantom", "signal")
 RECO_PARTS = ("npy", "magnitude", "phase")
+
+# What of a state a measurement's protocol is (besides the configuration)
+PROTOCOL_FIELDS = ("phantom", "tissues", "fov", "matrix", "sequence")
+_CONFIG = TypeAdapter(ScannerConfig)
 
 Change = Callable[..., Awaitable[Session]]
 
@@ -82,6 +89,52 @@ def ended(m: Measurement, outcome: Outcome, now: float | None = None) -> Measure
             }
         )
     return m.model_copy(update={"status": "failed", "ended_at": now, "error": str(outcome.get("error"))})
+
+
+def ran_with(state: State, mode: str, config: str) -> dict[str, Any]:
+    """The settings (with `mode`, without name) the configuration `config` had in
+    `state` when it ran: the active one if it is that, else the saved one."""
+    active = state.scanner.config
+    if active.name == config and active.mode == mode:
+        return active.model_dump(mode="json", exclude={"name"})
+    saved = state.scanner.configs.get(config)
+    if saved is not None and saved.mode == mode:
+        return saved.model_dump(mode="json")
+    return {"mode": mode}
+
+
+def protocol_name(config: str, sequence: Sequence | None) -> str:
+    """`<configuration>@<sequence>` (its function, else its file); a name that is one
+    already keeps only its configuration part."""
+    base = config.split("@", 1)[0] or config
+    if sequence is None:
+        return base
+    return f"{base}@{sequence.func or sequence.name}"
+
+
+def protocol_of(state: State, m: Measurement, settings: dict[str, Any] | None = None) -> dict[str, Any]:
+    """The protocol of `m`, measured on `state`: its choices and the configuration it
+    ran with (`settings`, default: as `state` had it), named after it and the sequence."""
+    out = state.model_dump(mode="json", include=set(PROTOCOL_FIELDS))
+    settings = settings if settings is not None else ran_with(state, m.mode, m.config)
+    out["config"] = {"name": protocol_name(m.config, state.sequence), **settings}
+    return out
+
+
+def with_protocol(current: State, protocol: dict[str, Any]) -> State:
+    """`current` with a measurement's protocol (protocol_of) in place of its choices
+    and its active configuration; measurements, layout, view and saved configurations stay."""
+    picked = State.model_validate({k: protocol[k] for k in PROTOCOL_FIELDS})
+    update: dict[str, Any] = {k: getattr(picked, k) for k in PROTOCOL_FIELDS}
+    update["scanner"] = current.scanner.model_copy(
+        update={"config": _CONFIG.validate_python(protocol["config"])}
+    )
+    return current.model_copy(update=update)
+
+
+def without_secrets(settings: dict[str, Any]) -> dict[str, Any]:
+    """Settings with every secret (the scanner token) emptied."""
+    return {k: ("" if k in SECRET_KEYS else v) for k, v in settings.items()}
 
 
 def put_in(state: State, m: Measurement) -> State:
@@ -157,7 +210,11 @@ class Measurements:
             m = ended(m, await run(self.call, args))
         else:
             handle = await self.runner.start(args)
-        await self._save(m, session_key, instance, handle)
+        # Without a session there is no node: the record keeps the protocol
+        protocol = None
+        if node is None:
+            protocol = protocol_of(state, m, without_secrets(ran_with(state, mode, config_name)))
+        await self._save(m, session_key, instance, handle, protocol)
         rev = None
         if session_key is not None:
             s = await self.change(session_key, lambda st: put_in(st, m), mergeable=False)
@@ -196,6 +253,34 @@ class Measurements:
         await self.kv.put(_key(mid), record)
         return m, await self._sync(record.get("session"), m)
 
+    async def protocol(self, mid: str, session_key: str | None) -> dict[str, Any]:
+        """The protocol of a measurement (protocol_of): with a session from its node in
+        the session's project, else from the record."""
+        if session_key is not None:
+            s = await self.projects.session(session_key)
+            m = next((x for x in s.state.measurements if x.id == mid), None)
+            if m is None:
+                m = Measurement.model_validate((await self._record(mid))["measurement"])
+            if m.node is None:
+                raise ToolError(f"Measurement {mid!r} has no measured state in this session's history.")
+            node = await self.projects.node(s.project, m.node)
+            return protocol_of(node.state, m)
+        record = await self._record(mid)
+        if not isinstance(record.get("protocol"), dict):
+            raise ToolError(f"The measured state of {mid!r} is not known: give the session_key it ran in.")
+        return record["protocol"]
+
+    async def apply_protocol(
+        self, mid: str, session_key: str | None
+    ) -> tuple[dict[str, Any], Session | None]:
+        """The protocol of a measurement and, with a session, the session after putting it
+        onto its current state as a new change (not a jump back: the history goes on)."""
+        protocol = await self.protocol(mid, session_key)
+        if session_key is None:
+            return protocol, None
+        s = await self.change(session_key, lambda st: with_protocol(st, protocol), mergeable=False)
+        return protocol, s
+
     async def of_session(self, session_key: str) -> tuple[list[Measurement], int | None]:
         """The measurements in the session's current state, newest first, polled."""
         s = await self.projects.session(session_key)
@@ -231,7 +316,12 @@ class Measurements:
         return record
 
     async def _save(
-        self, m: Measurement, session: str | None, instance: str | None, handle: str | None
+        self,
+        m: Measurement,
+        session: str | None,
+        instance: str | None,
+        handle: str | None,
+        protocol: dict[str, Any] | None = None,
     ) -> None:
         record = {
             "measurement": m.model_dump(mode="json"),
@@ -239,6 +329,8 @@ class Measurements:
             "instance": instance,
             "handle": handle,
         }
+        if protocol is not None:
+            record["protocol"] = protocol
         await self.kv.put(_key(m.id), record)
 
     async def _index(self, instance: str, mid: str) -> None:

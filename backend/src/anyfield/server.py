@@ -409,7 +409,11 @@ def build(
     )
 
     measure_tools.register(
-        mcp, Measurements(measure_kv or MemoryKV(), measure_runner, measure_call, projects, change)
+        mcp,
+        Measurements(measure_kv or MemoryKV(), measure_runner, measure_call, projects, change),
+        opened=opened,
+        full=full,
+        app_html=html,
     )
 
     user_settings.register(mcp, store)

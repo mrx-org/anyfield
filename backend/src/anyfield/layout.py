@@ -46,6 +46,8 @@ TOOLS: dict[str, type[BaseModel]] = {
     "fov_viewer": _NoOptions,
     "sequence_browser": _NoOptions,
     "protocol": _NoOptions,
+    "scanner": _NoOptions,
+    "scanner_config": _NoOptions,
     "file_upload": _NoOptions,
     "file_list": _FileListOptions,
     "file_manager": _NoOptions,

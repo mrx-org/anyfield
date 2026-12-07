@@ -137,7 +137,7 @@ Der Text ist Markdown und bleibt englisch (Rechtstext, wie in v3):
 | Log | `get_session_log`, `log_event`, `open_log_viewer` (siehe oben) |
 | Feedback | `send_feedback`, `open_feedback` (auch Workspace-Panel `feedback`; siehe oben) |
 | Workspace | `open_workspace` (Anordnung im Zustandsfeld `layout`, geändert mit `patch_state`) |
-| Messen | `run_measurement`, `get_measurement`, `list_measurements`, `cancel_measurement` (siehe unten) |
+| Messen | `run_measurement`, `get_measurement`, `list_measurements`, `cancel_measurement`, `apply_measurement_protocol`, `open_scanner`, `open_scanner_config` (siehe unten) |
 | Sequenz | `list_sequence_sources`, `get_default_sequence_sources`, `list_sequences`, `get_sequence_params`, `get_sequence_code`, `select_sequence`, `open_sequence_browser`, `open_protocol` (alles vom Gateway, siehe unten) |
 
 Der Session-Zustand ist ein kleines JSON nur mit der Auswahl, keine Daten:
@@ -258,6 +258,13 @@ Dry-Run läuft im Aufruf selbst: ein Schreiben, schon fertig. Ohne Session gibt 
 Datensatz; `run_measurement` nimmt dann `state` (wie `get_state`), und
 `list_measurements` zeigt die Messungen der App-Instanz (`_meta` `anyfield/instance`).
 Ergebnisse kommen zusätzlich als Resource-Links (CAS-URLs des Gateways) in den Chat.
+
+`apply_measurement_protocol` übernimmt das Protokoll einer Messung: Phantom, Gewebe,
+FOV, Matrix, Sequenz (mit Parametern) und die Konfiguration, mit der sie lief, als
+`<Konfiguration>@<Sequenz>` (ungespeichert), als **neue Änderung** auf den aktuellen
+Zustand (kein `goto_state`; Messungen, Layout und gespeicherte Konfigurationen bleiben).
+Mit Session kommt das Protokoll aus dem Knoten `node`; ohne aus dem Datensatz der
+Messung (dort ohne Scanner-Token), und der Aufrufer setzt es selbst in seinen Zustand.
 
 Jede Messung hat einen Datensatz `mr:<id>` im Modal Dict `anyfield-measurements` (alle
 Container sehen ihn). Die Simulation läuft im Gateway synchron (Minuten); auf Modal

@@ -52,6 +52,7 @@ MODELS: list[type[BaseModel]] = [
     FileRef,
     views.MeasurementResult,
     views.MeasurementList,
+    views.AppliedProtocol,
 ]
 
 

@@ -15,7 +15,7 @@ from anyfield.measurements import files_of
 from anyfield.models import Scanner, State
 from anyfield.server import build
 from anyfield.store import MemoryStore
-from anyfield.views import MeasurementList, MeasurementResult
+from anyfield.views import AppliedProtocol, MeasurementList, MeasurementResult
 
 SEQ_HASH = "a" * 64
 SEQUENCE = {"sha256": SEQ_HASH, "type": "py", "name": "gre.py", "func": "seq_gre", "params": {}}
@@ -296,3 +296,73 @@ def test_protocol_state_has_no_token():
 def test_files_of_skips_what_is_no_file():
     assert files_of({"seq": file("a.seq"), "signal": None, "reco": {"npy": "x"}}).keys() == {"seq"}
     assert files_of("text") == {}
+
+
+async def test_apply_the_protocol_of_a_measurement(c, gateway):
+    patch = {"matrix": [64, 64, 1], "tissues": ["GM"]}
+    await call(c, "patch_state", session_key=c.key, patch=patch)
+    m = (await call(c, "run_measurement", session_key=c.key, config="Dry-Run"))["measurement"]
+    # Changed afterwards: another matrix, no sequence, another active configuration
+    await call(
+        c,
+        "patch_state",
+        session_key=c.key,
+        patch={"matrix": [32, 32, 1], "sequence": None, "scanner": {"config": {"name": "Simulation"}}},
+    )
+    before = await call(c, "get_state", session_key=c.key)
+    r = await call(c, "apply_measurement_protocol", session_key=c.key, measurement_id=m["id"])
+    AppliedProtocol.model_validate(r)
+    st = r["session"]["state"]
+    assert st["matrix"] == [64, 64, 1] and st["tissues"] == ["GM"]
+    assert st["sequence"] == SEQUENCE
+    # The configuration it ran with (a saved one, not the active), named after the sequence
+    assert st["scanner"]["config"] == {"name": "Dry-Run@seq_gre", "mode": "dry_run"}
+    assert set(st["scanner"]["configs"]) == {"Dry-Run", "Simulation"}
+    assert [x["id"] for x in st["measurements"]] == [m["id"]]
+    # A new change after the current state, not a jump back
+    assert r["session"]["rev"] > before["rev"]
+    history = await call(c, "get_history", session_key=c.key)
+    assert history["states"][1]["hash"] == before["head"]
+    # Again: the name keeps only its configuration part
+    await call(c, "patch_state", session_key=c.key, patch={"sequence": None})
+    r = await call(c, "apply_measurement_protocol", session_key=c.key, measurement_id=m["id"])
+    assert r["session"]["state"]["scanner"]["config"]["name"] == "Dry-Run@seq_gre"
+
+
+async def test_apply_the_protocol_without_a_session(c, gateway):
+    meta = {"anyfield/instance": "tab1"}
+    cfg = {"name": "Scanner", "mode": "measure", "scanner": "s1", "token": "secret"}
+    state = {"sequence": SEQUENCE, "matrix": [32, 32, 1], "scanner": {"config": cfg}}
+    with pytest.raises(ToolError):  # measure cannot run yet: use a dry run with the record
+        await c.call_tool("run_measurement", {"state": state}, meta=meta)
+    state["scanner"] = {"config": {"name": "Dry-Run", "mode": "dry_run"}}
+    m = (await call(c, "run_measurement", meta=meta, state=state))["measurement"]
+    r = await call(c, "apply_measurement_protocol", measurement_id=m["id"])
+    AppliedProtocol.model_validate(r)
+    assert r["session"] is None
+    assert r["protocol"]["matrix"] == [32, 32, 1] and r["protocol"]["sequence"]["sha256"] == SEQ_HASH
+    assert r["protocol"]["config"] == {"name": "Dry-Run@seq_gre", "mode": "dry_run"}
+
+
+def test_the_protocol_without_a_session_has_no_token():
+    from anyfield.measurements import protocol_of, ran_with, without_secrets
+    from anyfield.models import Measurement
+
+    st = State.model_validate(
+        {"sequence": SEQUENCE, "scanner": {"config": {"name": "S", "mode": "measure", "token": "t0k"}}}
+    )
+    m = Measurement(id="m_x", mode="measure", config="S", status="done", started_at=0)
+    p = protocol_of(st, m, without_secrets(ran_with(st, "measure", "S")))
+    assert p["config"] == {"name": "S@seq_gre", "mode": "measure", "scanner": "", "token": ""}
+    # With a session (from its node) the token stays: it is the user's own state
+    assert protocol_of(st, m)["config"]["token"] == "t0k"
+
+
+async def test_open_scanner_tools(c):
+    s = await call(c, "open_scanner", session_key=c.key)
+    assert s["key"] == c.key
+    assert (await call(c, "open_scanner_config", session_key=c.key))["key"] == c.key
+    local = await call(c, "open_scanner", state={"matrix": [16, 16, 1]})
+    assert local["key"] is None and local["state"]["matrix"] == [16, 16, 1]
+    with pytest.raises(ToolError, match="leave out `state`"):
+        await c.call_tool("open_scanner", {"session_key": c.key, "state": {}})
