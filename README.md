@@ -129,7 +129,7 @@ Der Text ist Markdown und bleibt englisch (Rechtstext, wie in v3):
 | Zustand | `get_state` (`at`: ein früherer Zustand), `patch_state` (JSON Merge Patch), `open_state` (JSON-Editor) |
 | Dateien | `list_user_files`, `create_file_upload_url`, `open_file_upload`, `open_file_list`, `open_file_manager` |
 | FOV-Planer | `set_fov`, `move_fov`, `rotate_fov`, `open_fov_planner`, `open_fov_viewer` |
-| Phantom (BIfTI) | `list_phantom_collections`, `list_phantoms`, `list_phantom_tissues`, `select_phantom`, `set_phantom_property`, `get_phantom_maps`, `open_phantom_browser`, `open_phantom_preview` |
+| Phantom (BIfTI) | `list_phantom_collections`, `list_phantoms`, `list_phantom_tissues`, `select_phantom`, `set_phantom_property`, `get_phantom_maps`, `get_phantom_zip`, `open_phantom_browser`, `open_phantom_preview` |
 | Einstellungen | `get_user_settings`, `set_user_settings` (pro Nutzer, siehe unten) |
 | Log | `get_session_log`, `log_event`, `open_log_viewer` (siehe oben) |
 | Feedback | `send_feedback`, `open_feedback` (auch Workspace-Panel `feedback`; siehe oben) |
@@ -270,6 +270,12 @@ und MCP Apps ohne Login laden. Mit `fov` und `matrix` liefert `get_phantom_maps`
 Karten auf dem geplanten Scan-Raster (Reslicing); das FOV wird dafür aus dem
 Scanner-Rahmen der Karten in den RAS+-Rahmen des Phantoms zurückgedreht. Der FOV-Planer
 zeigt so die Vorschau im FOV.
+
+`get_phantom_zip` liefert das Phantom selbst als bifti-`.zip` mit allen Geweben, auf
+seinem Raster, vergröbert auf höchstens `max_voxels` Voxel (Standard 300 000: BrainWeb
+1 mm kommt mit 3 mm, ein paar MB). Das Raster kommt aus `bifti_get_property_maps` mit
+`max_voxels` (`affine_phantom`, `shape`), das Zip aus `bifti_get_phantom` mit diesem
+`grid`. Der Browser lädt es und stellt die Gewebe selbst zusammen (siehe Viewer).
 
 FOV-Planung sind zwei Tools: der **FOV-Planer** (`fov_planner`) mit Slidern für Position,
 Rotation, Größe und Matrix (eine Affine mit Raster) und oben, zum Aufklappen, der
