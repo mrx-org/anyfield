@@ -197,6 +197,25 @@ export interface PhantomMaps {
   properties: PhantomProperty[];
 }
 
+/** A phantom as a bifti .zip with all its tissues on a coarser grid (`get_phantom_zip`): data, never stored in the state. */
+export interface PhantomZip {
+  phantom: PhantomChoice;
+  default: boolean;
+  sha256: string;
+  /** The .zip in the gateway's CAS, loads without login. */
+  url: string;
+  shape: Vec3;
+  spacing_mm: Vec3;
+  /** Voxel to scanner (patient position applied, like the maps). */
+  affine: [number[], number[], number[]];
+  /** Voxel to the phantom's RAS+ frame. */
+  affine_phantom: [number[], number[], number[]];
+  /** Integer factor the grid was coarsened by (1: not at all). */
+  coarsening: number;
+  /** All its tissues. */
+  tissues: string[] | null;
+}
+
 /** One volume a viewer shows (VolumeViewer): a NIfTI from a URL or built in memory. */
 export interface ViewVolume {
   /** Stable id: another id loads anew, the same one stays. */

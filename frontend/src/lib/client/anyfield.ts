@@ -1,7 +1,7 @@
 import { phantomArgs, phantomKey } from "../phantom";
 import { isCasSequence, sequenceArgs } from "../sequence";
 import type { FileMode } from "../files";
-import type { CasSequenceFunctions, FovChange, History, LogEntry, LogEvent, PhantomChoice, PhantomCollection, PhantomMaps, PhantomTree, ProjectSummary, ScanGrid, SequenceChoice, SequenceCode, SequenceFile, SequenceParams, SequenceSource, Session, SessionLog, SessionLogQuery, StatePatch, UserFile, Vec3 } from "../types";
+import type { CasSequenceFunctions, FovChange, History, LogEntry, LogEvent, PhantomChoice, PhantomCollection, PhantomMaps, PhantomTree, PhantomZip, ProjectSummary, ScanGrid, SequenceChoice, SequenceCode, SequenceFile, SequenceParams, SequenceSource, Session, SessionLog, SessionLogQuery, StatePatch, UserFile, Vec3 } from "../types";
 import type { UserSettings } from "../settings.svelte";
 import { DAY, MINUTE, Resource, type Loaded, type Policy } from "../state/resource.svelte";
 import { ServerStatus, type StatusAnswer } from "../state/status.svelte";
@@ -225,5 +225,15 @@ export class AnyfieldClient {
     if (grid) return this.call<PhantomMaps>("get_phantom_maps", args);
     const id = `${phantom ? phantomKey(phantom) : ""}|${tissues?.length ? [...tissues].sort().join(",") : ""}`;
     return this.resource<PhantomMaps>("get_phantom_maps", args, PAGE, { key: `get_phantom_maps:${id}` }).value();
+  }
+
+  /**
+   * A phantom (null: the default) as a bifti .zip with all its tissues on a coarser
+   * grid, for combining them here (`volume/composer.ts`). Cached per phantom for this page.
+   */
+  getPhantomZip(phantom: PhantomChoice | null): Promise<PhantomZip> {
+    return this.resource<PhantomZip>("get_phantom_zip", phantom ? phantomArgs(phantom) : {}, PAGE, {
+      key: `get_phantom_zip:${phantom ? phantomKey(phantom) : ""}`,
+    }).value();
   }
 }

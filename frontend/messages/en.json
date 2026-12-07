@@ -145,6 +145,7 @@
   "viewer_touch_edit": "Edit the FOV box with your fingers",
   "viewer_help": "How to edit the FOV box",
   "viewer_help_title": "Edit the FOV box",
+  "viewer_coarsened": "Phantom grid coarsened {factor}×",
   "help_move_key": "Ctrl + drag:",
   "help_move": "move",
   "help_rotate_key": "Ctrl + right-drag:",

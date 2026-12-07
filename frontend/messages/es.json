@@ -145,6 +145,7 @@
   "viewer_touch_edit": "Editar la caja del FOV con los dedos",
   "viewer_help": "Cómo editar la caja del FOV",
   "viewer_help_title": "Editar la caja del FOV",
+  "viewer_coarsened": "Cuadrícula del fantoma {factor}× más gruesa",
   "help_move_key": "Ctrl + arrastrar:",
   "help_move": "mover",
   "help_rotate_key": "Ctrl + arrastrar con clic derecho:",

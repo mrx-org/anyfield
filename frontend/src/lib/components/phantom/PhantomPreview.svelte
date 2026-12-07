@@ -1,14 +1,20 @@
 <script lang="ts">
   // The phantom preview: a large, square view of the chosen phantom and its tissues
   // (state field `tissues`, picked in the browser), with the property to pick (state
-  // field `view`); the viewer picks its plane itself. Loads the phantom's maps only while it is shown. Standalone (open_phantom_preview) or nested in the browser.
-  // With a `grid` (FOV + matrix), the maps are resliced onto that grid (nested in the FOV planner).
+  // field `view`); the viewer picks its plane itself. Loads the phantom only while it is
+  // shown. Standalone (open_phantom_preview) or nested in the browser. The tissues are
+  // combined here, in a Web Worker, from the phantom's .zip on a coarser grid
+  // (PhantomVolume). With a `grid` (FOV + matrix), the gateway reslices the maps onto
+  // that grid instead (nested in the FOV planner).
   import { m } from "../../../paraglide/messages.js";
   import { phantomSource } from "../../phantom";
   import { MapsLoader } from "../../state/maps.svelte";
+  import { PhantomVolume } from "../../state/phantom-volume.svelte";
   import { DEFAULT_PHANTOM } from "../../state/patch";
   import type { Selection } from "../../state/selection";
   import type { PhantomChoice, ScanGrid } from "../../types";
+  import PropertySelect from "../viewer/PropertySelect.svelte";
+  import VolumeViewer from "../viewer/VolumeViewer.svelte";
   import PhantomViewer from "./PhantomViewer.svelte";
 
   let { sel, grid = null }: { sel: Selection; grid?: ScanGrid | null } = $props();
@@ -20,6 +26,9 @@
 
   // svelte-ignore state_referenced_locally
   const maps = new MapsLoader(sel.client);
+  // svelte-ignore state_referenced_locally
+  const local = new PhantomVolume(sel.client);
+  const property = $derived(sel.state?.view.property ?? "density");
   const phantom = $derived(sel.state?.phantom ?? null);
   const name = $derived((phantom ?? DEFAULT_PHANTOM).name.replace(/\.(json|zip)$/, ""));
   /** Tissues chosen; null: all. */
@@ -44,8 +53,12 @@
     return () => clearTimeout(t);
   });
   $effect(() => {
-    if (request) maps.load(request.phantom, request.grid ?? undefined, request.tissues);
+    if (!request) return;
+    if (request.grid) maps.load(request.phantom, request.grid, request.tissues);
+    else local.load(request.phantom, request.tissues, property);
   });
+  const loading = $derived(grid ? maps.loading : local.loading);
+  const error = $derived(grid ? maps.error : local.error);
 
 </script>
 
@@ -54,18 +67,29 @@
     <span class="truncate font-medium" title="{(phantom ?? DEFAULT_PHANTOM).name} ({phantomSource(phantom ?? DEFAULT_PHANTOM)})">
       {name}{#if !phantom}<span class="ml-1 text-xs font-normal text-muted">({m.common_default()})</span>{/if}
     </span>
-    {#if maps.loading}<span class="shrink-0 text-xs text-accent">{m.common_preparing()}</span>{/if}
+    {#if loading}<span class="shrink-0 text-xs text-accent">{m.common_preparing()}</span>{/if}
   </div>
 
-  <PhantomViewer
-    maps={maps.maps}
-    loading={maps.loading}
-    property={sel.state?.view.property ?? "density"}
-    onproperty={(property) => sel.patch({ view: { property } })}
-  />
-  {#if grid && maps.maps && maps.maps.coarsening > 1}
-    <span class="text-xs text-muted">{m.preview_coarsened({ factor: maps.maps.coarsening })}</span>
+  {#if grid}
+    <PhantomViewer
+      maps={maps.maps}
+      loading={maps.loading}
+      {property}
+      onproperty={(property) => sel.patch({ view: { property } })}
+    />
+    {#if maps.maps && maps.maps.coarsening > 1}
+      <span class="text-xs text-muted">{m.preview_coarsened({ factor: maps.maps.coarsening })}</span>
+    {/if}
+  {:else}
+    <VolumeViewer volume={local.volume}>
+      {#snippet controls()}
+        <PropertySelect properties={local.properties} {property} onproperty={(property) => sel.patch({ view: { property } })} />
+      {/snippet}
+    </VolumeViewer>
+    {#if local.volume && local.coarsening > 1}
+      <span class="text-xs text-muted">{m.viewer_coarsened({ factor: local.coarsening })}</span>
+    {/if}
   {/if}
-  {#if maps.error}<p class="text-xs text-error-500">{maps.error}</p>{/if}
+  {#if error}<p class="text-xs text-error-500">{error}</p>{/if}
   {#if sel.error}<p class="text-xs text-error-500">{sel.error}</p>{/if}
 </div>

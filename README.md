@@ -275,7 +275,20 @@ zeigt so die Vorschau im FOV.
 seinem Raster, vergröbert auf höchstens `max_voxels` Voxel (Standard 300 000: BrainWeb
 1 mm kommt mit 3 mm, ein paar MB). Das Raster kommt aus `bifti_get_property_maps` mit
 `max_voxels` (`affine_phantom`, `shape`), das Zip aus `bifti_get_phantom` mit diesem
-`grid`. Der Browser lädt es und stellt die Gewebe selbst zusammen (siehe Viewer).
+`grid`. Der Browser lädt es und stellt die Gewebe selbst zusammen: Ein Web Worker
+(`src/lib/volume/`, einer je Seite, mit [`@mrx-org/bifti`](https://github.com/mrx-org/bifti-phantoms/tree/main/typescript),
+`loadPhantomFromZip`) rechnet für die gewählten Gewebe (`tissues`) und die Eigenschaft
+(`view.property`) die Karte wie `bifti_get_property_maps`: PD als Summe der Dichten,
+die anderen dichtegewichtet (Σρᵢpᵢ / Σρᵢ, unendlich zählt 0), B1± als Betrag des
+Kanalmittels; Fenster 2./98. Perzentil, wo Gewebe ist. Das Ergebnis geht als NIfTI im
+Speicher (Scanner-Rahmen, wie die Karten) an den Viewer. Ein Gewebe-Klick braucht so
+keinen Gateway-Aufruf. Wo kein Worker startet (Sandbox), rechnet die Seite selbst.
+Phantom-Vorschau und visueller FOV-Planer nutzen das; die Vorschau auf dem FOV-Raster
+(FOV-Planer) lässt weiter das Gateway reslicen (`get_phantom_maps` mit `fov`).
+
+`@mrx-org/bifti` ist vorläufig als `file:../../bifti-phantoms-ts/typescript` eingebunden
+(dort zuerst `pnpm install && pnpm build`); nach dem Push wird es
+`github:mrx-org/bifti-phantoms#path:/typescript`.
 
 FOV-Planung sind zwei Tools: der **FOV-Planer** (`fov_planner`) mit Slidern für Position,
 Rotation, Größe und Matrix (eine Affine mit Raster) und oben, zum Aufklappen, der

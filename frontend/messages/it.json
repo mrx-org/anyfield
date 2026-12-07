@@ -145,6 +145,7 @@
   "viewer_touch_edit": "Modifica il riquadro del FOV con le dita",
   "viewer_help": "Come modificare il riquadro del FOV",
   "viewer_help_title": "Modifica il riquadro del FOV",
+  "viewer_coarsened": "Griglia del fantoccio ridotta {factor}×",
   "help_move_key": "Ctrl + trascina:",
   "help_move": "sposta",
   "help_rotate_key": "Ctrl + trascina col tasto destro:",
