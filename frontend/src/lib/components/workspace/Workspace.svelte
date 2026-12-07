@@ -40,6 +40,7 @@
     toDockview,
     withPanel,
   } from "../../layout";
+  import { setWorkspace } from "../../client/transport";
   import type { Selection } from "../../state/selection";
   import { TOOLS } from "../../tools";
   import type { Layout } from "../../types";
@@ -119,7 +120,10 @@
       if (!applying) schedule();
     });
     api = dock;
+    // Tools open other tools here (Transport.openTool)
+    const unregister = setWorkspace(open);
     return () => {
+      unregister();
       media.removeEventListener("change", onMedia);
       sub.dispose();
       dock.dispose();
@@ -157,22 +161,34 @@
     if (!sameLayout(now, layout)) sel.patch({ layout: layoutPatch(now) });
   }
 
-  function add(tool: string) {
+  /** A new panel of `tool`: in dockview a tab of the active group (else of the first),
+   * in front (dockview reports the change); narrow: into the state. */
+  function add(tool: string, options: Record<string, unknown> = {}) {
     if (!tool || !layout) return;
     const id = newPanelId(layout);
-    // In dockview: a tab of the active group, else of the first (dockview reports the
-    // change); narrow: into the state
     const group = api?.activeGroup ?? api?.groups[0];
     if (wide && api)
       api.addPanel({
         id,
         component: tool,
         title: tool,
-        params: { options: {} },
+        params: { options },
         ...(group ? { position: { referenceGroup: group, direction: "within" as const } } : {}),
       });
-    else sel.patch({ layout: layoutPatch(withPanel(layout, { id, tool })) });
+    else {
+      const panel = { id, tool, ...(Object.keys(options).length ? { options } : {}) };
+      sel.patch({ layout: layoutPatch(withPanel(layout, panel)) });
+    }
     tab = id;
+  }
+
+  /** Show `tool` with `options`: a panel of it to the front, else a new one (openTool). */
+  function open(tool: string, options: Record<string, unknown>) {
+    const same = (o: Record<string, unknown> | undefined) => JSON.stringify(o ?? {}) === JSON.stringify(options);
+    const there = panelsOf(wide && shown ? shown : layout).find((p) => p.tool === tool && same(p.options));
+    if (!there) return add(tool, options);
+    if (wide && api) api.getPanel(there.id)?.api.setActive();
+    tab = there.id;
   }
 
   async function toggleFullscreen() {

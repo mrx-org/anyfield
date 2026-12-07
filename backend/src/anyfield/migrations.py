@@ -8,6 +8,8 @@ When the session schema changes:
 1. Raise `SCHEMA_VERSION` by one.
 2. Add a step `_vN_to_vN+1` to `STEPS` (raw dict in, raw dict out; no I/O).
 3. Add a test with a session as it was stored before (tests/test_migrations.py).
+4. If the step changes only the state, add it to `STATE_STEPS` too: the nodes of a
+   project's history hold old states (they are migrated when read).
 
 A step may add entries of other kinds (e.g. v2 → v3 turns one session into a
 project, its root node and a session): it returns them under `EXTRA` (entry key →
@@ -30,7 +32,7 @@ from typing import Any
 
 log = logging.getLogger(__name__)
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 MARKER = "meta:schema_version"
 EXTRA = "_extra"
 
@@ -99,7 +101,35 @@ def _v2_to_v3(s: Raw) -> Raw:
     return {**session, EXTRA: {f"p:{key}": project, f"n:{key}:{h}": node}}
 
 
-STEPS: dict[int, Callable[[Raw], Raw]] = {0: _v0_to_v1, 1: _v1_to_v2, 2: _v2_to_v3}
+def _v3_state_to_v4(state: Raw) -> Raw:
+    """The phantom preview is now the NIfTI viewer: layout panels `phantom_preview`
+    become `nifti_viewer` (same options: none)."""
+    layout = state.get("layout")
+    if not isinstance(layout, dict):
+        return state
+
+    def rename(node: Any) -> Any:
+        if isinstance(node, dict):
+            node = {k: rename(v) for k, v in node.items()}
+            if node.get("tool") == "phantom_preview":
+                node["tool"] = "nifti_viewer"
+            return node
+        if isinstance(node, list):
+            return [rename(v) for v in node]
+        return node
+
+    return {**state, "layout": rename(layout)}
+
+
+def _v3_to_v4(s: Raw) -> Raw:
+    return {**s, "state": _v3_state_to_v4(dict(s.get("state") or {}))}
+
+
+STEPS: dict[int, Callable[[Raw], Raw]] = {0: _v0_to_v1, 1: _v1_to_v2, 2: _v2_to_v3, 3: _v3_to_v4}
+
+# Steps that change the state alone, for the nodes of a project's history (which exist
+# from version 3 on): a node keeps its hash and is migrated each time it is read.
+STATE_STEPS: dict[int, Callable[[Raw], Raw]] = {3: _v3_state_to_v4}
 
 
 def migrate(s: Raw) -> Raw:
@@ -114,6 +144,23 @@ def migrate(s: Raw) -> Raw:
         extra.update(s.pop(EXTRA, {}))
         version += 1
     return {**s, "version": version, **({EXTRA: extra} if extra else {})}
+
+
+def migrate_node_json(raw: str) -> str:
+    """A stored node (`n:<project>:<hash>`) in the current schema version. Nodes are
+    immutable and addressed by their hash, so they are not written back: an old
+    one is migrated whenever it is read (undo, redo, goto_state)."""
+    n = json.loads(raw)
+    version = n.get("version", SCHEMA_VERSION)
+    if version == SCHEMA_VERSION:
+        return raw
+    if version > SCHEMA_VERSION:
+        raise ValueError(f"node version {version} is newer than this code ({SCHEMA_VERSION})")
+    state = dict(n.get("state") or {})
+    while version < SCHEMA_VERSION:
+        state = STATE_STEPS[version](state)
+        version += 1
+    return json.dumps({**n, "state": state, "version": version})
 
 
 def migrate_json(raw: str) -> tuple[str, dict[str, str]] | None:

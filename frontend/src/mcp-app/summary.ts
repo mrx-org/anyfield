@@ -17,11 +17,12 @@ export function phantomSummary(s: State): string {
   return `Chosen phantom: ${name}.`;
 }
 
-/** What the phantom preview hands back to the chat. */
-export function previewSummary(s: State): string {
+/** What the NIfTI viewer hands back to the chat: the NIfTI of its `url`, else the phantom. */
+export function niftiViewerSummary(s: State, options: Record<string, unknown> = {}): string {
+  if (typeof options.url === "string") return `NIfTI viewer: ${options.title ?? "NIfTI"} (${options.url}).`;
   const name = describe(s.phantom);
   const tissues = s.tissues?.length ? `tissues ${s.tissues.join(", ")}` : "all tissues";
-  return `Phantom preview of ${name}: property ${s.view.property}, ${tissues}.`;
+  return `NIfTI viewer, phantom ${name}: property ${s.view.property}, ${tissues}.`;
 }
 
 /** What the FOV planner hands back to the chat. */
@@ -60,4 +61,12 @@ export function protocolSummary(s: State): string {
 /** What the workspace hands back to the chat: its state, with the arrangement. */
 export function workspaceSummary(s: State): string {
   return `Workspace: ${JSON.stringify(s)}`;
+}
+
+/** What the scanner configuration hands back to the chat: the active configuration
+ * (without the token) and the saved ones. */
+export function scannerConfigSummary(s: State): string {
+  const { token, ...active } = s.scanner.config as unknown as { token?: string } & Record<string, unknown>;
+  const shown = token ? { ...active, token: "***" } : active;
+  return `Scanner configuration: active ${JSON.stringify(shown)}; saved: ${Object.keys(s.scanner.configs).join(", ") || "none"}.`;
 }

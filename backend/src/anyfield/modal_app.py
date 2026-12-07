@@ -30,6 +30,8 @@ state_volume = modal.Volume.from_name("anyfield-state", create_if_missing=True, 
 logs_dict = modal.Dict.from_name("anyfield-logs", create_if_missing=True)
 # The last known catalog answers of the gateway (cache.py): shown while it starts
 gateway_cache_dict = modal.Dict.from_name("anyfield-gateway-cache", create_if_missing=True)
+# The records of measurements (measurements.py): every container sees them
+measurements_dict = modal.Dict.from_name("anyfield-measurements", create_if_missing=True)
 
 image = modal.Image.debian_slim(python_version="3.13")
 if modal.is_local():
@@ -45,6 +47,15 @@ if modal.is_local():
         .add_local_dir(frontend_dist, str(STATIC_DIR))
         .add_local_python_source("anyfield")
     )
+
+
+@app.function(image=image, region=REGION, timeout=3600)
+async def measure_job(gateway_url: str, token: str, args: dict) -> dict:
+    """A measurement's gateway call (`measure`), in a container of its own: it may take
+    minutes, and the web containers are no safe place for it (runner.py)."""
+    from .runner import job
+
+    return await job(gateway_url, token, args)
 
 
 @app.function(
@@ -65,6 +76,7 @@ def web():
     from .feedback import VolumeFeedback
     from .gateway import GatewayClient
     from .migrations import migrate_modal_store
+    from .runner import ModalRunner
     from .server import build, http_app
     from .store import ModalStore
 
@@ -72,16 +84,19 @@ def web():
     migrate_modal_store(sessions_dict, state_volume, STATE_PATH / "sessions")
     store = ModalStore(sessions_dict, state_volume, STATE_PATH / "sessions")
     auth = authkit_auth(PUBLIC_URL)
+    gateway = GatewayClient.from_env()
     return http_app(
         build(
             store,
             PUBLIC_URL,
             auth=auth,
             static_dir=STATIC_DIR,
-            gateway=GatewayClient.from_env(),
+            gateway=gateway,
             call_log=CallLog(ModalKV(logs_dict)),
             gateway_cache=ModalKV(gateway_cache_dict),
             # One file per feedback; fetch with `modal volume get anyfield-state feedback`
             feedback_box=VolumeFeedback(state_volume, STATE_PATH / "feedback"),
+            measure_kv=ModalKV(measurements_dict),
+            measure_runner=ModalRunner(measure_job, gateway.current_token, gateway.url) if gateway else None,
         )
     )

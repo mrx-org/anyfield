@@ -9,11 +9,15 @@ from __future__ import annotations
 
 import secrets
 import time
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .migrations import SCHEMA_VERSION
+
+# Parts of the state: no unknown fields. Every field is in a dump, so the JSON schema
+# of what tools return (mode "serialization", schema.py) lists all as required.
+STRICT = ConfigDict(extra="forbid", json_schema_serialization_defaults_required=True)
 
 Vec3 = tuple[float, float, float]
 Int3 = tuple[int, int, int]
@@ -26,7 +30,7 @@ class Fov(BaseModel):
     `rotation_deg`: first about X, then about Y, then about Z (as in v3).
     """
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = STRICT
 
     center_mm: Vec3 = (0.0, 0.0, 0.0)
     rotation_deg: Vec3 = (0.0, 0.0, 0.0)
@@ -36,7 +40,7 @@ class Fov(BaseModel):
 class PhantomChoice(BaseModel):
     """A phantom of the BIfTI registry."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = STRICT
 
     collection: str
     name: str = Field(description="Phantom file name, e.g. 'subj04-3T-1mm.json'")
@@ -47,7 +51,7 @@ class CasPhantom(BaseModel):
     result). The hash is the permission: whoever has it (e.g. in a shared
     session) can see the phantom, whatever their own files are."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = STRICT
 
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$", description="Hash of the phantom's .zip in the CAS")
     name: str = Field(description="File name, for display only, e.g. 'my-phantom.zip'")
@@ -62,7 +66,7 @@ class SourceSequence(BaseModel):
     """A sequence of a sequence source (list_sequence_sources): a file and, unless it
     is a .seq file, the sequence function in it."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = STRICT
 
     source: str = Field(description="Name of the sequence source, e.g. 'anyseq'")
     type: SeqType = Field(description="Kind of file: seq, py, ipynb, or module (a Python package)")
@@ -80,7 +84,7 @@ class CasSequence(BaseModel):
     """A sequence file in the gateway's CAS (.seq, .py or .ipynb, e.g. an upload).
     The hash is the permission, as for a CAS phantom."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = STRICT
 
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$", description="Hash of the file in the CAS")
     type: SeqType = Field(description="Kind of file: seq, py or ipynb")
@@ -99,7 +103,7 @@ Sequence = SourceSequence | CasSequence
 class Panel(BaseModel):
     """A tab of the workspace: one tool (its name without `open_`) with its display options."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = STRICT
 
     id: str | None = Field(default=None, description="Unique short id; given by the server if left out")
     tool: str = Field(description="e.g. 'phantom_browser', 'fov_viewer', 'file_list'")
@@ -111,7 +115,7 @@ class Panel(BaseModel):
 class Stack(BaseModel):
     """An area of the workspace with tabs (one tab: just the tool)."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = STRICT
 
     tabs: list[Panel] = Field(min_length=1)
     active: int = Field(default=0, description="Index of the tab in front")
@@ -120,7 +124,7 @@ class Stack(BaseModel):
 class Split(BaseModel):
     """Areas side by side (`row`) or one above the other (`column`)."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = STRICT
 
     split: Literal["row", "column"]
     children: list[Split | Stack] = Field(min_length=2)
@@ -130,7 +134,7 @@ class Split(BaseModel):
 class Layout(BaseModel):
     """The workspace: a tree of splits and stacks of tabs (`root: null`: empty)."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = STRICT
 
     root: Split | Stack | None = None
 
@@ -138,9 +142,156 @@ class Layout(BaseModel):
 class View(BaseModel):
     """How the viewers show the phantom (each viewer picks its plane itself)."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = STRICT
 
     property: str = Field(default="density", description="Shown property: density, T1, T2, ...")
+
+
+class DryRunSettings(BaseModel):
+    """Build the sequence and export its protocol, nothing else (no phantom, no image)."""
+
+    model_config = STRICT
+
+    mode: Literal["dry_run"]
+
+
+class SimulateSettings(BaseModel):
+    """Simulate the sequence on the phantom (rapisim) and reconstruct the image."""
+
+    model_config = STRICT
+
+    mode: Literal["simulate"]
+
+
+class MrzeroSettings(BaseModel):
+    """Simulation with MRzero (planned: shown, not runnable yet)."""
+
+    model_config = STRICT
+
+    mode: Literal["mrzero"]
+
+
+class SeqCheckSettings(BaseModel):
+    """Check of the sequence against the scanner's limits (planned: shown, not runnable yet)."""
+
+    model_config = STRICT
+
+    mode: Literal["seq_check"]
+
+
+class MeasureSettings(BaseModel):
+    """Measure at a real scanner: the MRX gateway queues a scan job for the scanner the
+    token stands for."""
+
+    model_config = STRICT
+
+    mode: Literal["measure"]
+    scanner: str = Field(
+        default="", description="A name for the scanner, only shown (the token chooses the scanner)"
+    )
+    token: str = Field(
+        default="",
+        description="The scanner's access token (scn_...) at the MRX gateway; a secret, masked in every log",
+    )
+
+
+ScanMode = Literal["dry_run", "simulate", "mrzero", "seq_check", "measure"]
+ScannerSettings = Annotated[
+    DryRunSettings | SimulateSettings | MrzeroSettings | SeqCheckSettings | MeasureSettings,
+    Field(discriminator="mode"),
+]
+
+
+class _Named(BaseModel):
+    name: str = Field(description="Its name: the entry of `scanner.configs` it came from (or is saved as)")
+
+
+class DryRunConfig(DryRunSettings, _Named):
+    pass
+
+
+class SimulateConfig(SimulateSettings, _Named):
+    pass
+
+
+class MrzeroConfig(MrzeroSettings, _Named):
+    pass
+
+
+class SeqCheckConfig(SeqCheckSettings, _Named):
+    pass
+
+
+class MeasureConfig(MeasureSettings, _Named):
+    pass
+
+
+ScannerConfig = Annotated[
+    DryRunConfig | SimulateConfig | MrzeroConfig | SeqCheckConfig | MeasureConfig,
+    Field(discriminator="mode"),
+]
+
+DEFAULT_CONFIG = "Simulation"
+
+
+def default_configs() -> dict[str, Any]:
+    """The configurations every state starts with."""
+    return {"Dry-Run": DryRunSettings(mode="dry_run"), "Simulation": SimulateSettings(mode="simulate")}
+
+
+class Scanner(BaseModel):
+    """How a measurement runs: the active configuration (`config`, with its name) and
+    the saved ones (`configs`, name -> settings). An entry is the chosen one if
+    `configs[config.name]` has the same settings as `config`; otherwise `config` is an
+    unsaved change of it."""
+
+    model_config = STRICT
+
+    config: ScannerConfig = Field(
+        default_factory=lambda: SimulateConfig(name=DEFAULT_CONFIG, mode="simulate"),
+        description="The active configuration: run_measurement uses it",
+    )
+    configs: dict[str, ScannerSettings] = Field(
+        default_factory=default_configs, description="Saved configurations by name"
+    )
+
+
+class FileRef(BaseModel):
+    """A file in the gateway's CAS (a result of a measurement)."""
+
+    model_config = STRICT
+
+    sha256: str
+    url: str = Field(description="Where to download it (no login needed: the hash is the permission)")
+    file_name: str
+    mime: str = ""
+
+
+MeasurementStatus = Literal["running", "done", "cancelled", "failed"]
+
+
+class Measurement(BaseModel):
+    """A run of a configuration on a state. The state it measured is the node `node`
+    of the history (its protocol); the results are files in the gateway's CAS."""
+
+    model_config = STRICT
+
+    id: str
+    mode: ScanMode
+    config: str = Field(description="Name of the configuration it ran with")
+    status: MeasurementStatus
+    started_at: float
+    ended_at: float | None = None
+    node: str | None = Field(
+        default=None, description="Hash of the state it measured (get_state `at`); none without a session"
+    )
+    files: dict[str, FileRef] = Field(
+        default_factory=dict,
+        description="Results by role: seq, protocol, phantom, signal, kspace, reco_npy, reco_magnitude, reco_phase",
+    )
+    warnings: list[str] = Field(default_factory=list)
+    error: str | None = Field(default=None, description="Why it failed")
+    job: str | None = Field(default=None, description="The scan job at the MRX gateway (mode measure)")
 
 
 class State(BaseModel):
@@ -148,7 +299,7 @@ class State(BaseModel):
     ({collection, name}) or one in the CAS ({sha256, name}); `None` is the default
     phantom (`phantoms.DEFAULT_PHANTOM`, from the gateway like every other)."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = STRICT
 
     phantom: Phantom | None = None
     tissues: list[str] | None = Field(
@@ -164,6 +315,10 @@ class State(BaseModel):
     )
     layout: Layout | None = Field(
         default=None, description="Tools in the workspace and their arrangement; null: the default"
+    )
+    scanner: Scanner = Field(default_factory=Scanner)  # how measurements run (run_measurement)
+    measurements: list[Measurement] = Field(
+        default_factory=list, description="Measurements of this session, oldest first (run_measurement)"
     )
 
     @field_validator("tissues")

@@ -51,6 +51,8 @@ MAX_READ = 500  # entries per read
 
 # Not logged as calls: reading the log, and log_event (it is its own entry)
 UNLOGGED = {"get_session_log", "log_event", "get_server_status"}
+# Not logged when the UI calls them: it polls them
+UI_POLLS = {"get_history", "get_measurement", "list_measurements"}
 # Tools that are not counted together with the one before (each is a step of its own)
 UNMERGED = {"create_session", "delete_session", "rename_session", "undo", "redo", "goto_state"}
 
@@ -111,9 +113,15 @@ def note(**fields: Any) -> None:
         entry.update({k: v for k, v in fields.items() if v is not None})
 
 
+def detach() -> None:
+    """Leave the entry of the current tool call: for a task that outlives the call
+    (its entry is written by then; runner.TaskRunner)."""
+    _current.set(None)
+
+
 def traced(call: Callable[..., Awaitable[Any]]) -> Callable[..., Awaitable[Any]]:
     """`call` (the gateway's `call_tool`) with every call listed in the entry of the
-    tool call it is made for: tool, arguments, duration, error."""
+    tool call it is made for: tool, arguments (secrets masked), duration, error."""
 
     async def wrapper(name: str, arguments: dict[str, Any] | None = None) -> Any:
         entry = _current.get()
@@ -126,11 +134,14 @@ def traced(call: Callable[..., Awaitable[Any]]) -> Callable[..., Awaitable[Any]]
             raise
         finally:
             if entry is not None:
+                from .scanner import gateway_secrets, mask_gateway, mask_text
+
                 calls = entry.setdefault("gateway", [])
                 if len(calls) < MAX_GATEWAY:
-                    sub = {"tool": name, "args": summarize(arguments or {}), "ms": _ms(start)}
+                    args = arguments or {}
+                    sub = {"tool": name, "args": summarize(mask_gateway(name, args)), "ms": _ms(start)}
                     if error is not None:
-                        sub["error"] = error[:MAX_ARG]
+                        sub["error"] = mask_text(error, gateway_secrets(name, args))[:MAX_ARG]
                     calls.append(sub)
                 else:
                     entry["gateway_more"] = entry.get("gateway_more", 0) + 1
@@ -139,10 +150,12 @@ def traced(call: Callable[..., Awaitable[Any]]) -> Callable[..., Awaitable[Any]]
 
 
 def summarize(args: dict[str, Any]) -> dict[str, Any]:
-    """The arguments for the log: without the session key, each at most MAX_ARG
-    characters of JSON."""
+    """The arguments for the log: without the session key, secrets masked (the
+    scanner token, scanner.mask), each at most MAX_ARG characters of JSON."""
+    from .scanner import mask
+
     out: dict[str, Any] = {}
-    for k, v in args.items():
+    for k, v in mask(args).items():
         if k == "session_key":
             continue
         try:
@@ -384,12 +397,12 @@ def matches(
 
 def _skip(tool: str, args: dict[str, Any], meta: dict[str, Any]) -> bool:
     """Polls, which would bury everything else: the session's `get_state` with
-    `known_rev`, the UI's `get_history`, reading the log."""
+    `known_rev`, the UI's `get_history` and measurement polls, reading the log."""
     if tool in UNLOGGED:
         return True
     if tool == "get_state" and args.get("known_rev") is not None:
         return True
-    return tool == "get_history" and bool(meta.get("anyfield/client"))
+    return tool in UI_POLLS and bool(meta.get("anyfield/client"))
 
 
 class CallLogMiddleware(Middleware):
@@ -518,14 +531,14 @@ async def record_event(
     """An event the UI (or an AI) reports for a session: `event` error, warning, info
     or action. The `log_event` call is not logged itself: this is its entry."""
     entry: dict[str, Any] = {"kind": "event", "time": calllog.clock(), "session": session, "event": event}
-    entry.update(_who(_current_meta(), actor))
+    entry.update(_who(current_meta(), actor))
     entry["message"] = message
     if detail is not None:
         entry["detail"] = summarize({"detail": detail})["detail"]
     return await calllog.add(project, entry)
 
 
-def _current_meta() -> dict[str, Any]:
+def current_meta() -> dict[str, Any]:
     try:
         from fastmcp.server.dependencies import get_context
 

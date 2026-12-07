@@ -89,6 +89,7 @@ async def test_an_empty_workspace(client):
         (stack("workspace"), "Unknown tool"),
         (stack({"tool": "file_list", "options": {"mode": "x"}}), "Options of file_list"),
         (stack({"tool": "fov_viewer", "options": {"x": 1}}), "Options of fov_viewer"),
+        (stack({"tool": "nifti_viewer", "options": {"url": "javascript:x"}}), "Options of nifti_viewer"),
         (stack({"id": "a", "tool": "fov_viewer"}, {"id": "a", "tool": "fov_planner"}), "used twice"),
         (stack("fov_viewer", active=1), "no tab"),
         (
@@ -127,3 +128,12 @@ async def test_open_workspace(client):
         await client.call_tool("open_workspace", {"session_key": client.key, "layout": {"root": None}})
     r = (await client.call_tool("open_workspace", {"session_key": client.key})).structured_content
     assert r["key"] == client.key
+
+
+async def test_nifti_viewer_options(client):
+    url = "https://gw.test/files/" + "e" * 64
+    panel = {"id": "r", "tool": "nifti_viewer", "options": {"url": url, "title": "reco.nii.gz"}}
+    r = await patch(
+        client, {"root": stack(panel, {"id": "f", "tool": "nifti_viewer", "options": {"grid": "fov"}})}
+    )
+    assert r["root"]["tabs"][0] == panel and r["root"]["tabs"][1]["options"] == {"grid": "fov"}

@@ -1,53 +1,53 @@
+// Types of the backend's models are generated (`pnpm gen`, src/lib/generated/backend.ts);
+// this file names them as the frontend uses them and adds the rest (gateway data, log).
+import type * as gen from "./generated/backend";
+
+export type {
+  AppliedProtocol,
+  CasPhantom,
+  FileRef,
+  Fov,
+  FovChange,
+  History,
+  HistoryState,
+  JobProgress,
+  MeasuredProtocol,
+  Measurement,
+  MeasurementList,
+  MeasurementResult,
+  ProjectSummary,
+  Scanner,
+  SessionSummary,
+  View,
+} from "./generated/backend";
+
 export type Vec3 = [number, number, number];
 
-export interface Fov {
-  center_mm: Vec3;
-  /** Rotation about x, then y, then z (degrees). */
-  rotation_deg: Vec3;
-  size_mm: Vec3;
-}
-
 /** A phantom of the BIfTI registry (the catalog). */
-export interface CatalogPhantom {
-  collection: string;
-  /** Phantom file name, e.g. "subj04-3T-1mm.json". */
-  name: string;
-}
+export type CatalogPhantom = gen.PhantomChoice;
 
-/** A phantom in the gateway's CAS: a bifti .zip. The hash is the permission. */
-export interface CasPhantom {
-  sha256: string;
-  /** File name, for display only. */
-  name: string;
-}
-
-export type PhantomChoice = CatalogPhantom | CasPhantom;
+export type PhantomChoice = gen.PhantomChoice | gen.CasPhantom;
 
 /** Kind of a sequence file: Pulseq .seq, Python file, notebook or Python package module. */
-export type SeqType = "seq" | "py" | "ipynb" | "module";
+export type SeqType = gen.SourceSequence["type"];
+
+/** A sequence as the frontend picks it: `func` and `params` may be left out (none, defaults). */
+type Choice<T extends { func: unknown; params: unknown }> = Omit<T, "func" | "params"> & Partial<Pick<T, "func" | "params">>;
 
 /** A sequence of a sequence source: a file and, unless it is a .seq, the function in it. */
-export interface SourceSequence {
-  source: string;
-  type: SeqType;
-  /** Where the file lives: its URL, for a module its dotted path. */
-  url: string;
-  name: string;
-  func?: string | null;
-  /** Parameter values that differ from the function's defaults; missing: all defaults. */
-  params?: Record<string, unknown>;
-}
+export type SourceSequence = Choice<gen.SourceSequence>;
 
 /** A sequence file in the gateway's CAS. The hash is the permission. */
-export interface CasSequence {
-  sha256: string;
-  type: SeqType;
-  name: string;
-  func?: string | null;
-  params?: Record<string, unknown>;
-}
+export type CasSequence = Choice<gen.CasSequence>;
 
 export type SequenceChoice = SourceSequence | CasSequence;
+
+/** A session's state: the user's choices only, no data. `phantom: null` is the default phantom.
+ * `layout` in the frontend's form (the server gives every panel an id). */
+export type State = Omit<gen.State, "layout"> & { layout: Layout | null };
+
+/** A session: a named pointer (`head`) into its project's history, with the state there. */
+export type Session = Omit<gen.SessionView, "state"> & { state: State };
 
 /** A sequence source (`list_sequence_sources`): a folder, a single file or a Python package. */
 export interface SequenceSource {
@@ -154,34 +154,14 @@ export interface Layout {
 /** Plane of a viewer: transversal, coronal, sagittal or a 3D rendering. Per viewer, not in the state. */
 export type Plane = "tra" | "cor" | "sag" | "3d";
 
-/** How the viewers show the phantom (each viewer picks its plane itself). */
-export interface View {
-  property: string;
-}
-
-/** A session's state: the user's choices only, no data. `phantom: null` is the default phantom. */
-export interface State {
-  phantom: PhantomChoice | null;
-  /** The phantom's tissues that are viewed (and later simulated); null or missing: all. */
-  tissues?: string[] | null;
-  view: View;
-  fov: Fov;
-  /** Resolution (x, y, z) of the planned scan. */
-  matrix: Vec3;
-  /** Chosen sequence; null or missing: none yet. */
-  sequence?: SequenceChoice | null;
-  /** Tools of the workspace and their arrangement; null or missing: the default. */
-  layout?: Layout | null;
-}
-
 /** JSON Merge Patch (RFC 7386) of a State: objects merge, null removes, the rest replaces. */
 export type StatePatch = {
   /** Merge patch: give `null` for the field of the other kind of phantom. */
   phantom?: { collection?: string | null; name?: string; sha256?: string | null } | null;
   /** null: all tissues. */
   tissues?: string[] | null;
-  view?: Partial<View>;
-  fov?: Partial<Fov>;
+  view?: Partial<gen.View>;
+  fov?: Partial<gen.Fov>;
   matrix?: Vec3;
   /** Merge patch: give `null` for the fields of the other kind of sequence. */
   sequence?: {
@@ -196,22 +176,13 @@ export type StatePatch = {
   } | null;
   /** Merge patch: `layoutPatch` nulls the fields of the other kind of root node. */
   layout?: { root?: Record<string, unknown> | null } | null;
+  /** Merge patch: give `null` for the fields of another mode; a saved configuration
+   * `null` deletes it (lib/measure.ts builds these). */
+  scanner?: {
+    config?: Record<string, unknown>;
+    configs?: Record<string, Record<string, unknown> | null>;
+  };
 };
-
-/** A session: a named pointer (`head`) into its project's history, with the state there. */
-export interface Session {
-  key: string;
-  name: string;
-  /** Its marker colour in the history. */
-  color: string;
-  project: { id: string; name?: string };
-  /** Hash of the state it is at. */
-  head: string;
-  rev: number;
-  updated_at: number;
-  state: State;
-  web_url: string;
-}
 
 export interface PhantomProperty {
   key: string;
@@ -240,9 +211,45 @@ export interface PhantomMaps {
   properties: PhantomProperty[];
 }
 
+/** A phantom as a bifti .zip with all its tissues on a coarser grid (`get_phantom_zip`): data, never stored in the state. */
+export interface PhantomZip {
+  phantom: PhantomChoice;
+  default: boolean;
+  sha256: string;
+  /** The .zip in the gateway's CAS, loads without login. */
+  url: string;
+  shape: Vec3;
+  spacing_mm: Vec3;
+  /** Voxel to scanner (patient position applied, like the maps). */
+  affine: [number[], number[], number[]];
+  /** Voxel to the phantom's RAS+ frame. */
+  affine_phantom: [number[], number[], number[]];
+  /** Integer factor the grid was coarsened by (1: not at all). */
+  coarsening: number;
+  /** All its tissues. */
+  tissues: string[] | null;
+}
+
+/** One volume a viewer shows (VolumeViewer): a NIfTI from a URL or built in memory. */
+export interface ViewVolume {
+  /** Stable id: another id loads anew, the same one stays. */
+  id: string;
+  /** Where the NIfTI is (e.g. the gateway's `/files/<hash>`, loads without login)... */
+  url?: string;
+  /** ... or its bytes (a NIfTI-1 file). */
+  bytes?: ArrayBuffer;
+  /** File name; NiiVue tells the format by its extension (`.nii`, `.nii.gz`). */
+  name: string;
+  /** The window to start with (e.g. 2nd and 98th percentile); null: NiiVue's. */
+  range?: [number, number] | null;
+  /** For the histogram, e.g. "T1" and "s". */
+  label: string;
+  unit: string;
+}
+
 /** The planned scan grid to reslice the maps onto. */
 export interface ScanGrid {
-  fov: Fov;
+  fov: gen.Fov;
   matrix: Vec3;
 }
 
@@ -255,49 +262,6 @@ export interface PhantomCollection {
 
 /** A registry phantoms list: file names and nested groups. */
 export type PhantomTree = Array<string | { group: string; default?: string; phantoms: PhantomTree }>;
-
-/** A session as its project lists it. */
-export interface SessionSummary {
-  key: string;
-  name: string;
-  color: string;
-  updated_at: number;
-  web_url: string;
-}
-
-/** A project with its sessions (`list_projects`, `list_sessions`). */
-export interface ProjectSummary {
-  id: string;
-  name: string;
-  updated_at: number;
-  sessions: SessionSummary[];
-}
-
-/** A state in a project's history: what changed (keys), by whom, when. */
-export interface HistoryState {
-  hash: string;
-  parent: string | null;
-  change: string[];
-  actor: string;
-  time: number;
-}
-
-/** The history of a session's project (`get_history`), newest first. */
-export interface History {
-  project: { id: string; name: string };
-  session: string;
-  head: string;
-  states: HistoryState[];
-  total: number;
-  leaves: string[];
-  sessions: { key: string; name: string; color: string; head: string }[];
-}
-
-export interface FovChange {
-  rev: number;
-  fov: Fov;
-  summary: string;
-}
 
 /** A gateway call made for a tool call, in the log. */
 export interface LogGatewayCall {

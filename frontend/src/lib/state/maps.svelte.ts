@@ -1,5 +1,5 @@
 import type { AnyfieldClient } from "../client/anyfield";
-import type { PhantomChoice, PhantomMaps, ScanGrid } from "../types";
+import type { PhantomChoice, PhantomMaps, ScanGrid, ViewVolume } from "../types";
 
 /**
  * The display maps of the chosen phantom (loaded on demand from the gateway, not
@@ -40,4 +40,10 @@ export class MapsLoader {
 export function niftiName(url: string): string {
   const last = url.split("/").pop() || "map";
   return /\.nii(\.gz)?$/.test(last) ? last : `${last}.nii.gz`;
+}
+
+/** The map of `property` (else the first one, PD) as a volume for the viewer. */
+export function mapsVolume(maps: PhantomMaps | null, property: string): ViewVolume | null {
+  const p = maps?.properties.find((x) => x.key === property) ?? maps?.properties[0];
+  return p ? { id: p.url, url: p.url, name: niftiName(p.url), range: p.range, label: p.label, unit: p.unit } : null;
 }

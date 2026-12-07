@@ -25,7 +25,7 @@
   import FileList from "../files/FileList.svelte";
   import RefreshButton from "../RefreshButton.svelte";
   import ToolFrame from "../ToolFrame.svelte";
-  import PhantomPreview from "./PhantomPreview.svelte";
+  import NiftiViewer from "../viewer/NiftiViewer.svelte";
   import TissueMenu from "./TissueMenu.svelte";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
@@ -192,7 +192,7 @@
       </Collapsible.Trigger>
       <Collapsible.Content class="mt-2">
         <!-- Only rendered while open: folded, the preview loads nothing -->
-        {#if previewOpen}<ToolFrame name="phantom_preview"><PhantomPreview {sel} /></ToolFrame>{/if}
+        {#if previewOpen}<ToolFrame name="nifti_viewer"><NiftiViewer {sel} /></ToolFrame>{/if}
       </Collapsible.Content>
     </Collapsible>
   {/if}

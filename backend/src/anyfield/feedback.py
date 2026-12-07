@@ -33,6 +33,7 @@ from .auth import current_user
 from .calllog import CallLog, matches
 from .models import Project, Session
 from .projects import Projects, current_actor
+from .scanner import mask
 
 log = logging.getLogger(__name__)
 
@@ -100,10 +101,11 @@ def new_entry(
         "user": user,
         "actor": actor,
     }
+    # Secrets (the scanner token) stay out of it
     if context is not None:
-        entry["context"] = cut(context, MAX_CONTEXT)
+        entry["context"] = cut(mask(context), MAX_CONTEXT)
     if snapshot is not None:
-        entry["snapshot"] = cut(snapshot, MAX_SNAPSHOT)
+        entry["snapshot"] = cut(mask(snapshot), MAX_SNAPSHOT)
     return entry
 
 

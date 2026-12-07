@@ -9,7 +9,8 @@
     "build": "pnpm i18n && vite build && node scripts/build-apps.mjs",
     "check": "pnpm i18n && svelte-check --tsconfig ./tsconfig.json",
     "test": "pnpm i18n && vitest run",
-    "licenses:md": "node scripts/licenses.mjs"
+    "licenses:md": "node scripts/licenses.mjs",
+    "gen": "node scripts/gen-types.mjs"
   },
   "devDependencies": {
     "@inlang/paraglide-js": "3.2.2",
@@ -20,8 +21,11 @@
     "@tailwindcss/forms": "^0.5.11",
     "@tailwindcss/typography": "^0.5.20",
     "@tailwindcss/vite": "^4.3.5",
+    "@testing-library/svelte": "^5.4.2",
     "@tsconfig/svelte": "^5.0.9",
     "@types/node": "^22.20.5",
+    "jsdom": "^31.0.1",
+    "json-schema-to-typescript": "^16.0.0",
     "svelte": "^5.57.3",
     "svelte-check": "^4.7.8",
     "tailwindcss": "^4.3.5",
@@ -41,6 +45,7 @@
     "@codemirror/view": "^6.43.15",
     "@modelcontextprotocol/ext-apps": "^2.0.4",
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "@mrx-org/bifti": "^0.1.0",
     "@niivue/niivue": "^0.69.0",
     "codemirror": "^6.0.2",
     "dockview": "8.10.0",

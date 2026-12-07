@@ -66,12 +66,15 @@ Verlauf), `app` und `instance` (welche anyfield-App, welche Seite), `ms`, `rev`,
 - Die Session eines Aufrufs ist sein `session_key`, sonst die Session, die die aufrufende
   Seite oder App zeigt: Frontend schickt sie in `_meta` mit (`anyfield/session`, dazu
   `anyfield/tool`, `anyfield/instance`; `CallContext` in `src/lib/client/transport.ts`).
+- Geheimnisse stehen nie im Log: jeder Wert unter dem Schlüssel `token` (der Scanner-Token
+  einer Konfiguration, in `args` von `patch_state` wie in den Gateway-Aufrufen) wird `***`
+  (`scanner.mask`); ebenso im Snapshot und Kontext eines Feedbacks.
   So landen auch Aufrufe ohne Key im Log, z. B. `get_phantom_maps`. Ohne Session wird nichts
   geloggt. Im Web-Workspace teilen sich die Panels eine Seite: welches Panel einen
   `patch_state` auslöste, zeigt nur `change`.
 - Derselbe Aufruf kurz hintereinander (gleiches Tool, Akteur, Instanz, Ergebnis, < 5 s) ist
   ein Eintrag mit `count`: ein FOV-Ziehen ist eine Zeile. Polls fehlen (`get_state` mit
-  `known_rev`, `get_history` aus der UI, das Log selbst).
+  `known_rev`, `get_history`, `get_measurement` und `list_measurements` aus der UI, das Log selbst).
 - **Ereignisse** ohne Tool-Aufruf meldet die UI mit `log_event` (`error`, `warning`, `info`,
   `action`): nicht abgefangene Fehler im Browser, Karten, die NiiVue nicht laden konnte, der
   Wechsel der Ebene im Viewer (`src/lib/events.ts`, `report()`; höchstens 30 pro Minute).
@@ -129,11 +132,12 @@ Der Text ist Markdown und bleibt englisch (Rechtstext, wie in v3):
 | Zustand | `get_state` (`at`: ein früherer Zustand), `patch_state` (JSON Merge Patch), `open_state` (JSON-Editor) |
 | Dateien | `list_user_files`, `create_file_upload_url`, `open_file_upload`, `open_file_list`, `open_file_manager` |
 | FOV-Planer | `set_fov`, `move_fov`, `rotate_fov`, `open_fov_planner`, `open_fov_viewer` |
-| Phantom (BIfTI) | `list_phantom_collections`, `list_phantoms`, `list_phantom_tissues`, `select_phantom`, `set_phantom_property`, `get_phantom_maps`, `open_phantom_browser`, `open_phantom_preview` |
+| Phantom (BIfTI) | `list_phantom_collections`, `list_phantoms`, `list_phantom_tissues`, `select_phantom`, `set_phantom_property`, `get_phantom_maps`, `get_phantom_zip`, `open_phantom_browser`, `open_nifti_viewer` |
 | Einstellungen | `get_user_settings`, `set_user_settings` (pro Nutzer, siehe unten) |
 | Log | `get_session_log`, `log_event`, `open_log_viewer` (siehe oben) |
 | Feedback | `send_feedback`, `open_feedback` (auch Workspace-Panel `feedback`; siehe oben) |
 | Workspace | `open_workspace` (Anordnung im Zustandsfeld `layout`, geändert mit `patch_state`) |
+| Messen | `run_measurement`, `get_measurement`, `list_measurements`, `cancel_measurement`, `apply_measurement_protocol`, `open_scanner`, `open_scanner_config` (siehe unten) |
 | Sequenz | `list_sequence_sources`, `get_default_sequence_sources`, `list_sequences`, `get_sequence_params`, `get_sequence_code`, `select_sequence`, `open_sequence_browser`, `open_protocol` (alles vom Gateway, siehe unten) |
 
 Der Session-Zustand ist ein kleines JSON nur mit der Auswahl, keine Daten:
@@ -146,7 +150,12 @@ Der Session-Zustand ist ein kleines JSON nur mit der Auswahl, keine Daten:
   "fov": { "center_mm": [0, 0, 10], "rotation_deg": [0, 0, 20], "size_mm": [220, 220, 60] },
   "matrix": [128, 128, 1],
   "sequence": { "source": "anyseq", "type": "py", "url": "https://…/gre_seq.py", "name": "gre_seq.py", "func": "seq_gre", "params": { "TE": 0.005 } },
-  "layout": null
+  "layout": null,
+  "scanner": {
+    "config": { "name": "Simulation", "mode": "simulate" },
+    "configs": { "Dry-Run": { "mode": "dry_run" }, "Simulation": { "mode": "simulate" } }
+  },
+  "measurements": []
 }
 ```
 
@@ -225,6 +234,79 @@ damit dieselbe Wahl denselben Code meint; ändert sich die Quelle, hat dieselbe 
 neue `url`. `select_sequence` nimmt ohne `func` die einzige Funktion einer Datei; eine Datei,
 die das Gateway nicht lesen kann, steht mit `error` in der Liste und ist nicht wählbar.
 
+**Messen** (`measurements.py`, Konfigurationen in `scanner.py`, Tools in
+`measure_tools.py`): `scanner.config` ist die aktive Konfiguration (`name`, `mode` und
+Einstellungen), `scanner.configs` die gespeicherten (Name → Einstellungen; Standard
+„Dry-Run“ und „Simulation“, aktiv „Simulation“). Ausgewählt ist ein Eintrag, wenn
+`configs[config.name]` dieselben Einstellungen hat wie `config` (`scanner.selected`),
+sonst ist `config` eine ungespeicherte Änderung. `mode`: `dry_run` (Sequenz bauen,
+Protokoll exportieren), `simulate` (rapisim, Rekonstruktion), `mrzero` und `seq_check`
+(vorgesehen, nicht ausführbar), `measure` (am Scanner: `token` ist der Scanner-Token des
+Gateways, `scanner` nur ein angezeigter Name). `run_measurement` ruft die Pipeline
+`measure` des Gateways mit Phantom, Geweben, FOV, Matrix und Sequenz des Zustands (`scanner.measure_args`; `anyfield` ist
+der Zustand fürs Protokoll, ohne Token). Mit `session_key` steht die Messung in
+`measurements` (`id`, `mode`, `config`, `status` running/done/failed/cancelled,
+`started_at`, `ended_at`, `node`: der gemessene Zustand im Verlauf, er ist das
+Protokoll; `files`: Ergebnisse im CAS nach Rolle `seq`, `protocol`, `phantom`, `signal`,
+`reco_npy`, `reco_magnitude`, `reco_phase`; `warnings`; `error`). Geschrieben wird
+zweimal, jeweils als eigener Knoten (nie zusammengefasst): beim Start (`running`) und
+beim Ende. Dazwischen pollt die UI `get_measurement` bzw. `list_measurements` (alle paar
+Sekunden), ohne dass etwas geschrieben wird; der Poll, der das Ende sieht, schreibt es,
+aber nur, wenn die Messung im aktuellen Zustand der Session noch `running` ist (nach
+einem Undo vor ihren Start nicht; ein Redo dorthin holt es beim nächsten Poll nach). Ein
+Dry-Run läuft im Aufruf selbst: ein Schreiben, schon fertig. Ohne Session gibt es nur den
+Datensatz; `run_measurement` nimmt dann `state` (wie `get_state`), und
+`list_measurements` zeigt die Messungen der App-Instanz (`_meta` `anyfield/instance`).
+Ergebnisse kommen zusätzlich als Resource-Links (CAS-URLs des Gateways) in den Chat.
+
+**Am Scanner** (`measure`): `run_measurement` ruft `measure` mit `mode: "measure"` und dem
+Token als Gateway-Argument `scanner`; das baut Sequenz und Protokoll und reiht einen
+Scan-Job ein (Start: `running` mit `job`, `seq`, `protocol`). Kein Hintergrund-Job: der
+Poll (`get_measurement`, `list_measurements`) fragt das Gateway selbst (`measure_result`
+mit `wait: 0`, FOV und Matrix aus dem Datensatz), je Messung höchstens alle 2,5 s
+(`POLL_S`, Zeitstempel im Datensatz). Den Zwischenstand (queued, measuring, …) liefern
+die Polls als `progress` (`{status, message}`, bei `list_measurements` nach Messungs-ID),
+er kommt nicht in den Zustand. `done` bringt `signal`, `kspace`, `reco_*`; `cancelled`
+endet als `cancelled`, `failed` und `expired` als `failed`; 10 Fehler in Folge beim
+Nachfragen (unbekannter Job) ebenso. `cancel_measurement` ruft `scan_cancel`. Der Token
+steht nur in der Konfiguration: im Log (auch als Gateway-Argument) und in Fehlertexten
+maskiert, nie im Datensatz, in der Messung oder im Protokoll.
+
+`apply_measurement_protocol` übernimmt das Protokoll einer Messung: Phantom, Gewebe,
+FOV, Matrix, Sequenz (mit Parametern) und die Konfiguration, mit der sie lief, als
+`<Konfiguration>@<Sequenz>` (ungespeichert), als **neue Änderung** auf den aktuellen
+Zustand (kein `goto_state`; Messungen, Layout und gespeicherte Konfigurationen bleiben).
+Mit Session kommt das Protokoll aus dem Knoten `node`; ohne aus dem Datensatz der
+Messung (dort ohne Scanner-Token), und der Aufrufer setzt es selbst in seinen Zustand.
+
+Die **Scanner-Konfiguration** (`scanner_config`, `open_scanner_config`) zeigt zuerst, fest,
+die aktive Konfiguration mit ihrem Formular (Name, Modus, bei `measure` Scanner und Token
+als Passwortfeld; `mrzero` und `seq_check` ausgegraut), darunter die gespeicherten: ein Klick
+macht eine zur aktiven, der Mülleimer löscht sie (nach Rückfrage), „+“ legt eine neue an.
+Gespeichert wird immer unter dem Namen im Feld; gibt es ihn schon (mit anderen
+Einstellungen), warnt ein Ausrufezeichen, dass Speichern ihn überschreibt. Umbenennen:
+unter dem neuen Namen speichern, den alten löschen. „Speichern“ ist nur aktiv, wenn die
+aktive Konfiguration nicht schon gespeichert ist. Der **Scanner** (`scanner`,
+`open_scanner`) startet eine Messung mit der aktiven Konfiguration (Dropdown: die
+gespeicherten; Zahnrad: Scanner-Konfiguration über `openTool`) und listet die Messungen,
+neueste zuerst, mit Icon des Modus und Status; solange eine läuft, pollt er alle 2 s
+`list_measurements` (über `activity.poll`). Je Messung: Abbrechen (laufend), „Protokoll
+übernehmen“ (`apply_measurement_protocol`), Sequenzansicht (kommt später) und die Downloads
+`.seq`, `.py` und `.nii.gz` (was da ist). „Bild anzeigen“ öffnet den NIfTI-Viewer
+mit URL und Dateinamen der Magnitude-Rekonstruktion (`RECO_TOOL` in `src/lib/measure.ts`,
+über `openTool`; in einer einzelnen MCP App als Bitte in den Chat). Ohne Session zeigt er die Messungen der App und schreibt sie in den Kontext
+des Chats; `open_scanner` nimmt dann `state` wie `run_measurement`. Helfer (Auswahl,
+Patches, Downloads): `src/lib/measure.ts`.
+
+Jede Messung hat einen Datensatz `mr:<id>` im Modal Dict `anyfield-measurements` (alle
+Container sehen ihn). Die Simulation läuft im Gateway synchron (Minuten); auf Modal
+nicht als Task im Web-Container: Polls landen bei zustandslosem HTTP in irgendeinem
+Container, und ein Container ohne Requests wird nach `scaledown_window` gestoppt, samt
+seinen Tasks. Stattdessen startet `run_measurement` die Modal-Funktion `measure_job`
+(`runner.ModalRunner`, eigener Container, `timeout` 1 h) mit dem Gateway-Token des
+Aufrufers; jeder Container fragt ihr Ergebnis über die `FunctionCall`-ID ab. Der
+Testserver und die Tests nehmen einen asyncio-Task (`runner.TaskRunner`).
+
 Der **Workspace** (`workspace`, `open_workspace`) zeigt mehrere Tools in Panels
 ([dockview](https://dockview.dev)): als Reiter gestapelt, nebeneinander oder
 untereinander. Der Nutzer zieht Reiter und Trennlinien, schließt Panels und fügt Tools
@@ -250,16 +332,37 @@ wenn das Ziehen fertig ist; ein anderswo geändertes Layout baut die Panels neu 
 bietet er Vollbild an, wo der Host es kann. Die Workspace-App enthält alle Tools und ist
 die größte App (etwa 1,2 MB gzip); die einzelnen Apps importieren nur ihr Tool.
 
-Tools lassen sich verschachteln: Der Phantom-Browser enthält die Phantom-Vorschau
-(`open_phantom_preview`) zum Aufklappen. Zugeklappt (Standard, pro Gerät) wird sie nicht
+Ein Tool öffnet ein anderes über `Transport.openTool(tool, options)` (bzw.
+`client.openTool`): Im Workspace (Website, Workspace-App) kommt ein Panel dieses Tools
+mit denselben Optionen nach vorn, sonst wird es als Reiter im aktiven Bereich eingefügt.
+Eine einzelne MCP App ohne Workspace bittet stattdessen die KI im Chat darum („Open the
+<tool> tool: call open_<tool> with {…}“, mit dem Session-Key).
+
+Tools lassen sich verschachteln: Der Phantom-Browser enthält den NIfTI-Viewer mit dem
+Phantom (`open_nifti_viewer`) zum Aufklappen. Zugeklappt (Standard, pro Gerät) wird sie nicht
 gerendert und lädt keine Karten; so lässt sich das Phantom einer Session z. B. vom Handy
 aus wechseln, ohne es dort zu laden.
 
-`open_phantom_preview` ohne Session ist ein schneller Blick auf ein beliebiges Phantom:
-Die KI gibt `collection` und `phantom` an (Pflicht), optional `property` und `tissues` zum
-Start. Mit Session zeigt es Phantom und Ansicht der Session, die anderen Argumente
-entfallen. Im Test-Host werden weitere Query-Parameter zu Tool-Argumenten, z. B.
-`/dev/app-host.html?tool=open_phantom_preview&collection=endres-brainweb-001&name=subj04-3T-1mm.json&property=T1`.
+Der **NIfTI-Viewer** (`nifti_viewer`, `open_nifti_viewer`, bis Schema 3 „Phantom-Vorschau“
+`phantom_preview`) zeigt ein Volumen groß, mit Ebene. Was, legen seine Optionen fest (fest
+je Panel, nicht im Viewer wählbar; `NiftiViewerOptions` in `layout.py`):
+
+- ohne Optionen das Phantom der Session, seine Gewebe im Browser zusammengestellt, mit
+  Auswahl der Eigenschaft;
+- `grid: "fov"`: das Phantom auf dem geplanten Scan-Raster (`fov`, `matrix`, vom Gateway
+  resliced; so im FOV-Planer);
+- `url` (und `title`): ein beliebiges NIfTI, z. B. eine Rekonstruktion im CAS,
+  `<gateway>/files/<hash>`. Panel im Workspace:
+  `{"tool": "nifti_viewer", "options": {"url": "https://mcp.anyfield.net/files/<hash>", "title": "reco-nufft-magnitude.nii.gz"}}`,
+  im Chat `open_nifti_viewer(url=…, title=…)` mit oder ohne Session. Endet `title` auf
+  `.nii`/`.nii.gz`, sagt er NiiVue das Format (sonst gilt `.nii.gz`).
+
+Ohne Session ist `open_nifti_viewer` ein schneller Blick auf ein beliebiges Phantom: Die
+KI gibt `collection` und `name` (oder `sha256`) an, optional `property` und `tissues` zum
+Start, oder eine `url`. Mit Session zeigt es Phantom und Ansicht der Session; `collection`,
+`name`, `sha256`, `property`, `tissues` entfallen. Im Test-Host werden weitere
+Query-Parameter zu Tool-Argumenten, z. B.
+`/dev/app-host.html?tool=open_nifti_viewer&collection=endres-brainweb-001&name=subj04-3T-1mm.json&property=T1`.
 
 anyfield hält keine Phantomdaten. Katalog und Karten liefern die bifti-Tools des
 MRX-Gateways (`bifti_list_collections`, `bifti_list_phantoms`,
@@ -271,12 +374,31 @@ Karten auf dem geplanten Scan-Raster (Reslicing); das FOV wird dafür aus dem
 Scanner-Rahmen der Karten in den RAS+-Rahmen des Phantoms zurückgedreht. Der FOV-Planer
 zeigt so die Vorschau im FOV.
 
+`get_phantom_zip` liefert das Phantom selbst als bifti-`.zip` mit allen Geweben, auf
+seinem Raster, vergröbert auf höchstens `max_voxels` Voxel (Standard 300 000: BrainWeb
+1 mm kommt mit 3 mm, ein paar MB). Das Raster kommt aus `bifti_get_property_maps` mit
+`max_voxels` (`affine_phantom`, `shape`), das Zip aus `bifti_get_phantom` mit diesem
+`grid`. Der Browser lädt es und stellt die Gewebe selbst zusammen: Ein Web Worker
+(`src/lib/volume/`, einer je Seite, mit [`@mrx-org/bifti`](https://github.com/mrx-org/bifti-phantoms/tree/main/typescript),
+`loadPhantomFromZip`) rechnet für die gewählten Gewebe (`tissues`) und die Eigenschaft
+(`view.property`) die Karte wie `bifti_get_property_maps`: PD als Summe der Dichten,
+die anderen dichtegewichtet (Σρᵢpᵢ / Σρᵢ, unendlich zählt 0), B1± als Betrag des
+Kanalmittels; Fenster 2./98. Perzentil, wo Gewebe ist. Das Ergebnis geht als NIfTI im
+Speicher (Scanner-Rahmen, wie die Karten) an den Viewer. Ein Gewebe-Klick braucht so
+keinen Gateway-Aufruf. Wo kein Worker startet (Sandbox), rechnet die Seite selbst.
+NIfTI-Viewer und visueller FOV-Planer nutzen das; die Vorschau auf dem FOV-Raster
+(FOV-Planer) lässt weiter das Gateway reslicen (`get_phantom_maps` mit `fov`).
+
+Den bifti-Leser liefert das npm-Paket `@mrx-org/bifti` (Quelle: `typescript/` in
+bifti-phantoms).
+
 FOV-Planung sind zwei Tools: der **FOV-Planer** (`fov_planner`) mit Slidern für Position,
 Rotation, Größe und Matrix (eine Affine mit Raster) und oben, zum Aufklappen, der
-Phantom-Vorschau auf diesem Raster („Vorschau - Resampled“); und der **visuelle
+Phantom-Vorschau auf diesem Raster („Vorschau - Resampled“, der NIfTI-Viewer mit `grid: "fov"`); und der **visuelle
 FOV-Planer** (`fov_viewer`, `open_fov_viewer`), das Phantom mit der FOV-Box, breit im
 2×2-Raster, schmal eine Ebene mit Auswahl-Dropdown. Beide nutzen denselben Viewer-Baustein
-wie die Phantom-Vorschau (`PhantomViewer`).
+wie der NIfTI-Viewer: den Viewer-Kern `VolumeViewer` (NiiVue, ein Volumen aus einer
+URL oder im Speicher, Ebene, Histogramm mit Fensterung, FOV-Box).
 
 Im visuellen Planer wird die Box in den 2D-Ansichten mit der Maus bearbeitet (Strg oder
 Cmd): ziehen verschiebt die Box mit der Maus in der Ebene der Ansicht (sie bleibt dort
@@ -336,7 +458,9 @@ backend/   Python (uv), FastMCP, Modal
   src/anyfield/store.py      Modal Dict + Volume (Dict-Einträge verfallen nach 7 Tagen)
   src/anyfield/migrations.py Migrationen gespeicherter Sessions (Schema-Versionen)
   src/anyfield/projects.py   Projekte, Sessions, Schreibpfad mit Verlauf (Undo, Redo, Abzweigen)
-  src/anyfield/history.py    Hash, geänderte Schlüssel, Zusammenfassen (rein)
+  src/anyfield/project_tools.py  Projekt- und Session-Tools (dünn, Logik in projects.py)
+  src/anyfield/history.py    Hash, geänderte Schlüssel, Zusammenfassen, Baum für get_history (rein)
+  src/anyfield/history_tools.py  Verlaufs-Tools (get_history, undo, redo, goto_state, open_history)
   src/anyfield/calllog.py    Log der Aufrufe: Middleware, Speicher (Chunks), Lesen mit Cursor
   src/anyfield/log_tools.py  Log-Tools (lesen, Ereignis, Log Viewer)
   src/anyfield/cache.py      Cache der Gateway-Antworten (letzte bekannte im Modal Dict), `_meta` Frische
@@ -345,20 +469,30 @@ backend/   Python (uv), FastMCP, Modal
   src/anyfield/phantom_tools.py  Phantom-Tool
   src/anyfield/sequences.py  Sequenz-Quellen, Dateien und Parameter vom Gateway
   src/anyfield/seq_tools.py  Sequenz-Tool
+  src/anyfield/scanner.py    Scanner-Konfigurationen, Argumente der Pipeline `measure`, Maskieren
+  src/anyfield/measurements.py  Messungen: Start, Poll, Ende in den Zustand
+  src/anyfield/runner.py     Wo der lange Gateway-Aufruf läuft (Modal-Funktion, lokal Task)
+  src/anyfield/measure_tools.py  Mess-Tools (dünn)
   src/anyfield/layout.py     Workspace-Layout: Prüfung und Normierung
+  src/anyfield/views.py      Form der Tool-Ergebnisse, die das Frontend liest (für die Typen)
+  src/anyfield/schema.py     JSON-Schema der Modelle für `pnpm gen`
   src/anyfield/file_tools.py     Datei-Tools (Upload, Liste, Download über das Gateway)
   src/anyfield/modal_app.py  Deployment
 frontend/  Svelte 5, TypeScript, Vite, NiiVue, Skeleton (UI), Lucide (Icons)
+  src/lib/generated/         Erzeugt (`pnpm gen`): TypeScript-Typen der Backend-Modelle
   src/lib/client/            Transport: MCP-HTTP (Web), MCP App, Mock; Browser-Cache (cache.ts)
   src/lib/state/             Selection: SessionStore (Polling, optimistisch) oder LocalSelection;
                              Resource (Cache + Neuladen), ServerStatus
   src/lib/components/fov/    FOV-Planer (Slider) und visueller FOV-Planer
-  src/lib/components/phantom/  Phantom-Browser, Phantom-Vorschau, Viewer-Baustein PhantomViewer
+  src/lib/components/phantom/  Phantom-Browser
+  src/lib/components/viewer/   NIfTI-Viewer, Viewer-Kern VolumeViewer (NiiVue), Histogramm, Auswahl der Eigenschaft
+  src/lib/volume/            Gewebe zusammenstellen (Web Worker, @mrx-org/bifti), NIfTI im Speicher
   src/lib/components/session/  Zustands-Editor (JSON, Tool `state`)
   src/lib/components/history/  History-Tool (Graph aus src/lib/history.ts)
   src/lib/components/log/    Log Viewer (Helfer in src/lib/log.ts, Ereignisse aus src/lib/events.ts)
   src/lib/components/files/    Datei-Upload, Dateiliste, Dateimanager
   src/lib/components/sequence/ Sequenz-Browser
+  src/lib/components/scanner/  Scanner und Scanner-Konfiguration (Helfer in src/lib/measure.ts)
   src/lib/components/workspace/ Workspace (dockview), Verzeichnis der Tools in src/lib/tools.ts,
                              Layout ↔ dockview in src/lib/layout.ts
   src/web/                   Web-App
@@ -367,6 +501,27 @@ frontend/  Svelte 5, TypeScript, Vite, NiiVue, Skeleton (UI), Lucide (Icons)
                              (scripts/build-apps.mjs, alle Einstiege)
   dev/app-host.html          Test-Host für die MCP App
 ```
+
+## Typen aus dem Backend
+
+Die TypeScript-Typen des Session-Zustands und der Tool-Ergebnisse, die das Frontend
+liest (Session, Projekt mit Sessions, Verlauf, FOV-Änderung), kommen aus den
+Pydantic-Modellen des Backends (`models.py`, `views.py`). Nach einer Änderung dieser
+Modelle in `frontend/`:
+
+```sh
+pnpm gen
+```
+
+Das ruft `uv run python -m anyfield.schema` im Backend auf (JSON-Schema im Modus
+„serialization“: so, wie die Tools es liefern; jedes Feld des Zustands ist da) und
+schreibt mit `json-schema-to-typescript` `src/lib/generated/backend.ts`. Die Datei
+wird eingecheckt und nie von Hand geändert; CI prüft, dass sie aktuell ist.
+`src/lib/types.ts` benennt die Typen so, wie das Frontend sie nutzt (z. B.
+`CatalogPhantom`, `Session`), lockert, was das Frontend selbst baut (`func` und
+`params` einer gewählten Sequenz, das Workspace-Layout), und enthält den Rest
+(Daten vom Gateway, Log). Die Tools bauen ihre Ergebnisse weiter als Dicts;
+`tests/test_views.py` prüft sie gegen `views.py`.
 
 ## Cache und Serverstatus
 
@@ -474,6 +629,11 @@ fehlen): v2 → v3 macht aus jeder Session ein Projekt (ID = alter Key, so bleib
 `o:<owner>` gültig) mit dem Zustand als Wurzelknoten und eine Session `default` unter dem
 alten Key; alte Links bleiben gültig. Im Layout heißt das Tool `session` jetzt `state`.
 
+v3 → v4: Im Layout heißt `phantom_preview` jetzt `nifti_viewer`. Der Schritt ändert nur den
+Zustand und steht darum auch in `STATE_STEPS`: Die Knoten des Verlaufs (`n:…`, unveränderlich,
+über ihren Hash adressiert) werden nicht umgeschrieben, sondern beim Lesen migriert
+(`migrate_node_json`, Undo, Redo, `goto_state`).
+
 Beim Start jedes Containers (`modal_app.web`) schreibt `migrate_modal_store` alle
 Sessions in Dict und Volume auf die aktuelle Version um. Ein Marker im Dict
 (`meta:schema_version`) lässt spätere Starts das überspringen; laufen mehrere Container
@@ -488,7 +648,7 @@ cd frontend && pnpm install && pnpm build      # dist/ wird vom Backend ausgelie
 cd backend && uv run pytest                    # Tests
 cd backend && uv run -m anyfield               # Testserver im Speicher, ohne Login (Nutzer "dev")
 cd frontend && pnpm dev                        # Web-App mit Hot Reload, Proxy auf den Testserver
-# MCP App testen: http://localhost:5173/dev/app-host.html[?key=<session key>][&tool=open_phantom_browser|open_phantom_preview]
+# MCP App testen: http://localhost:5173/dev/app-host.html[?key=<session key>][&tool=open_phantom_browser|open_nifti_viewer]
 ```
 
 Der Testserver ist nur für Tests und Frontend-Entwicklung; betrieben wird nur auf Modal.

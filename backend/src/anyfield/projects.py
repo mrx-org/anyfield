@@ -15,6 +15,7 @@ import logging
 import time
 from collections import defaultdict
 from collections.abc import Awaitable, Callable
+from typing import Any
 
 from fastmcp.exceptions import ToolError
 from fastmcp.server.dependencies import get_context
@@ -29,7 +30,44 @@ from .store import SessionStore
 log = logging.getLogger(__name__)
 
 DEFAULT_SESSION = "default"
+MAX_PROJECTS_PER_USER = 200
 Check = Callable[[State, State], Awaitable[State]]
+
+
+def session_view(s: Session, base_url: str, project: Project | None = None) -> dict[str, Any]:
+    """A session as the tools return it: with its project (and its name if known),
+    its state and the link to open it in the browser."""
+    return {
+        "key": s.key,
+        "name": s.name,
+        "color": s.color,
+        "project": {"id": s.project, "name": project.name} if project else {"id": s.project},
+        "head": s.head,
+        "rev": s.rev,
+        "updated_at": s.updated_at,
+        "state": s.state.model_dump(),
+        "web_url": f"{base_url}/s/{s.key}",
+    }
+
+
+def project_summary(p: Project, base_url: str) -> dict[str, Any]:
+    """A project with its sessions, most recently changed first (list_projects, list_sessions)."""
+    sessions = sorted(p.sessions.items(), key=lambda kv: kv[1].updated_at, reverse=True)
+    return {
+        "id": p.id,
+        "name": p.name,
+        "updated_at": p.updated_at,
+        "sessions": [
+            {
+                "key": k,
+                "name": r.name,
+                "color": r.color,
+                "updated_at": r.updated_at,
+                "web_url": f"{base_url}/s/{k}",
+            }
+            for k, r in sessions
+        ],
+    }
 
 
 def current_actor() -> str:
@@ -117,6 +155,54 @@ class Projects:
                 await self.store.put_project(project)
         return project
 
+    # --- projects of a user (login) -------------------------------------------
+
+    async def owned_projects(self, user_id: str) -> list[Project]:
+        """The user's projects, each with a session, most recently changed first."""
+        found = [
+            p for p in [await self.store.get_project(i) for i in await self.store.owned_by(user_id)] if p
+        ]
+        found = [await self.ensure_session(p) for p in found]
+        found.sort(key=lambda p: p.updated_at, reverse=True)
+        return found
+
+    async def create_owned(self, name: str, user_id: str) -> tuple[Project, Session]:
+        """A new project of the user (at most MAX_PROJECTS_PER_USER) with its session."""
+        ids = await self.store.owned_by(user_id)
+        if len(ids) >= MAX_PROJECTS_PER_USER:
+            raise ToolError(f"At most {MAX_PROJECTS_PER_USER} projects per user. Delete some first.")
+        project, session = await self.create_project(name.strip() or "New project", user_id)
+        await self.store.set_owned_by(user_id, [*ids, project.id])
+        return project, session
+
+    async def owned(self, project_id: str, user_id: str) -> Project:
+        """The project, if the user owns it."""
+        project = await self.project(project_id)
+        if project.owner != user_id:
+            raise ToolError("Only the owner of a project may rename or delete it.")
+        return project
+
+    async def rename_project(self, project_id: str, user_id: str, name: str) -> Project:
+        async with self.lock(project_id):
+            project = await self.owned(project_id, user_id)
+            project.name = name.strip() or project.name
+            project.updated_at = time.time()
+            await self.store.put_project(project)
+        return project
+
+    async def delete_owned(
+        self, project_id: str, user_id: str, also: Callable[[Project], Awaitable[None]]
+    ) -> Project:
+        """Delete a project of the user with its states and sessions; `also` removes
+        what else belongs to it (e.g. its log)."""
+        async with self.lock(project_id):
+            project = await self.owned(project_id, user_id)
+            await self.delete_project(project)
+            await also(project)
+            ids = await self.store.owned_by(project.owner)
+            await self.store.set_owned_by(project.owner, [i for i in ids if i != project.id])
+        return project
+
     # --- sessions -------------------------------------------------------------
 
     async def _new_session(self, project: Project, at: str, name: str, state: State | None = None) -> Session:
@@ -177,11 +263,18 @@ class Projects:
     # --- changing the state -----------------------------------------------------
 
     async def change(
-        self, key: str, fn: Callable[[State], State], check: Check, expected_rev: int | None = None
+        self,
+        key: str,
+        fn: Callable[[State], State],
+        check: Check,
+        expected_rev: int | None = None,
+        *,
+        mergeable: bool = True,
     ) -> Session:
         """Apply `fn` to the session's state (validated by `check`) and commit it: a new
         node after the head, or the head replaced (same change by the same actor
-        within MERGE_S, the head a leaf no other session points at)."""
+        within MERGE_S, the head a leaf no other session points at). Not
+        `mergeable`: always a new node (a measurement points at its node)."""
         s = await self.session(key)
         async with self.lock(s.project):
             s = await self.session(key)
@@ -201,7 +294,8 @@ class Projects:
             head = project.nodes.get(s.head)
             others = any(k != key and ref.head == s.head for k, ref in project.sessions.items())
             merge = (
-                head is not None
+                mergeable
+                and head is not None
                 and head.parent is not None
                 and head.actor == actor
                 and head.change == keys

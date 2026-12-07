@@ -35,7 +35,15 @@ export function composePatch<T>(first: T, second: unknown): T {
 /** A state with a patch applied; a removed phantom is the default (null). */
 export function applyPatch(state: State, patch: StatePatch): State {
   const next = mergePatch(state, patch);
-  return { ...next, phantom: next.phantom ?? null, tissues: next.tissues ?? null, sequence: next.sequence ?? null, layout: next.layout ?? null };
+  return {
+    ...next,
+    phantom: next.phantom ?? null,
+    tissues: next.tissues ?? null,
+    sequence: next.sequence ?? null,
+    layout: next.layout ?? null,
+    scanner: next.scanner ?? DEFAULT_STATE.scanner,
+    measurements: next.measurements ?? [],
+  };
 }
 
 export const DEFAULT_STATE: State = {
@@ -46,6 +54,11 @@ export const DEFAULT_STATE: State = {
   matrix: [128, 128, 1],
   sequence: null,
   layout: null,
+  scanner: {
+    config: { name: "Simulation", mode: "simulate" },
+    configs: { "Dry-Run": { mode: "dry_run" }, Simulation: { mode: "simulate" } },
+  },
+  measurements: [],
 };
 
 /** What `phantom: null` stands for (the backend's `DEFAULT_PHANTOM`). */

@@ -4,7 +4,6 @@ the same tools. Session management needs a login, the rest a session key."""
 
 from __future__ import annotations
 
-import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated, Any
@@ -22,19 +21,31 @@ from starlette.routing import Mount
 from starlette.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from . import calllog, feedback, file_tools, log_tools, phantom_tools, seq_tools
+from . import (
+    calllog,
+    feedback,
+    file_tools,
+    history_tools,
+    log_tools,
+    measure_tools,
+    phantom_tools,
+    project_tools,
+    seq_tools,
+)
 from . import fov as fov_ops
 from . import layout as layout_ops
 from . import settings as user_settings
 from .args import ExpectedRev, OptionalSessionKey, SessionKey, Vec3Arg
-from .auth import AuthProvider, make_login_on_demand, require_user
+from .auth import AuthProvider, make_login_on_demand
 from .cache import FreshnessMiddleware
 from .calllog import KV, CallLog, CallLogMiddleware, MemoryKV
 from .file_tools import UserFiles
 from .gateway import GATEWAY_URL, GatewayClient
+from .measurements import Measurements
 from .models import Layout, PhantomChoice, Project, Session, State, Vec3, merge_patch
 from .phantoms import PROPERTY_KEYS, Catalog, PhantomMaps
-from .projects import Projects, current_actor
+from .projects import Projects, current_actor, session_view
+from .runner import Call, Runner, TaskRunner
 from .sequences import SequenceCatalog
 from .status import GatewayStatus
 from .store import SessionStore
@@ -42,7 +53,6 @@ from .store import SessionStore
 FOV_APP_URI = "ui://anyfield/fov-planner.html"
 FOV_VIEWER_APP_URI = "ui://anyfield/fov-viewer.html"
 STATE_APP_URI = "ui://anyfield/state.html"
-HISTORY_APP_URI = "ui://anyfield/history.html"
 WORKSPACE_APP_URI = "ui://anyfield/workspace.html"
 WORKSPACE_DESCRIPTION = (
     "Show anyfield's workspace: several tools in panels (tabs, side by side or one above "
@@ -57,7 +67,6 @@ WORKSPACE_DESCRIPTION = (
     'patch_state {"layout": ...}; without one the arrangement the user ends up with comes back '
     "to the chat. In clients without MCP Apps this returns the state."
 )
-MAX_PROJECTS_PER_USER = 200
 MAX_MATRIX = 1024
 # The page is checked on every load (it names the assets of the current build); the
 # assets have the hash of their content in their name, so they never change.
@@ -80,12 +89,18 @@ def build(
     feedback_box: feedback.FeedbackBox | None = None,
     gateway_cache: KV | None = None,
     gateway_status: GatewayStatus | None = None,
+    measure_kv: KV | None = None,
+    measure_runner: Runner | None = None,
+    measure_call: Call | None = None,
 ) -> FastMCP:
     """`gateway` serves the phantom catalog, CAS phantoms, maps and the user's
     files; tests pass `catalog`, `maps` and `files` instead. `sequences`: the
     sequence sources (tests; else from the gateway). `feedback_box`: where
     send_feedback puts feedback (default: in memory). `gateway_cache`: where the
-    last known catalog answers outlive the container (cache.py; default: memory)."""
+    last known catalog answers outlive the container (cache.py; default: memory).
+    `measure_kv`: the measurements' records (default: memory); `measure_runner`:
+    where a long measurement runs (runner.py; default: a task of this process);
+    `measure_call`: the gateway for measurements (tests; default: `gateway`)."""
     base_url = base_url.rstrip("/")
     # Gateway calls are listed in the log entry of the tool call they are made for
     status = gateway_status or GatewayStatus(gateway.url if gateway else None)
@@ -95,6 +110,10 @@ def build(
     maps = maps or PhantomMaps(call)
     files = files or UserFiles(call, gateway.url if gateway else GATEWAY_URL)
     sequences = sequences or SequenceCatalog(call, store=gateway_cache)
+    if measure_runner is None and (measure_call is not None or gateway is not None):
+        # Untraced: it outlives the tool call that starts it
+        measure_runner = TaskRunner(status.track(gateway.call_tool) if gateway else measure_call)
+    measure_call = calllog.traced(measure_call) if measure_call else call
     mcp = FastMCP(
         "anyfield",
         instructions=(
@@ -121,17 +140,7 @@ def build(
     mcp.add_middleware(FreshnessMiddleware())
 
     def public(s: Session, project: Project | None = None) -> dict[str, Any]:
-        return {
-            "key": s.key,
-            "name": s.name,
-            "color": s.color,
-            "project": {"id": s.project, "name": project.name} if project else {"id": s.project},
-            "head": s.head,
-            "rev": s.rev,
-            "updated_at": s.updated_at,
-            "state": s.state.model_dump(),
-            "web_url": f"{base_url}/s/{s.key}",
-        }
+        return session_view(s, base_url, project)
 
     async def load(key: str) -> Session:
         return await projects.session(key)
@@ -165,198 +174,23 @@ def build(
         return new.model_copy(update={"fov": fov})
 
     async def change(
-        session_key: str, fn: Callable[[State], State], expected_rev: int | None = None
+        session_key: str,
+        fn: Callable[[State], State],
+        expected_rev: int | None = None,
+        *,
+        mergeable: bool = True,
     ) -> Session:
         """Apply `fn` to a session's state (validated) and commit it to the project's
         history (projects.Projects.change)."""
-        return await projects.change(session_key, fn, checked, expected_rev)
+        return await projects.change(session_key, fn, checked, expected_rev, mergeable=mergeable)
 
-    async def owned(project_id: str) -> Project:
-        user = require_user()
-        project = await projects.project(project_id)
-        if project.owner != user.id:
-            raise ToolError("Only the owner of a project may rename or delete it.")
-        return project
+    def html(uri: str, name: str, file: str) -> None:
+        app_html(mcp, uri, name, file, base_url, static_dir)
 
-    def project_summary(p: Project) -> dict[str, Any]:
-        sessions = sorted(p.sessions.items(), key=lambda kv: kv[1].updated_at, reverse=True)
-        return {
-            "id": p.id,
-            "name": p.name,
-            "updated_at": p.updated_at,
-            "sessions": [
-                {
-                    "key": k,
-                    "name": r.name,
-                    "color": r.color,
-                    "updated_at": r.updated_at,
-                    "web_url": f"{base_url}/s/{k}",
-                }
-                for k, r in sessions
-            ],
-        }
+    # --- Projects and their sessions, the history -----------------------------
 
-    # --- Projects (login required, see auth.LOGIN_TOOLS) ----------------------
-
-    @mcp.tool(annotations={"readOnlyHint": True})
-    async def list_projects() -> list[dict[str, Any]]:
-        """List the projects of the logged-in user, most recently changed first, each with
-        its sessions (key, name, color; most recently changed first). A project without
-        a session gets one (`default`, on its newest state)."""
-        user = require_user()
-        found = [p for p in [await store.get_project(i) for i in await store.owned_by(user.id)] if p]
-        found = [await projects.ensure_session(p) for p in found]
-        found.sort(key=lambda p: p.updated_at, reverse=True)
-        return [project_summary(p) for p in found]
-
-    @mcp.tool
-    async def create_project(name: str = "New project") -> dict[str, Any]:
-        """Create a project owned by the logged-in user, with one session `default`.
-        Returns that session: its key opens it and every other tool takes it; anybody
-        who has the key can open and change the session, so it can be shared."""
-        user = require_user()
-        ids = await store.owned_by(user.id)
-        if len(ids) >= MAX_PROJECTS_PER_USER:
-            raise ToolError(f"At most {MAX_PROJECTS_PER_USER} projects per user. Delete some first.")
-        project, session = await projects.create_project(name.strip() or "New project", user.id)
-        await store.set_owned_by(user.id, [*ids, project.id])
-        return public(session, project)
-
-    @mcp.tool
-    async def rename_project(
-        project_id: Annotated[str, Field(description="Project id (list_projects)")], name: str
-    ) -> dict[str, Any]:
-        """Rename a project of the logged-in user."""
-        async with projects.lock(project_id):
-            project = await owned(project_id)
-            project.name = name.strip() or project.name
-            project.updated_at = time.time()
-            await store.put_project(project)
-        return project_summary(project)
-
-    @mcp.tool(annotations={"destructiveHint": True})
-    async def delete_project(
-        project_id: Annotated[str, Field(description="Project id (list_projects)")],
-    ) -> str:
-        """Delete a project of the logged-in user with all its states and sessions: their
-        keys stop working."""
-        async with projects.lock(project_id):
-            project = await owned(project_id)
-            await projects.delete_project(project)
-            await call_log.delete(project.id)
-            ids = await store.owned_by(project.owner)
-            await store.set_owned_by(project.owner, [i for i in ids if i != project.id])
-        return f"Deleted project '{project.name}'."
-
-    # --- Sessions of a project (session key only) -----------------------------
-
-    @mcp.tool(annotations={"readOnlyHint": True})
-    async def list_sessions(session_key: SessionKey) -> dict[str, Any]:
-        """The project of a session and all its sessions (key, name, color), most recently
-        changed first."""
-        s = await load(session_key)
-        return project_summary(await projects.ensure_session(await projects.project(s.project)))
-
-    @mcp.tool
-    async def create_session(
-        session_key: SessionKey,
-        name: Annotated[str | None, Field(description="Name of the new session")] = None,
-        at: Annotated[
-            str | None,
-            Field(description="State (hash from get_history) to start at; default: where this session is"),
-        ] = None,
-    ) -> dict[str, Any]:
-        """Branch off: a new session of the same project that starts at a state of its
-        history and then goes on independently (its own undo/redo). Returns it with
-        its own key."""
-        s = await projects.branch(session_key, at, name)
-        return await full(s)
-
-    @mcp.tool
-    async def rename_session(session_key: SessionKey, name: str) -> dict[str, Any]:
-        """Rename a session."""
-        return await full(await projects.rename_session(session_key, name))
-
-    @mcp.tool(annotations={"destructiveHint": True})
-    async def delete_session(session_key: SessionKey) -> dict[str, Any]:
-        """Delete a session: its key stops working, the states of the project stay.
-        Returns the session to go on with (`next`): the project's most recently changed
-        one, or, if this was the last, a new session `default` on the newest state."""
-        project, nxt = await projects.delete_session(session_key)
-        return {"deleted": session_key, "next": public(nxt, project) if nxt else None}
-
-    # --- History of a session's project ---------------------------------------
-
-    @mcp.tool(annotations={"readOnlyHint": True})
-    async def get_history(
-        session_key: SessionKey,
-        limit: Annotated[
-            int, Field(ge=1, le=5000, description="At most this many states, newest first")
-        ] = 200,
-    ) -> dict[str, Any]:
-        """The tree of states of the session's project, newest first: per state its
-        `hash`, `parent`, `change` (the keys that changed, e.g. fov.center_mm), `actor`
-        and `time`; the `leaves` (ends of branches) and the `sessions` with the state
-        each is at (`head`). This session is `session`. Changes are committed
-        automatically (several of the same change in a row are one state)."""
-        s = await load(session_key)
-        p = await projects.project(s.project)
-        nodes = sorted(p.nodes.items(), key=lambda kv: kv[1].time, reverse=True)[:limit]
-        return {
-            "project": {"id": p.id, "name": p.name},
-            "session": s.key,
-            "head": s.head,
-            "states": [{"hash": h, **n.model_dump()} for h, n in nodes],
-            "total": len(p.nodes),
-            "leaves": p.leaves,
-            "sessions": [
-                {"key": k, "name": r.name, "color": r.color, "head": r.head}
-                for k, r in sorted(p.sessions.items(), key=lambda kv: kv[1].updated_at, reverse=True)
-            ],
-        }
-
-    @mcp.tool
-    async def undo(
-        session_key: SessionKey, steps: Annotated[int, Field(ge=1, le=1000)] = 1
-    ) -> dict[str, Any]:
-        """Undo: move the session back `steps` states in its history. Nothing is lost:
-        redo goes forward again; a change after an undo starts a new branch."""
-        return await full(await projects.undo(session_key, steps))
-
-    @mcp.tool
-    async def redo(
-        session_key: SessionKey, steps: Annotated[int, Field(ge=1, le=1000)] = 1
-    ) -> dict[str, Any]:
-        """Redo: move the session forward `steps` states (at a branch: the one it came
-        back from, else the newest)."""
-        return await full(await projects.redo(session_key, steps))
-
-    @mcp.tool
-    async def goto_state(
-        session_key: SessionKey,
-        state: Annotated[str, Field(description="Hash of a state of the project (get_history)")],
-    ) -> dict[str, Any]:
-        """Move the session to any state of its project's history (other sessions stay)."""
-        return await full(await projects.goto(session_key, state))
-
-    @mcp.tool(app=AppConfig(resource_uri=HISTORY_APP_URI), annotations={"readOnlyHint": True})
-    async def open_history(
-        session_key: SessionKey,
-        sessions: Annotated[
-            bool,
-            Field(
-                description="Let the user switch to another session of the project and branch off. "
-                "False keeps the user on this session, e.g. so that they see what you see"
-            ),
-        ] = True,
-    ) -> dict[str, Any]:
-        """Show the history of the session's project as a tree, the sessions as coloured
-        markers: undo, redo, a click jumps to a state; with `sessions` also switching to
-        another session and branching off. In clients without MCP Apps this returns
-        the session."""
-        return await opened(session_key)
-
-    app_html(mcp, HISTORY_APP_URI, "History", "history-app.html", base_url, static_dir)
+    project_tools.register(mcp, projects, call_log, base_url=base_url, full=full)
+    history_tools.register(mcp, projects, full=full, opened=lambda key: opened(key), app_html=html)
 
     # --- Session state (session key only) ------------------------------------
 
@@ -430,7 +264,7 @@ def build(
         call_log,
         projects,
         opened=lambda key: opened(key),
-        app_html=lambda uri, name, file: app_html(mcp, uri, name, file, base_url, static_dir),
+        app_html=html,
     )
 
     # --- Feedback to the team --------------------------------------------------
@@ -441,7 +275,7 @@ def build(
         projects,
         call_log,
         opened=lambda key: opened(key),
-        app_html=lambda uri, name, file: app_html(mcp, uri, name, file, base_url, static_dir),
+        app_html=html,
     )
 
     # --- Workspace: several tools in panels ---------------------------------
@@ -572,6 +406,14 @@ def build(
         catalog=sequences,
         files=files,
         static_dir=static_dir,
+    )
+
+    measure_tools.register(
+        mcp,
+        Measurements(measure_kv or MemoryKV(), measure_runner, measure_call, projects, change),
+        opened=opened,
+        full=full,
+        app_html=html,
     )
 
     user_settings.register(mcp, store)

@@ -39,7 +39,7 @@
     tool: Component<{ sel: Selection } & Record<string, unknown>>;
     /** What goes back to the chat without a session; none: the tool needs no footer
      * (e.g. the file tools, which talk to the chat themselves). */
-    summary?: (state: State) => string;
+    summary?: (state: State, options: Record<string, unknown>) => string;
   } = $props();
 
   // svelte-ignore state_referenced_locally
@@ -87,14 +87,14 @@
     sel = new LocalSelection(client, initial, (state) => {
       sent = false;
       if (!summary) return;
-      transport.setChatContext(summary(state)).catch(() => {});
+      transport.setChatContext(summary(state, options)).catch(() => {});
     });
   }
 
   async function sendToChat() {
     if (!sel?.state || !summary) return;
     try {
-      await transport.sendToChat(summary(sel.state));
+      await transport.sendToChat(summary(sel.state, options));
       sent = true;
     } catch {
       sent = false;
@@ -161,8 +161,8 @@
       {#key i18n.locale}<div class="min-h-0 min-w-0 flex-1 overflow-y-auto"><Tool {sel} {...options} /></div>{/key}
       {#if !sel.sessionKey && summary}
         <footer class="flex items-center gap-2 border-t border-border bg-panel px-3 py-2 text-xs">
-          <span class="min-w-0 flex-1 truncate text-muted" title={sel.state ? summary(sel.state) : ""}>
-            {sel.state ? summary(sel.state) : ""}
+          <span class="min-w-0 flex-1 truncate text-muted" title={sel.state ? summary(sel.state, options) : ""}>
+            {sel.state ? summary(sel.state, options) : ""}
           </span>
           <button class="btn btn-sm preset-filled-primary-500 shrink-0" onclick={sendToChat}>
             {sent ? m.mcp_sent() : m.mcp_send()}
