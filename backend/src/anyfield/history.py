@@ -14,6 +14,8 @@ import hashlib
 import json
 from typing import Any
 
+from .models import Project, Session
+
 MERGE_S = 5.0
 
 
@@ -50,3 +52,21 @@ def newest(nodes: dict[str, Any], hashes: list[str]) -> str | None:
 def children(nodes: dict[str, Any], parent: str) -> list[str]:
     """The children of a node, oldest first."""
     return sorted((h for h, n in nodes.items() if n.parent == parent), key=lambda h: nodes[h].time)
+
+
+def tree(project: Project, session: Session, limit: int) -> dict[str, Any]:
+    """The project's tree of states as get_history returns it: the newest `limit`
+    states (newest first), the leaves and the sessions with their heads."""
+    nodes = sorted(project.nodes.items(), key=lambda kv: kv[1].time, reverse=True)[:limit]
+    return {
+        "project": {"id": project.id, "name": project.name},
+        "session": session.key,
+        "head": session.head,
+        "states": [{"hash": h, **n.model_dump()} for h, n in nodes],
+        "total": len(project.nodes),
+        "leaves": project.leaves,
+        "sessions": [
+            {"key": k, "name": r.name, "color": r.color, "head": r.head}
+            for k, r in sorted(project.sessions.items(), key=lambda kv: kv[1].updated_at, reverse=True)
+        ],
+    }

@@ -336,7 +336,9 @@ backend/   Python (uv), FastMCP, Modal
   src/anyfield/store.py      Modal Dict + Volume (Dict-Einträge verfallen nach 7 Tagen)
   src/anyfield/migrations.py Migrationen gespeicherter Sessions (Schema-Versionen)
   src/anyfield/projects.py   Projekte, Sessions, Schreibpfad mit Verlauf (Undo, Redo, Abzweigen)
-  src/anyfield/history.py    Hash, geänderte Schlüssel, Zusammenfassen (rein)
+  src/anyfield/project_tools.py  Projekt- und Session-Tools (dünn, Logik in projects.py)
+  src/anyfield/history.py    Hash, geänderte Schlüssel, Zusammenfassen, Baum für get_history (rein)
+  src/anyfield/history_tools.py  Verlaufs-Tools (get_history, undo, redo, goto_state, open_history)
   src/anyfield/calllog.py    Log der Aufrufe: Middleware, Speicher (Chunks), Lesen mit Cursor
   src/anyfield/log_tools.py  Log-Tools (lesen, Ereignis, Log Viewer)
   src/anyfield/cache.py      Cache der Gateway-Antworten (letzte bekannte im Modal Dict), `_meta` Frische
