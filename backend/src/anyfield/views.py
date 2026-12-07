@@ -1,0 +1,94 @@
+"""Shapes of tool results the frontend reads: the tools build plain dicts (their
+output schema stays `object`), these models describe them for the generated
+TypeScript types (schema.py). tests/test_views.py checks the tools against them."""
+
+from __future__ import annotations
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from .models import Fov, State
+
+
+class _View(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class ProjectRef(_View):
+    id: str
+    name: str | None = Field(default=None, description="Left out if the project is unknown")
+
+
+class SessionView(_View):
+    """A session: a named pointer (`head`) into its project's history, with the state there
+    (get_state, patch_state, create_session, every open_* tool with a session, ...)."""
+
+    key: str
+    name: str
+    color: str = Field(description="Its marker colour in the history")
+    project: ProjectRef
+    head: str = Field(description="Hash of the state it is at")
+    rev: int
+    updated_at: float
+    state: State
+    web_url: str
+
+
+class SessionSummary(_View):
+    """A session as its project lists it."""
+
+    key: str
+    name: str
+    color: str
+    updated_at: float
+    web_url: str
+
+
+class ProjectSummary(_View):
+    """A project with its sessions, most recently changed first (list_projects, list_sessions)."""
+
+    id: str
+    name: str
+    updated_at: float
+    sessions: list[SessionSummary]
+
+
+class HistoryState(_View):
+    """A state in a project's history: what changed (keys), by whom, when."""
+
+    hash: str
+    parent: str | None
+    change: list[str]
+    actor: str
+    time: float
+
+
+class HistoryProject(_View):
+    id: str
+    name: str
+
+
+class HistorySession(_View):
+    key: str
+    name: str
+    color: str
+    head: str
+
+
+class History(_View):
+    """The history of a session's project (get_history), newest first."""
+
+    project: HistoryProject
+    session: str
+    head: str
+    states: list[HistoryState]
+    total: int
+    leaves: list[str]
+    sessions: list[HistorySession]
+
+
+class FovChange(_View):
+    """What set_fov, move_fov and rotate_fov return."""
+
+    rev: int
+    fov: Fov
+    summary: str

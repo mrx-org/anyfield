@@ -348,9 +348,12 @@ backend/   Python (uv), FastMCP, Modal
   src/anyfield/sequences.py  Sequenz-Quellen, Dateien und Parameter vom Gateway
   src/anyfield/seq_tools.py  Sequenz-Tool
   src/anyfield/layout.py     Workspace-Layout: Prüfung und Normierung
+  src/anyfield/views.py      Form der Tool-Ergebnisse, die das Frontend liest (für die Typen)
+  src/anyfield/schema.py     JSON-Schema der Modelle für `pnpm gen`
   src/anyfield/file_tools.py     Datei-Tools (Upload, Liste, Download über das Gateway)
   src/anyfield/modal_app.py  Deployment
 frontend/  Svelte 5, TypeScript, Vite, NiiVue, Skeleton (UI), Lucide (Icons)
+  src/lib/generated/         Erzeugt (`pnpm gen`): TypeScript-Typen der Backend-Modelle
   src/lib/client/            Transport: MCP-HTTP (Web), MCP App, Mock; Browser-Cache (cache.ts)
   src/lib/state/             Selection: SessionStore (Polling, optimistisch) oder LocalSelection;
                              Resource (Cache + Neuladen), ServerStatus
@@ -369,6 +372,27 @@ frontend/  Svelte 5, TypeScript, Vite, NiiVue, Skeleton (UI), Lucide (Icons)
                              (scripts/build-apps.mjs, alle Einstiege)
   dev/app-host.html          Test-Host für die MCP App
 ```
+
+## Typen aus dem Backend
+
+Die TypeScript-Typen des Session-Zustands und der Tool-Ergebnisse, die das Frontend
+liest (Session, Projekt mit Sessions, Verlauf, FOV-Änderung), kommen aus den
+Pydantic-Modellen des Backends (`models.py`, `views.py`). Nach einer Änderung dieser
+Modelle in `frontend/`:
+
+```sh
+pnpm gen
+```
+
+Das ruft `uv run python -m anyfield.schema` im Backend auf (JSON-Schema im Modus
+„serialization“: so, wie die Tools es liefern; jedes Feld des Zustands ist da) und
+schreibt mit `json-schema-to-typescript` `src/lib/generated/backend.ts`. Die Datei
+wird eingecheckt und nie von Hand geändert; CI prüft, dass sie aktuell ist.
+`src/lib/types.ts` benennt die Typen so, wie das Frontend sie nutzt (z. B.
+`CatalogPhantom`, `Session`), lockert, was das Frontend selbst baut (`func` und
+`params` einer gewählten Sequenz, das Workspace-Layout), und enthält den Rest
+(Daten vom Gateway, Log). Die Tools bauen ihre Ergebnisse weiter als Dicts;
+`tests/test_views.py` prüft sie gegen `views.py`.
 
 ## Cache und Serverstatus
 

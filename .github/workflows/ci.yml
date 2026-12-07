@@ -36,6 +36,13 @@ jobs:
           uv run ruff format --check src tests
           uv run pytest
 
+      - name: Generated types are up to date
+        working-directory: frontend
+        run: |
+          pnpm gen
+          git diff --exit-code -- src/lib/generated
+          test -z "$(git status --porcelain -- src/lib/generated)" || { git status -- src/lib/generated; echo "::error::Run pnpm gen in frontend/ and commit the result"; exit 1; }
+
       - uses: actions/upload-artifact@v4
         with:
           name: frontend-dist

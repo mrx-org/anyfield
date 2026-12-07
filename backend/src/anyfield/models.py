@@ -15,6 +15,10 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .migrations import SCHEMA_VERSION
 
+# Parts of the state: no unknown fields. Every field is in a dump, so the JSON schema
+# of what tools return (mode "serialization", schema.py) lists all as required.
+STRICT = ConfigDict(extra="forbid", json_schema_serialization_defaults_required=True)
+
 Vec3 = tuple[float, float, float]
 Int3 = tuple[int, int, int]
 
@@ -26,7 +30,7 @@ class Fov(BaseModel):
     `rotation_deg`: first about X, then about Y, then about Z (as in v3).
     """
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = STRICT
 
     center_mm: Vec3 = (0.0, 0.0, 0.0)
     rotation_deg: Vec3 = (0.0, 0.0, 0.0)
@@ -36,7 +40,7 @@ class Fov(BaseModel):
 class PhantomChoice(BaseModel):
     """A phantom of the BIfTI registry."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = STRICT
 
     collection: str
     name: str = Field(description="Phantom file name, e.g. 'subj04-3T-1mm.json'")
@@ -47,7 +51,7 @@ class CasPhantom(BaseModel):
     result). The hash is the permission: whoever has it (e.g. in a shared
     session) can see the phantom, whatever their own files are."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = STRICT
 
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$", description="Hash of the phantom's .zip in the CAS")
     name: str = Field(description="File name, for display only, e.g. 'my-phantom.zip'")
@@ -62,7 +66,7 @@ class SourceSequence(BaseModel):
     """A sequence of a sequence source (list_sequence_sources): a file and, unless it
     is a .seq file, the sequence function in it."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = STRICT
 
     source: str = Field(description="Name of the sequence source, e.g. 'anyseq'")
     type: SeqType = Field(description="Kind of file: seq, py, ipynb, or module (a Python package)")
@@ -80,7 +84,7 @@ class CasSequence(BaseModel):
     """A sequence file in the gateway's CAS (.seq, .py or .ipynb, e.g. an upload).
     The hash is the permission, as for a CAS phantom."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = STRICT
 
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$", description="Hash of the file in the CAS")
     type: SeqType = Field(description="Kind of file: seq, py or ipynb")
@@ -99,7 +103,7 @@ Sequence = SourceSequence | CasSequence
 class Panel(BaseModel):
     """A tab of the workspace: one tool (its name without `open_`) with its display options."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = STRICT
 
     id: str | None = Field(default=None, description="Unique short id; given by the server if left out")
     tool: str = Field(description="e.g. 'phantom_browser', 'fov_viewer', 'file_list'")
@@ -111,7 +115,7 @@ class Panel(BaseModel):
 class Stack(BaseModel):
     """An area of the workspace with tabs (one tab: just the tool)."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = STRICT
 
     tabs: list[Panel] = Field(min_length=1)
     active: int = Field(default=0, description="Index of the tab in front")
@@ -120,7 +124,7 @@ class Stack(BaseModel):
 class Split(BaseModel):
     """Areas side by side (`row`) or one above the other (`column`)."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = STRICT
 
     split: Literal["row", "column"]
     children: list[Split | Stack] = Field(min_length=2)
@@ -130,7 +134,7 @@ class Split(BaseModel):
 class Layout(BaseModel):
     """The workspace: a tree of splits and stacks of tabs (`root: null`: empty)."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = STRICT
 
     root: Split | Stack | None = None
 
@@ -138,7 +142,7 @@ class Layout(BaseModel):
 class View(BaseModel):
     """How the viewers show the phantom (each viewer picks its plane itself)."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = STRICT
 
     property: str = Field(default="density", description="Shown property: density, T1, T2, ...")
 
@@ -148,7 +152,7 @@ class State(BaseModel):
     ({collection, name}) or one in the CAS ({sha256, name}); `None` is the default
     phantom (`phantoms.DEFAULT_PHANTOM`, from the gateway like every other)."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = STRICT
 
     phantom: Phantom | None = None
     tissues: list[str] | None = Field(
