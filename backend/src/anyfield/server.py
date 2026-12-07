@@ -110,10 +110,10 @@ def build(
     maps = maps or PhantomMaps(call)
     files = files or UserFiles(call, gateway.url if gateway else GATEWAY_URL)
     sequences = sequences or SequenceCatalog(call, store=gateway_cache)
-    measure_call = measure_call or call
-    if measure_runner is None and measure_call is not None:
+    if measure_runner is None and (measure_call is not None or gateway is not None):
         # Untraced: it outlives the tool call that starts it
         measure_runner = TaskRunner(status.track(gateway.call_tool) if gateway else measure_call)
+    measure_call = calllog.traced(measure_call) if measure_call else call
     mcp = FastMCP(
         "anyfield",
         instructions=(

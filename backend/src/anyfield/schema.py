@@ -50,6 +50,7 @@ MODELS: list[type[BaseModel]] = [
     Scanner,
     Measurement,
     FileRef,
+    views.JobProgress,
     views.MeasurementResult,
     views.MeasurementList,
     views.AppliedProtocol,

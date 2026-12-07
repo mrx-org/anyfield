@@ -61,11 +61,11 @@ export interface MeasureConfig {
    */
   name: string;
   /**
-   * Which scanner (its name at the MRX gateway)
+   * A name for the scanner, only shown (the token chooses the scanner)
    */
   scanner: string;
   /**
-   * The scanner's access token; a secret, masked in every log
+   * The scanner's access token (scn_...) at the MRX gateway; a secret, masked in every log
    */
   token: string;
 }
@@ -306,12 +306,16 @@ export interface Measurement {
    */
   error: string | null;
   /**
-   * Results by role: seq, protocol, phantom, signal, reco_npy, reco_magnitude, reco_phase
+   * Results by role: seq, protocol, phantom, signal, kspace, reco_npy, reco_magnitude, reco_phase
    */
   files: {
     [k: string]: FileRef;
   };
   id: string;
+  /**
+   * The scan job at the MRX gateway (mode measure)
+   */
+  job: string | null;
   mode: "dry_run" | "simulate" | "mrzero" | "seq_check" | "measure";
   /**
    * Hash of the state it measured (get_state `at`); none without a session
@@ -376,16 +380,17 @@ export interface SeqCheckSettings {
   mode: "seq_check";
 }
 /**
- * Measure at a real scanner (not runnable yet).
+ * Measure at a real scanner: the MRX gateway queues a scan job for the scanner the
+ * token stands for.
  */
 export interface MeasureSettings {
   mode: "measure";
   /**
-   * Which scanner (its name at the MRX gateway)
+   * A name for the scanner, only shown (the token chooses the scanner)
    */
   scanner: string;
   /**
-   * The scanner's access token; a secret, masked in every log
+   * The scanner's access token (scn_...) at the MRX gateway; a secret, masked in every log
    */
   token: string;
 }
@@ -439,10 +444,27 @@ export interface HistoryState {
   time: number;
 }
 /**
+ * Where a running scan job (mode measure) is, as the gateway last said: not written
+ * into the state.
+ */
+export interface JobProgress {
+  message?: string | null;
+  /**
+   * queued, downloading, ready, scheduled, measuring, converting, uploading (or an end)
+   */
+  status: string;
+}
+/**
  * What list_measurements returns: newest first.
  */
 export interface MeasurementList {
   measurements: Measurement[];
+  /**
+   * Where the scan jobs of running measurements are, by measurement id
+   */
+  progress?: {
+    [k: string]: JobProgress;
+  };
   /**
    * The session's revision if the call wrote an end into it, else null
    */
@@ -454,6 +476,10 @@ export interface MeasurementList {
  */
 export interface MeasurementResult {
   measurement: Measurement;
+  /**
+   * Where its scan job is while it runs (mode measure), else null
+   */
+  progress?: JobProgress | null;
   /**
    * The session's revision if the call wrote to it, else null
    */

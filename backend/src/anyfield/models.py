@@ -180,13 +180,19 @@ class SeqCheckSettings(BaseModel):
 
 
 class MeasureSettings(BaseModel):
-    """Measure at a real scanner (not runnable yet)."""
+    """Measure at a real scanner: the MRX gateway queues a scan job for the scanner the
+    token stands for."""
 
     model_config = STRICT
 
     mode: Literal["measure"]
-    scanner: str = Field(default="", description="Which scanner (its name at the MRX gateway)")
-    token: str = Field(default="", description="The scanner's access token; a secret, masked in every log")
+    scanner: str = Field(
+        default="", description="A name for the scanner, only shown (the token chooses the scanner)"
+    )
+    token: str = Field(
+        default="",
+        description="The scanner's access token (scn_...) at the MRX gateway; a secret, masked in every log",
+    )
 
 
 ScanMode = Literal["dry_run", "simulate", "mrzero", "seq_check", "measure"]
@@ -281,10 +287,11 @@ class Measurement(BaseModel):
     )
     files: dict[str, FileRef] = Field(
         default_factory=dict,
-        description="Results by role: seq, protocol, phantom, signal, reco_npy, reco_magnitude, reco_phase",
+        description="Results by role: seq, protocol, phantom, signal, kspace, reco_npy, reco_magnitude, reco_phase",
     )
     warnings: list[str] = Field(default_factory=list)
     error: str | None = Field(default=None, description="Why it failed")
+    job: str | None = Field(default=None, description="The scan job at the MRX gateway (mode measure)")
 
 
 class State(BaseModel):

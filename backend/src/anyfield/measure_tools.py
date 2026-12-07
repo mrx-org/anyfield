@@ -16,8 +16,8 @@ from pydantic import Field, ValidationError
 
 from .args import OptionalSessionKey
 from .calllog import current_meta
-from .measurements import Measurements
-from .models import Measurement, Session, State, merge_patch
+from .measurements import Measurements, Polled
+from .models import Session, State, merge_patch
 
 SCANNER_APP_URI = "ui://anyfield/scanner.html"
 SCANNER_CONFIG_APP_URI = "ui://anyfield/scanner-config.html"
@@ -25,11 +25,15 @@ SCANNER_CONFIG_APP_URI = "ui://anyfield/scanner-config.html"
 MeasurementId = Annotated[str, Field(description="The measurement's `id` (from run_measurement)")]
 
 
-def result(m: Measurement, rev: int | None) -> ToolResult:
-    """A measurement as the tools return it: `{measurement, rev}` (rev: the session's
-    revision if the call wrote to it), a line of text and, once it is done, a link
-    per result file in the gateway's CAS."""
+def result(polled: Polled) -> ToolResult:
+    """A measurement as the tools return it: `{measurement, rev, progress}` (rev: the
+    session's revision if the call wrote to it; progress: where its scan job is), a
+    line of text and, once it is done, a link per result file in the gateway's CAS."""
+    m, progress = polled.measurement, polled.progress
     text = f"Measurement {m.id} ({m.config}, {m.mode}): {m.status}"
+    if progress is not None:
+        text += f" (scan job {m.job}: {progress['status']}"
+        text += f", {progress['message']})" if progress.get("message") else ")"
     if m.error:
         text += f". {m.error}"
     if m.files:
@@ -43,7 +47,11 @@ def result(m: Measurement, rev: int | None) -> ToolResult:
     ]
     return ToolResult(
         content=[mt.TextContent(type="text", text=text), *links],
-        structured_content={"measurement": m.model_dump(mode="json"), "rev": rev},
+        structured_content={
+            "measurement": m.model_dump(mode="json"),
+            "rev": polled.rev,
+            "progress": progress,
+        },
     )
 
 
@@ -84,7 +92,9 @@ def register(
         sequence through the MRX gateway. Modes: 'dry_run' (build the sequence and its
         protocol; ends within this call), 'simulate' (rapisim simulation and
         reconstruction; runs in the background: poll get_measurement until it is no
-        longer 'running'). 'mrzero', 'seq_check' and 'measure' (at a scanner) cannot run yet.
+        longer 'running'), 'measure' (at a real scanner, with the configuration's scanner
+        token: queues a scan job, `job`; poll get_measurement, whose `progress` says where
+        the job is: queued, measuring, ...). 'mrzero' and 'seq_check' cannot run yet.
         With a session the measurement goes into its state (`measurements`, with `node`:
         the measured state in the history, its protocol) when it starts and when it ends.
         Results are files in the gateway's CAS (seq, protocol, phantom, signal, reco_*),
@@ -94,51 +104,53 @@ def register(
             if state is not None:
                 raise ToolError("With a session the session's state is measured: leave out `state`.")
             s = await projects.session(session_key)
-            m, rev = await measurements.start(
-                s.state,
-                session_key=session_key,
-                node=s.head,
-                instance=meta_instance,
-                config=config,
-                name=name,
+            return result(
+                await measurements.start(
+                    s.state,
+                    session_key=session_key,
+                    node=s.head,
+                    instance=meta_instance,
+                    config=config,
+                    name=name,
+                )
             )
-            return result(m, rev)
         try:
             st = State.model_validate(merge_patch(State().model_dump(mode="json"), state or {}))
         except ValidationError as e:
             raise ToolError(str(e)) from e
-        m, _ = await measurements.start(
-            st, session_key=None, node=None, instance=meta_instance, config=config, name=name
+        return result(
+            await measurements.start(
+                st, session_key=None, node=None, instance=meta_instance, config=config, name=name
+            )
         )
-        return result(m, None)
 
     @mcp.tool(annotations={"readOnlyHint": True})
     async def get_measurement(measurement_id: MeasurementId) -> ToolResult:
         """A measurement: `status` (running, done, failed, cancelled), its times, the
         configuration, the measured state (`node`), the result files (as links once
-        done) or `error`. Poll it while it runs (every few seconds); once it ended, its
-        session's state gets the end too."""
-        m, rev = await measurements.get(measurement_id)
-        return result(m, rev)
+        done) or `error`; while a scan job (mode measure) runs, `progress` (its status at
+        the gateway: queued, measuring, ...). Poll it while it runs (every few seconds);
+        once it ended, its session's state gets the end too."""
+        return result(await measurements.get(measurement_id))
 
     @mcp.tool(annotations={"readOnlyHint": True})
     async def list_measurements(session_key: OptionalSessionKey = None) -> dict[str, Any]:
         """The measurements, newest first: with a session those in its current state;
         without one those this app started (none for a caller that is no anyfield app:
         keep the ids of run_measurement). Running ones are polled (see get_measurement).
-        `rev`: the session's revision if this wrote an end into it."""
+        `rev`: the session's revision if this wrote an end into it; `progress`: where the
+        scan jobs of running measurements are, by id."""
         if session_key is not None:
-            listed, rev = await measurements.of_session(session_key)
+            listed, rev, progress = await measurements.of_session(session_key)
         else:
-            listed, rev = await measurements.of_instance(instance()), None
-        return {"measurements": [m.model_dump(mode="json") for m in listed], "rev": rev}
+            (listed, progress), rev = await measurements.of_instance(instance()), None
+        return {"measurements": [m.model_dump(mode="json") for m in listed], "rev": rev, "progress": progress}
 
     @mcp.tool
     async def cancel_measurement(measurement_id: MeasurementId) -> ToolResult:
-        """Stop a running measurement: it ends as `cancelled` (in its session's state too).
-        An ended one stays as it is."""
-        m, rev = await measurements.cancel(measurement_id)
-        return result(m, rev)
+        """Stop a running measurement: it ends as `cancelled` (in its session's state too;
+        a scan job is cancelled at the gateway). An ended one stays as it is."""
+        return result(await measurements.cancel(measurement_id))
 
     @mcp.tool
     async def apply_measurement_protocol(
@@ -186,7 +198,7 @@ def register(
     async def open_scanner_config(session_key: OptionalSessionKey = None) -> dict[str, Any]:
         """Show the scanner configurations (state field `scanner`): the active one first,
         then the saved ones (`configs`) to choose; edit the active one per mode (dry_run,
-        simulate, measure with scanner and token; mrzero and seq_check are planned), save
+        simulate, measure with a scanner name and the scanner's token; mrzero and seq_check are planned), save
         it under a name (overwriting one of that name), rename or delete saved ones. With a
         session it edits the session's; without one the user configures locally and sends
         the result back to the chat. In clients without MCP Apps this returns the state

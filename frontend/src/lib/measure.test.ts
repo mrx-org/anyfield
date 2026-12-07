@@ -7,6 +7,7 @@ import {
   measurementsSummary,
   newestFirst,
   protocolPatch,
+  runBlocker,
   savePatch,
   selectedConfig,
   uniqueName,
@@ -28,6 +29,7 @@ const measurement = (over: Partial<Measurement> = {}): Measurement => ({
   files: {},
   warnings: [],
   error: null,
+  job: null,
   ...over,
 });
 
@@ -108,5 +110,16 @@ describe("measurements", () => {
     const text = measurementsSummary([measurement({ files: { seq: file("a.seq") } }), measurement({ id: "m_2", status: "failed", error: "boom" })]);
     expect(text).toContain("m_1 (Simulation, simulate) done: seq a.seq (https://gw/files/a.seq)");
     expect(text).toContain("m_2 (Simulation, simulate) failed: boom");
+    const running = measurement({ id: "m_3", mode: "measure", status: "running", job: "j1" });
+    expect(measurementsSummary([running], { m_3: { status: "measuring", message: "slice 2" } })).toContain(
+      "m_3 (Simulation, measure) running (scan job: measuring, slice 2)",
+    );
+  });
+
+  it("knows which configurations can run", () => {
+    expect(runBlocker({ name: "S", mode: "simulate" })).toBeNull();
+    expect(runBlocker({ name: "M", mode: "mrzero" })).toBe("planned");
+    expect(runBlocker({ name: "P", mode: "measure", scanner: "Prisma", token: "" })).toBe("no_token");
+    expect(runBlocker({ name: "P", mode: "measure", scanner: "", token: "scn_x" })).toBeNull();
   });
 });

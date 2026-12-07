@@ -121,7 +121,7 @@ def detach() -> None:
 
 def traced(call: Callable[..., Awaitable[Any]]) -> Callable[..., Awaitable[Any]]:
     """`call` (the gateway's `call_tool`) with every call listed in the entry of the
-    tool call it is made for: tool, arguments, duration, error."""
+    tool call it is made for: tool, arguments (secrets masked), duration, error."""
 
     async def wrapper(name: str, arguments: dict[str, Any] | None = None) -> Any:
         entry = _current.get()
@@ -134,11 +134,14 @@ def traced(call: Callable[..., Awaitable[Any]]) -> Callable[..., Awaitable[Any]]
             raise
         finally:
             if entry is not None:
+                from .scanner import gateway_secrets, mask_gateway, mask_text
+
                 calls = entry.setdefault("gateway", [])
                 if len(calls) < MAX_GATEWAY:
-                    sub = {"tool": name, "args": summarize(arguments or {}), "ms": _ms(start)}
+                    args = arguments or {}
+                    sub = {"tool": name, "args": summarize(mask_gateway(name, args)), "ms": _ms(start)}
                     if error is not None:
-                        sub["error"] = error[:MAX_ARG]
+                        sub["error"] = mask_text(error, gateway_secrets(name, args))[:MAX_ARG]
                     calls.append(sub)
                 else:
                     entry["gateway_more"] = entry.get("gateway_more", 0) + 1

@@ -6,7 +6,9 @@
   // Per measurement: cancel while it runs, take its protocol over (a new change of the
   // current state), the sequence view (later) and the downloads (.seq, protocol .py,
   // image .nii.gz). With a session the measurements are those in its state; without
-  // one those this app started, and the chat's context learns about them.
+  // one those this app started, and the chat's context learns about them. Where the
+  // scan job of a running scanner measurement is (queued, measuring, ...) comes with
+  // each poll (`progress`, not in the state) and shows next to its badge.
   import { m } from "../../../paraglide/messages.js";
   import Download from "@lucide/svelte/icons/download";
   import Eye from "@lucide/svelte/icons/eye";
@@ -25,7 +27,7 @@
     newestFirst,
     protocolPatch,
     RECO_TOOL,
-    RUNNABLE,
+    runBlocker,
     selectedConfig,
     type DownloadKind,
     type MeasurementStatus,
@@ -33,9 +35,9 @@
   import { activity } from "../../state/activity.svelte";
   import type { Selection } from "../../state/selection";
   import { toaster } from "../../toast";
-  import type { FileRef, Measurement, Session, State } from "../../types";
+  import type { FileRef, JobProgress, Measurement, Session, State } from "../../types";
   import ModeIcon from "./ModeIcon.svelte";
-  import { modeLabel, statusLabel } from "./labels";
+  import { jobLabel, modeLabel, statusLabel } from "./labels";
 
   // Other props (e.g. `state` of open_scanner without a session) are the selection's
   let { sel }: { sel: Selection } & Record<string, unknown> = $props();
@@ -57,9 +59,12 @@
   const key = $derived(sel.sessionKey);
   const scanner = $derived(sel.state?.scanner ?? null);
   const selected = $derived(scanner ? selectedConfig(scanner) : null);
-  const runnable = $derived(!!scanner && RUNNABLE.has(scanner.config.mode));
+  const blocker = $derived(scanner ? runBlocker(scanner.config) : "planned");
+  const runnable = $derived(blocker === null);
   /** Without a session: what this app started (list_measurements). */
   let local = $state<Measurement[]>([]);
+  /** Where the scan jobs of running measurements are, by id (from the last poll). */
+  let progress = $state<Record<string, JobProgress>>({});
   const list = $derived(newestFirst(key ? (sel.state?.measurements ?? []) : local));
   const running = $derived(list.some((x) => x.status === "running"));
   let starting = $state(false);
@@ -70,7 +75,7 @@
 
   /** Without a session the chat's model learns what the measurements gave. */
   function tellChat() {
-    const text = measurementsSummary(local);
+    const text = measurementsSummary(local, progress);
     if (text === told || !sel.client.transport.setChatContext) return;
     told = text;
     sel.client.transport.setChatContext(text).catch(() => {});
@@ -79,6 +84,7 @@
   async function poll() {
     const k = key;
     const r = await sel.client.listMeasurements(k);
+    progress = r.progress ?? {};
     if (k) {
       if (r.rev != null) await sel.refresh?.();
     } else {
@@ -105,6 +111,7 @@
     error = null;
     try {
       const r = await sel.client.runMeasurement(key, key ? undefined : ($state.snapshot(sel.state) as State));
+      if (r.progress) progress = { ...progress, [r.measurement.id]: r.progress };
       if (key) await sel.refresh?.();
       else {
         local = [r.measurement, ...local.filter((x) => x.id !== r.measurement.id)];
@@ -180,7 +187,7 @@
         type="button"
         class="btn btn-sm preset-filled-primary-500 shrink-0"
         disabled={starting || !runnable}
-        title={runnable ? m.scanner_run_title() : m.scanner_not_runnable()}
+        title={blocker === "no_token" ? m.scanner_no_token() : runnable ? m.scanner_run_title() : m.scanner_not_runnable()}
         onclick={run}
       >
         {#if starting}<LoaderCircle class="size-4 animate-spin" aria-hidden="true" />{:else}<Play class="size-4" aria-hidden="true" />{/if}
@@ -218,12 +225,19 @@
       <h2 class="text-xs font-semibold uppercase tracking-wide text-muted">{m.scanner_measurements()}</h2>
       {#each list as x (x.id)}
         {@const files = downloads(x)}
+        {@const job = x.status === "running" ? progress[x.id] : undefined}
         <article class="flex flex-col gap-1 rounded-base border border-border p-2">
           <div class="flex items-center gap-2">
             <ModeIcon mode={x.mode} class="size-4 shrink-0 text-muted" />
             <span class="min-w-0 flex-1 truncate font-medium" title="{x.config} · {modeLabel(x.mode)}">{x.config}</span>
             <span class="shrink-0 text-xs text-muted">{formatDateTime(new Date(x.started_at * 1000))}</span>
-            <span class="badge {BADGE[x.status]} shrink-0 gap-1 text-xs">
+            {#if job}
+              <span class="max-w-32 shrink truncate text-xs text-muted" title={job.message ?? jobLabel(job.status)}>{jobLabel(job.status)}</span>
+            {/if}
+            <span
+              class="badge {BADGE[x.status]} shrink-0 gap-1 text-xs"
+              title={job ? `${m.scanner_job()}: ${jobLabel(job.status)}${job.message ? ` (${job.message})` : ""}` : undefined}
+            >
               {#if x.status === "running"}<LoaderCircle class="size-3 animate-spin" aria-hidden="true" />{/if}
               {statusLabel(x.status)}
             </span>

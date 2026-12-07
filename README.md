@@ -241,9 +241,9 @@ Einstellungen), `scanner.configs` die gespeicherten (Name → Einstellungen; Sta
 `configs[config.name]` dieselben Einstellungen hat wie `config` (`scanner.selected`),
 sonst ist `config` eine ungespeicherte Änderung. `mode`: `dry_run` (Sequenz bauen,
 Protokoll exportieren), `simulate` (rapisim, Rekonstruktion), `mrzero` und `seq_check`
-(vorgesehen, nicht ausführbar), `measure` (am Scanner, mit `scanner` und `token`; noch
-nicht ausführbar). `run_measurement` ruft die Pipeline `measure` des Gateways mit Phantom,
-Geweben, FOV, Matrix und Sequenz des Zustands (`scanner.measure_args`; `anyfield` ist
+(vorgesehen, nicht ausführbar), `measure` (am Scanner: `token` ist der Scanner-Token des
+Gateways, `scanner` nur ein angezeigter Name). `run_measurement` ruft die Pipeline
+`measure` des Gateways mit Phantom, Geweben, FOV, Matrix und Sequenz des Zustands (`scanner.measure_args`; `anyfield` ist
 der Zustand fürs Protokoll, ohne Token). Mit `session_key` steht die Messung in
 `measurements` (`id`, `mode`, `config`, `status` running/done/failed/cancelled,
 `started_at`, `ended_at`, `node`: der gemessene Zustand im Verlauf, er ist das
@@ -258,6 +258,19 @@ Dry-Run läuft im Aufruf selbst: ein Schreiben, schon fertig. Ohne Session gibt 
 Datensatz; `run_measurement` nimmt dann `state` (wie `get_state`), und
 `list_measurements` zeigt die Messungen der App-Instanz (`_meta` `anyfield/instance`).
 Ergebnisse kommen zusätzlich als Resource-Links (CAS-URLs des Gateways) in den Chat.
+
+**Am Scanner** (`measure`): `run_measurement` ruft `measure` mit `mode: "measure"` und dem
+Token als Gateway-Argument `scanner`; das baut Sequenz und Protokoll und reiht einen
+Scan-Job ein (Start: `running` mit `job`, `seq`, `protocol`). Kein Hintergrund-Job: der
+Poll (`get_measurement`, `list_measurements`) fragt das Gateway selbst (`measure_result`
+mit `wait: 0`, FOV und Matrix aus dem Datensatz), je Messung höchstens alle 2,5 s
+(`POLL_S`, Zeitstempel im Datensatz). Den Zwischenstand (queued, measuring, …) liefern
+die Polls als `progress` (`{status, message}`, bei `list_measurements` nach Messungs-ID),
+er kommt nicht in den Zustand. `done` bringt `signal`, `kspace`, `reco_*`; `cancelled`
+endet als `cancelled`, `failed` und `expired` als `failed`; 10 Fehler in Folge beim
+Nachfragen (unbekannter Job) ebenso. `cancel_measurement` ruft `scan_cancel`. Der Token
+steht nur in der Konfiguration: im Log (auch als Gateway-Argument) und in Fehlertexten
+maskiert, nie im Datensatz, in der Messung oder im Protokoll.
 
 `apply_measurement_protocol` übernimmt das Protokoll einer Messung: Phantom, Gewebe,
 FOV, Matrix, Sequenz (mit Parametern) und die Konfiguration, mit der sie lief, als

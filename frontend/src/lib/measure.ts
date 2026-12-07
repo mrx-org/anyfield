@@ -4,7 +4,7 @@
 // measurement can be downloaded. Pure: no I/O. The backend's rules are in
 // backend/src/anyfield/scanner.py and measurements.py.
 import { diffPatch } from "./state/patch";
-import type { FileRef, MeasuredProtocol, Measurement, Scanner, State, StatePatch } from "./types";
+import type { FileRef, JobProgress, MeasuredProtocol, Measurement, Scanner, State, StatePatch } from "./types";
 
 export type ScanMode = Scanner["config"]["mode"];
 export type ScannerConfig = Scanner["config"];
@@ -16,7 +16,18 @@ export const MODES: ScanMode[] = ["dry_run", "simulate", "mrzero", "seq_check", 
 /** Modes that are shown but cannot be chosen yet. */
 export const PLANNED: ReadonlySet<ScanMode> = new Set(["mrzero", "seq_check"]);
 /** Modes the gateway's `measure` pipeline runs. */
-export const RUNNABLE: ReadonlySet<ScanMode> = new Set(["dry_run", "simulate"]);
+export const RUNNABLE: ReadonlySet<ScanMode> = new Set(["dry_run", "simulate", "measure"]);
+/** Where a scan job (mode measure) can be while it runs, in this order (the gateway's `measure_result`). */
+export const JOB_STATUSES = ["queued", "downloading", "ready", "scheduled", "measuring", "converting", "uploading"] as const;
+export type JobStatus = (typeof JOB_STATUSES)[number];
+
+/** Why a configuration cannot run: its mode is planned, or a scanner measurement has no
+ * token. null: it can. */
+export function runBlocker(config: ScannerConfig): "planned" | "no_token" | null {
+  if (!RUNNABLE.has(config.mode)) return "planned";
+  if (config.mode === "measure" && !config.token) return "no_token";
+  return null;
+}
 
 /** The tool that shows a reconstruction (options `url`, `title`). */
 export const RECO_TOOL = "nifti_viewer";
@@ -110,15 +121,18 @@ export function downloads(m: Measurement): { kind: DownloadKind; file: FileRef }
 /** Measurements in the order the UI lists them: newest first. */
 export const newestFirst = (ms: Measurement[]): Measurement[] => [...ms].sort((a, b) => b.started_at - a.started_at);
 
-/** What the scanner tells the chat about its measurements (without a session). */
-export function measurementsSummary(ms: Measurement[]): string {
+/** What the scanner tells the chat about its measurements (without a session); with
+ * where the scan jobs of running ones are (`progress` by id, list_measurements). */
+export function measurementsSummary(ms: Measurement[], progress: Record<string, JobProgress> = {}): string {
   if (!ms.length) return "No measurements yet.";
   const line = (m: Measurement) => {
     const files = Object.entries(m.files)
       .map(([role, f]) => `${role} ${f.file_name} (${f.url})`)
       .join(", ");
+    const job = m.status === "running" ? progress[m.id] : undefined;
+    const status = job ? `${m.status} (scan job: ${job.status}${job.message ? `, ${job.message}` : ""})` : m.status;
     const detail = m.error ? `: ${m.error}` : files ? `: ${files}` : "";
-    return `- ${m.id} (${m.config}, ${m.mode}) ${m.status}${detail}`;
+    return `- ${m.id} (${m.config}, ${m.mode}) ${status}${detail}`;
   };
   return `Measurements of the scanner app, newest first:\n${newestFirst(ms).map(line).join("\n")}`;
 }

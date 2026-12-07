@@ -10,6 +10,7 @@ export type {
   FovChange,
   History,
   HistoryState,
+  JobProgress,
   MeasuredProtocol,
   Measurement,
   MeasurementList,

@@ -94,12 +94,25 @@ class FovChange(_View):
     summary: str
 
 
+class JobProgress(_View):
+    """Where a running scan job (mode measure) is, as the gateway last said: not written
+    into the state."""
+
+    status: str = Field(
+        description="queued, downloading, ready, scheduled, measuring, converting, uploading (or an end)"
+    )
+    message: str | None = None
+
+
 class MeasurementResult(_View):
     """What run_measurement, get_measurement and cancel_measurement return (besides
     text and a link per result file)."""
 
     measurement: Measurement
     rev: int | None = Field(description="The session's revision if the call wrote to it, else null")
+    progress: JobProgress | None = Field(
+        default=None, description="Where its scan job is while it runs (mode measure), else null"
+    )
 
 
 class MeasurementList(_View):
@@ -107,6 +120,9 @@ class MeasurementList(_View):
 
     measurements: list[Measurement]
     rev: int | None = Field(description="The session's revision if the call wrote an end into it, else null")
+    progress: dict[str, JobProgress] = Field(
+        default_factory=dict, description="Where the scan jobs of running measurements are, by measurement id"
+    )
 
 
 class MeasuredProtocol(_View):

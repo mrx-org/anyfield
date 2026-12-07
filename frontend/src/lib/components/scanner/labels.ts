@@ -1,6 +1,6 @@
 // Names of the scanner modes and measurement states in the UI's language.
 import { m } from "../../../paraglide/messages.js";
-import type { MeasurementStatus, ScanMode } from "../../measure";
+import type { JobStatus, MeasurementStatus, ScanMode } from "../../measure";
 
 export const modeLabel = (mode: ScanMode): string =>
   ({
@@ -18,3 +18,17 @@ export const statusLabel = (status: MeasurementStatus): string =>
     cancelled: m.scanner_status_cancelled,
     failed: m.scanner_status_failed,
   })[status]?.() ?? status;
+
+/** Where a scan job is (the gateway's status; one it does not know as it is). */
+export const jobLabel = (status: string): string =>
+  ((
+    {
+      queued: m.scanner_job_queued,
+      downloading: m.scanner_job_downloading,
+      ready: m.scanner_job_ready,
+      scheduled: m.scanner_job_scheduled,
+      measuring: m.scanner_job_measuring,
+      converting: m.scanner_job_converting,
+      uploading: m.scanner_job_uploading,
+    } as Record<JobStatus, () => string>
+  )[status as JobStatus]?.() ?? status);

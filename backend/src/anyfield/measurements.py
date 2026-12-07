@@ -13,6 +13,15 @@ before its start nothing is written. A dry run is quick and runs within the call
 one write, already ended. Without a session only the record exists; the app
 instance that started it finds it with `list_measurements`.
 
+A simulation runs as a job of the runner (runner.py). A measurement at a scanner
+(mode `measure`) is a scan job at the gateway: `measure` builds the sequence and its
+protocol and queues the job (the start, with `job` and the files seq and protocol),
+and a poll asks the gateway `measure_result` (at most every POLL_S per measurement,
+within the request; the record keeps when it last asked). Where the job is between
+(queued, measuring, ...) is the poll's `progress`, not written to the state. The
+scanner token goes only to the gateway's `measure` (as its argument `scanner`): it
+is masked in the log and never stored in a record or a measurement.
+
 The measured state is the history node `node` (the session's head at the start):
 it is the measurement's protocol. `apply_protocol` puts it onto the current state
 as a new change (the choices and the configuration it ran with, named
@@ -25,7 +34,7 @@ from __future__ import annotations
 import secrets
 import time
 from collections.abc import Awaitable, Callable
-from typing import Any
+from typing import Any, NamedTuple
 
 from fastmcp.exceptions import ToolError
 from pydantic import TypeAdapter, ValidationError
@@ -34,15 +43,21 @@ from .calllog import KV
 from .models import FileRef, Measurement, ScannerConfig, Sequence, Session, State
 from .projects import Projects
 from .runner import Call, Outcome, Runner, run
-from .scanner import SECRET_KEYS, check_runnable, measure_args
+from .scanner import SECRET_KEYS, check_runnable, mask_text, measure_args
 
 # Measurements kept in a session's state (the oldest ended ones go first)
 MAX_IN_STATE = 50
 # Measurements an app instance (without a session) finds again
 MAX_PER_INSTANCE = 50
 # Single files of the pipeline's result, and the parts of its `reco`
-FILE_ROLES = ("seq", "protocol", "phantom", "signal")
+FILE_ROLES = ("seq", "protocol", "phantom", "signal", "kspace")
 RECO_PARTS = ("npy", "magnitude", "phase")
+# A scan job (mode measure): the gateway is asked at most this often per measurement
+POLL_S = 2.5
+# ...and its errors in a row (an unknown job, a gateway that is down) end it as failed
+MAX_POLL_ERRORS = 10
+# The gateway's end states of a scan job, and the measurement's status for each
+JOB_ENDS = {"done": "done", "cancelled": "cancelled", "failed": "failed", "expired": "failed"}
 
 # What of a state a measurement's protocol is (besides the configuration)
 PROTOCOL_FIELDS = ("phantom", "tissues", "fov", "matrix", "sequence")
@@ -89,6 +104,34 @@ def ended(m: Measurement, outcome: Outcome, now: float | None = None) -> Measure
             }
         )
     return m.model_copy(update={"status": "failed", "ended_at": now, "error": str(outcome.get("error"))})
+
+
+def job_ended(m: Measurement, result: dict[str, Any], now: float) -> Measurement:
+    """`m` after its scan job ended (`measure_result` with a status of JOB_ENDS)."""
+    status = JOB_ENDS[result["status"]]
+    warnings = [*m.warnings, *(str(w) for w in result.get("warnings") or [] if str(w) not in m.warnings)]
+    update: dict[str, Any] = {"status": status, "ended_at": now, "warnings": warnings}
+    if status == "done":
+        update["files"] = {**m.files, **files_of(result)}
+    elif status == "failed":
+        update["error"] = str(result.get("error") or f"The scan job {result['status']}.")
+    return m.model_copy(update=update)
+
+
+def job_message(result: Any) -> str | None:
+    """The gateway's message about a scan job (`job.message` of measure or measure_result)."""
+    job = result.get("job") if isinstance(result, dict) else None
+    message = job.get("message") if isinstance(job, dict) else None
+    return str(message) if message else None
+
+
+class Polled(NamedTuple):
+    """A polled measurement, the session's revision if the poll wrote to it, and
+    where its scan job is while it runs (mode measure: `{status, message}`)."""
+
+    measurement: Measurement
+    rev: int | None
+    progress: dict[str, Any] | None
 
 
 def ran_with(state: State, mode: str, config: str) -> dict[str, Any]:
@@ -186,49 +229,80 @@ class Measurements:
         instance: str | None,
         config: str | None = None,
         name: str | None = None,
-    ) -> tuple[Measurement, int | None]:
+    ) -> Polled:
         """Run the active configuration (or the saved one named `config`) on `state`.
-        Returns the measurement and, with a session, its revision after the write."""
+        Returns the measurement, with a session its revision after the write, and
+        the progress of its scan job (mode measure)."""
         if self.call is None or self.runner is None:
             raise ToolError("The MRX gateway is not available on this server.")
         scanner = state.scanner
         if config is None:
             mode, config_name = scanner.config.mode, scanner.config.name
+            settings = scanner.config.model_dump(exclude={"name"})
         else:
             saved = scanner.configs.get(config)
             if saved is None:
                 known = ", ".join(scanner.configs) or "none"
                 raise ToolError(f"No configuration {config!r}. Saved: {known}")
-            mode, config_name = saved.mode, config
+            mode, config_name, settings = saved.mode, config, saved.model_dump()
         check_runnable(mode)
-        args = measure_args(state, mode, name)
+        token = settings.get("token") if mode == "measure" else None
+        args = measure_args(state, mode, name, token)
         m = Measurement(
             id=new_id(), mode=mode, config=config_name, status="running", started_at=time.time(), node=node
         )
-        handle = None
+        handle = job = None
         if mode == "dry_run":
             m = ended(m, await run(self.call, args))
+        elif mode == "measure":
+            m, job = self._job_started(m, await run(self.call, args), args, token or "")
         else:
             handle = await self.runner.start(args)
         # Without a session there is no node: the record keeps the protocol
         protocol = None
         if node is None:
             protocol = protocol_of(state, m, without_secrets(ran_with(state, mode, config_name)))
-        await self._save(m, session_key, instance, handle, protocol)
+        await self._save(m, session_key, instance, handle, protocol, job)
         rev = None
         if session_key is not None:
             s = await self.change(session_key, lambda st: put_in(st, m), mergeable=False)
             rev = s.rev
         if instance and session_key is None:
             await self._index(instance, m.id)
-        return m, rev
+        return Polled(m, rev, _progress(m, job))
+
+    def _job_started(
+        self, m: Measurement, outcome: Outcome, args: dict[str, Any], token: str
+    ) -> tuple[Measurement, dict[str, Any] | None]:
+        """`m` after `measure` queued its scan job (running, with `job`, seq and
+        protocol), or failed; and what the record keeps to follow the job."""
+        now = time.time()
+        if not outcome.get("ok"):
+            error = mask_text(str(outcome.get("error")), [token])
+            return m.model_copy(update={"status": "failed", "ended_at": now, "error": error}), None
+        result = outcome.get("result")
+        job = result.get("job") if isinstance(result, dict) else None
+        if not isinstance(job, dict) or not job.get("id"):
+            error = "The MRX gateway queued no scan job."
+            return m.model_copy(update={"status": "failed", "ended_at": now, "error": error}), None
+        m = ended(m, outcome).model_copy(
+            update={"status": "running", "ended_at": None, "job": str(job["id"])}
+        )
+        follow = {
+            "fov": args["fov"],
+            "matrix": args["matrix"],
+            "status": str(job.get("status") or "queued"),
+            "message": job_message(result),
+            "polled_at": now,
+            "errors": 0,
+        }
+        return m, follow
 
     # --- following -------------------------------------------------------------
 
-    async def get(self, mid: str) -> tuple[Measurement, int | None]:
-        """The measurement, polled: if its call ended, the end is recorded (and
-        written to its session's state if it is still running there). Returns it
-        and the session's revision if this wrote to it."""
+    async def get(self, mid: str) -> Polled:
+        """The measurement, polled: if its call (or scan job) ended, the end is
+        recorded (and written to its session's state if it is still running there)."""
         record = await self._record(mid)
         m = Measurement.model_validate(record["measurement"])
         if m.status == "running" and record.get("handle"):
@@ -237,21 +311,60 @@ class Measurements:
                 m = ended(m, outcome)
                 record["measurement"] = m.model_dump(mode="json")
                 await self.kv.put(_key(mid), record)
+        elif m.status == "running" and m.job and isinstance(record.get("job"), dict):
+            m = await self._poll_job(m, record)
         rev = await self._sync(record.get("session"), m) if m.status != "running" else None
-        return m, rev
+        return Polled(m, rev, _progress(m, record.get("job")))
 
-    async def cancel(self, mid: str) -> tuple[Measurement, int | None]:
-        """Stop a running measurement (`cancelled`); an ended one stays as it is."""
-        m, rev = await self.get(mid)
+    async def _poll_job(self, m: Measurement, record: dict[str, Any]) -> Measurement:
+        """Ask the gateway where the scan job of `m` is (at most every POLL_S): its end,
+        or its progress in the record."""
+        follow = record["job"]
+        now = time.time()
+        if self.call is None or now - float(follow.get("polled_at") or 0) < POLL_S:
+            return m
+        follow["polled_at"] = now
+        args = {"job": m.job, "fov": follow["fov"], "matrix": follow["matrix"], "wait": 0}
+        try:
+            result = await self.call("measure_result", args)
+        except Exception as e:  # noqa: BLE001 - a gateway that is down or a job it does not know
+            follow["errors"] = int(follow.get("errors") or 0) + 1
+            if follow["errors"] >= MAX_POLL_ERRORS:
+                error = f"The scan job could not be followed: {str(e) or type(e).__name__}"
+                m = m.model_copy(update={"status": "failed", "ended_at": now, "error": error})
+        else:
+            follow["errors"] = 0
+            status = result.get("status") if isinstance(result, dict) else None
+            if isinstance(status, str) and status:
+                follow["status"] = status
+                follow["message"] = job_message(result)
+                if status in JOB_ENDS:
+                    m = job_ended(m, result, now)
+        record["measurement"] = m.model_dump(mode="json")
+        await self.kv.put(_key(m.id), record)
+        return m
+
+    async def cancel(self, mid: str) -> Polled:
+        """Stop a running measurement (`cancelled`; a scan job is cancelled at the
+        gateway); an ended one stays as it is."""
+        polled = await self.get(mid)
+        m = polled.measurement
         if m.status != "running":
-            return m, rev
+            return polled
         record = await self._record(mid)
         if record.get("handle") and self.runner is not None:
             await self.runner.cancel(record["handle"])
+        elif m.job and self.call is not None:
+            try:
+                await self.call("scan_cancel", {"job": m.job})
+            except Exception as e:
+                raise ToolError(f"The scan job could not be cancelled: {str(e) or type(e).__name__}") from e
+            if isinstance(record.get("job"), dict):
+                record["job"].update({"status": "cancelled", "message": None})
         m = m.model_copy(update={"status": "cancelled", "ended_at": time.time()})
         record["measurement"] = m.model_dump(mode="json")
         await self.kv.put(_key(mid), record)
-        return m, await self._sync(record.get("session"), m)
+        return Polled(m, await self._sync(record.get("session"), m), None)
 
     async def protocol(self, mid: str, session_key: str | None) -> dict[str, Any]:
         """The protocol of a measurement (protocol_of): with a session from its node in
@@ -281,31 +394,41 @@ class Measurements:
         s = await self.change(session_key, lambda st: with_protocol(st, protocol), mergeable=False)
         return protocol, s
 
-    async def of_session(self, session_key: str) -> tuple[list[Measurement], int | None]:
-        """The measurements in the session's current state, newest first, polled."""
+    async def of_session(
+        self, session_key: str
+    ) -> tuple[list[Measurement], int | None, dict[str, dict[str, Any]]]:
+        """The measurements in the session's current state, newest first, polled; the
+        session's revision if a poll wrote to it; the progress of running scan jobs by id."""
         s = await self.projects.session(session_key)
-        out, rev = [], None
+        out, rev, progress = [], None, {}
         for m in reversed(s.state.measurements):
             if m.status == "running":
                 try:
-                    m, r = await self.get(m.id)
-                    rev = r or rev
+                    polled = await self.get(m.id)
                 except ToolError:  # no record (e.g. expired): as it is in the state
                     pass
+                else:
+                    m, rev = polled.measurement, polled.rev or rev
+                    if polled.progress is not None:
+                        progress[m.id] = polled.progress
             out.append(m)
-        return out, rev
+        return out, rev, progress
 
-    async def of_instance(self, instance: str | None) -> list[Measurement]:
-        """The measurements an app instance started without a session, newest first, polled."""
+    async def of_instance(self, instance: str | None) -> tuple[list[Measurement], dict[str, dict[str, Any]]]:
+        """The measurements an app instance started without a session, newest first,
+        polled; the progress of running scan jobs by id."""
         if not instance:
-            return []
-        out = []
+            return [], {}
+        out, progress = [], {}
         for mid in reversed(await self.kv.get(_index_key(instance)) or []):
             try:
-                out.append((await self.get(mid))[0])
+                polled = await self.get(mid)
             except ToolError:
                 continue
-        return out
+            out.append(polled.measurement)
+            if polled.progress is not None:
+                progress[mid] = polled.progress
+        return out, progress
 
     # --- the records -----------------------------------------------------------
 
@@ -322,6 +445,7 @@ class Measurements:
         instance: str | None,
         handle: str | None,
         protocol: dict[str, Any] | None = None,
+        job: dict[str, Any] | None = None,
     ) -> None:
         record = {
             "measurement": m.model_dump(mode="json"),
@@ -331,6 +455,8 @@ class Measurements:
         }
         if protocol is not None:
             record["protocol"] = protocol
+        if job is not None:
+            record["job"] = job
         await self.kv.put(_key(m.id), record)
 
     async def _index(self, instance: str, mid: str) -> None:
@@ -347,6 +473,13 @@ class Measurements:
             return None
         s = await self.change(session_key, lambda st: replace_running(st, m), mergeable=False)
         return s.rev
+
+
+def _progress(m: Measurement, job: Any) -> dict[str, Any] | None:
+    """Where the scan job of a running measurement is (`{status, message}`), else None."""
+    if m.status != "running" or not isinstance(job, dict):
+        return None
+    return {"status": job.get("status") or "queued", "message": job.get("message")}
 
 
 def _key(mid: str) -> str:

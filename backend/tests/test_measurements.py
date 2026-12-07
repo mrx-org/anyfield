@@ -8,7 +8,7 @@ from fastmcp import Client
 from fastmcp.exceptions import ToolError
 from mcp_types import ResourceLink
 
-from anyfield import scanner
+from anyfield import measurements, scanner
 from anyfield.calllog import CallLog, MemoryKV
 from anyfield.feedback import new_entry
 from anyfield.measurements import files_of
@@ -43,26 +43,48 @@ def output(mode):
 
 
 class FakeMeasure:
-    """The gateway's `measure`: a simulation waits for `release`; `fail` makes it fail."""
+    """The gateway's `measure`: a simulation waits for `release`; `fail` makes it fail.
+    Mode measure queues a scan job; `measure_result` answers `job_result` (or raises
+    `job_error`), `scan_cancel` is recorded."""
 
     def __init__(self):
         self.calls = []
+        self.job_calls = []
         self.release = asyncio.Event()
         self.fail = None
+        self.job_result = {
+            "status": "queued",
+            "job": {"id": "job1", "status": "queued", "message": "2 ahead"},
+        }
+        self.job_error = None
 
     async def __call__(self, tool, args):
+        if tool in ("measure_result", "scan_cancel"):
+            self.job_calls.append((tool, args))
+            if self.job_error:
+                raise ToolError(f"MRX gateway, {tool}: {self.job_error}")
+            return self.job_result if tool == "measure_result" else {"cancelled": True}
         assert tool == "measure"
         self.calls.append(args)
         if args["mode"] == "simulate":
             await self.release.wait()
         if self.fail:
             raise ToolError(f"MRX gateway, measure: {self.fail}")
-        return output(args["mode"])
+        out = output(args["mode"])
+        if args["mode"] == "measure":
+            out["job"] = {"id": "job1", "status": "queued", "message": "queued"}
+        return out
 
 
 @pytest.fixture
 def gateway():
     return FakeMeasure()
+
+
+@pytest.fixture(autouse=True)
+def no_throttle(monkeypatch):
+    """Scan jobs are polled on every call (test_scan_job_polls_are_throttled: not)."""
+    monkeypatch.setattr(measurements, "POLL_S", 0)
 
 
 @pytest.fixture
@@ -73,8 +95,16 @@ def log_kv():
 @pytest.fixture
 async def c(as_user, gateway, log_kv):
     as_user("alice")
-    mcp = build(MemoryStore(), "https://anyfield.test", measure_call=gateway, call_log=CallLog(log_kv))
+    measure_kv = MemoryKV()
+    mcp = build(
+        MemoryStore(),
+        "https://anyfield.test",
+        measure_call=gateway,
+        measure_kv=measure_kv,
+        call_log=CallLog(log_kv),
+    )
     async with Client(mcp) as client:
+        client.measure_kv = measure_kv
         client.key = (await call(client, "create_project"))["key"]
         await call(client, "patch_state", session_key=client.key, patch={"sequence": SEQUENCE})
         yield client
@@ -222,7 +252,7 @@ async def test_cancel(c, gateway):
 
 
 async def test_modes_that_cannot_run(c, gateway):
-    for mode, match in [("mrzero", "planned"), ("seq_check", "planned"), ("measure", "not yet supported")]:
+    for mode, match in [("mrzero", "planned"), ("seq_check", "planned"), ("measure", "no token")]:
         await call(
             c, "patch_state", session_key=c.key, patch={"scanner": {"config": {"name": "X", "mode": mode}}}
         )
@@ -331,11 +361,11 @@ async def test_apply_the_protocol_of_a_measurement(c, gateway):
 
 async def test_apply_the_protocol_without_a_session(c, gateway):
     meta = {"anyfield/instance": "tab1"}
-    cfg = {"name": "Scanner", "mode": "measure", "scanner": "s1", "token": "secret"}
-    state = {"sequence": SEQUENCE, "matrix": [32, 32, 1], "scanner": {"config": cfg}}
-    with pytest.raises(ToolError):  # measure cannot run yet: use a dry run with the record
-        await c.call_tool("run_measurement", {"state": state}, meta=meta)
-    state["scanner"] = {"config": {"name": "Dry-Run", "mode": "dry_run"}}
+    state = {
+        "sequence": SEQUENCE,
+        "matrix": [32, 32, 1],
+        "scanner": {"config": {"name": "Dry-Run", "mode": "dry_run"}},
+    }
     m = (await call(c, "run_measurement", meta=meta, state=state))["measurement"]
     r = await call(c, "apply_measurement_protocol", measurement_id=m["id"])
     AppliedProtocol.model_validate(r)
@@ -366,3 +396,215 @@ async def test_open_scanner_tools(c):
     assert local["key"] is None and local["state"]["matrix"] == [16, 16, 1]
     with pytest.raises(ToolError, match="leave out `state`"):
         await c.call_tool("open_scanner", {"session_key": c.key, "state": {}})
+
+
+# --- measuring at a scanner (mode measure): a scan job at the gateway --------------
+
+TOKEN = "scn_very-secret"
+MEASURE = {"mode": "measure", "scanner": "Prisma 1", "token": TOKEN}
+
+
+async def use_scanner(c):
+    await call(
+        c,
+        "patch_state",
+        session_key=c.key,
+        patch={"scanner": {"config": {"name": "Prisma", **MEASURE}, "configs": {"Prisma": MEASURE}}},
+    )
+
+
+def job(status, message=None, **extra):
+    return {
+        "status": status,
+        "job": {"id": "job1", "status": status, "message": message},
+        "warnings": [],
+    } | extra
+
+
+async def test_scan_job_start_poll_end(c, gateway):
+    await use_scanner(c)
+    head = (await call(c, "get_state", session_key=c.key))["head"]
+    raw = await c.call_tool("run_measurement", {"session_key": c.key, "name": "t1"})
+    r = MeasurementResult.model_validate(raw.structured_content)
+    m = r.measurement
+    # Started: running, with its job and the files seq and protocol
+    assert m.status == "running" and m.mode == "measure" and m.job == "job1" and m.node == head
+    assert set(m.files) == {"seq", "protocol"} and m.warnings == ["w1"]
+    assert r.progress is not None and r.progress.status == "queued"
+    # The gateway got the token as `scanner`, no phantom; the protocol state is masked
+    args = gateway.calls[0]
+    assert args["mode"] == "measure" and args["scanner"] == TOKEN and "phantom" not in args
+    assert args["anyfield"]["scanner"]["config"]["token"] == scanner.MASK
+    s = await call(c, "get_state", session_key=c.key)
+    rev = s["rev"]
+    assert s["state"]["measurements"][0]["job"] == "job1"
+
+    # Polls with its progress: nothing written
+    for status in ("queued", "measuring", "converting"):
+        gateway.job_result = job(status, f"{status} now")
+        polled = await call(c, "get_measurement", measurement_id=m.id)
+        assert polled["measurement"]["status"] == "running" and polled["rev"] is None
+        assert polled["progress"] == {"status": status, "message": f"{status} now"}
+        listed = MeasurementList.model_validate(await call(c, "list_measurements", session_key=c.key))
+        assert listed.progress[m.id].status == status and listed.rev is None
+    assert (await call(c, "get_state", session_key=c.key))["rev"] == rev
+    tool, a = gateway.job_calls[0]
+    assert tool == "measure_result" and a["job"] == "job1" and a["wait"] == 0
+    assert a["matrix"] == args["matrix"] and a["fov"] == args["fov"]
+
+    # Done: the reconstruction's files, written once
+    gateway.job_result = job(
+        "done",
+        warnings=["w2"],
+        signal=file("signal.npy"),
+        kspace=file("kspace.npy"),
+        reco={
+            "npy": file("reco.npy"),
+            "magnitude": file("reco-magnitude.nii.gz", "application/x-nifti"),
+            "phase": file("reco-phase.nii.gz", "application/x-nifti"),
+        },
+    )
+    done = await call(c, "get_measurement", measurement_id=m.id)
+    assert done["measurement"]["status"] == "done" and done["rev"] == rev + 1 and done["progress"] is None
+    assert set(done["measurement"]["files"]) == {
+        "seq",
+        "protocol",
+        "signal",
+        "kspace",
+        "reco_npy",
+        "reco_magnitude",
+        "reco_phase",
+    }
+    assert done["measurement"]["warnings"] == ["w1", "w2"]
+    st = await state(c)
+    assert st["measurements"][0]["status"] == "done"
+    # Ended: no more gateway calls
+    n = len(gateway.job_calls)
+    await call(c, "list_measurements", session_key=c.key)
+    assert len(gateway.job_calls) == n
+    # The token is nowhere but in the configuration
+    stored = [x for k, x in c.measure_kv.data.items() if k.startswith("mr:")]
+    assert stored and TOKEN not in str(stored) and TOKEN not in str(st["measurements"])
+
+
+@pytest.mark.parametrize(
+    ("status", "error"),
+    [("cancelled", None), ("failed", "scanner offline"), ("expired", None)],
+)
+async def test_scan_job_ends_without_images(c, gateway, status, error):
+    await use_scanner(c)
+    m = (await call(c, "run_measurement", session_key=c.key))["measurement"]
+    gateway.job_result = job(status, **({"error": error} if error else {}))
+    r = (await call(c, "get_measurement", measurement_id=m["id"]))["measurement"]
+    want = "cancelled" if status == "cancelled" else "failed"
+    assert r["status"] == want and set(r["files"]) == {"seq", "protocol"}
+    if status == "failed":
+        assert r["error"] == "scanner offline"
+    if status == "expired":
+        assert "expired" in r["error"]
+    assert (await state(c))["measurements"][0]["status"] == want
+
+
+async def test_scan_job_polls_are_throttled(c, gateway, monkeypatch):
+    monkeypatch.setattr(measurements, "POLL_S", 2.5)
+    now = [1000.0]
+    monkeypatch.setattr(measurements.time, "time", lambda: now[0])
+    await use_scanner(c)
+    m = (await call(c, "run_measurement", session_key=c.key))["measurement"]
+    gateway.job_result = job("measuring")
+    for _ in range(3):
+        await call(c, "get_measurement", measurement_id=m["id"])
+        await call(c, "list_measurements", session_key=c.key)
+    assert gateway.job_calls == []
+    now[0] += 2.6
+    r = await call(c, "get_measurement", measurement_id=m["id"])
+    assert r["progress"]["status"] == "measuring" and len(gateway.job_calls) == 1
+    # Within the next POLL_S the last answer stands
+    now[0] += 1
+    r = await call(c, "list_measurements", session_key=c.key)
+    assert r["progress"][m["id"]]["status"] == "measuring" and len(gateway.job_calls) == 1
+
+
+async def test_scan_job_poll_errors(c, gateway):
+    await use_scanner(c)
+    m = (await call(c, "run_measurement", session_key=c.key))["measurement"]
+    gateway.job_error = "unknown job"
+    for _ in range(measurements.MAX_POLL_ERRORS - 1):
+        assert (await call(c, "get_measurement", measurement_id=m["id"]))["measurement"][
+            "status"
+        ] == "running"
+    r = (await call(c, "get_measurement", measurement_id=m["id"]))["measurement"]
+    assert r["status"] == "failed" and "unknown job" in r["error"]
+
+
+async def test_cancel_a_scan_job(c, gateway):
+    await use_scanner(c)
+    m = (await call(c, "run_measurement", session_key=c.key))["measurement"]
+    r = await call(c, "cancel_measurement", measurement_id=m["id"])
+    assert r["measurement"]["status"] == "cancelled" and r["rev"] is not None
+    assert gateway.job_calls[-1] == ("scan_cancel", {"job": "job1"})
+    assert (await state(c))["measurements"][0]["status"] == "cancelled"
+    # A gateway that refuses: an error, the measurement keeps running
+    m = (await call(c, "run_measurement", session_key=c.key))["measurement"]
+    gateway.job_error = "no such job"
+    with pytest.raises(ToolError, match="could not be cancelled"):
+        await c.call_tool("cancel_measurement", {"measurement_id": m["id"]})
+
+
+async def test_scan_job_that_does_not_start(c, gateway):
+    await use_scanner(c)
+    gateway.fail = f"invalid scanner token {TOKEN}"
+    r = (await call(c, "run_measurement", session_key=c.key))["measurement"]
+    assert r["status"] == "failed" and TOKEN not in r["error"] and scanner.MASK in r["error"]
+    assert r["job"] is None
+
+
+async def test_the_scanner_token_is_masked_in_the_log(c, gateway, log_kv):
+    await use_scanner(c)
+    gateway.fail = f"invalid scanner token {TOKEN}"
+    await call(c, "run_measurement", session_key=c.key)
+    gateway.fail = None
+    await call(c, "run_measurement", session_key=c.key)
+    entries = (await call(c, "get_session_log", session_key=c.key))["entries"]
+    gw = [g for e in entries for g in e.get("gateway", [])]
+    # (polls without a session_key are not in a session's log)
+    assert {g["tool"] for g in gw} == {"measure"} and len(gw) == 2
+    assert any(g["tool"] == "measure" and g["args"]["scanner"] == scanner.MASK for g in gw)
+    assert TOKEN not in str(entries) and TOKEN not in str(log_kv.data)
+
+
+async def test_scan_job_without_a_session(c, gateway):
+    meta = {"anyfield/instance": "tab1"}
+    st = {"sequence": SEQUENCE, "scanner": {"config": {"name": "Prisma", **MEASURE}}}
+    r = await call(c, "run_measurement", meta=meta, state=st)
+    m = r["measurement"]
+    assert m["status"] == "running" and m["job"] == "job1" and r["progress"]["status"] == "queued"
+    gateway.job_result = job("measuring", "slice 3")
+    listed = await call(c, "list_measurements", meta=meta)
+    assert listed["progress"] == {m["id"]: {"status": "measuring", "message": "slice 3"}}
+    gateway.job_result = job("done", reco={"magnitude": file("m.nii.gz")})
+    listed = await call(c, "list_measurements", meta=meta)
+    assert listed["measurements"][0]["status"] == "done" and listed["progress"] == {}
+    assert "reco_magnitude" in listed["measurements"][0]["files"]
+    # The record's protocol has no token
+    assert TOKEN not in str(c.measure_kv.data)
+    p = await call(c, "apply_measurement_protocol", measurement_id=m["id"])
+    assert p["protocol"]["config"]["token"] == "" and p["protocol"]["config"]["scanner"] == "Prisma 1"
+
+
+async def test_traced_gateway_calls_mask_the_scanner_token():
+    from anyfield import calllog
+
+    async def gw(tool, args):
+        raise ToolError(f"bad token {args.get('scanner')}")
+
+    entry = {}
+    calllog._current.set(entry)
+    try:
+        with pytest.raises(ToolError):
+            await calllog.traced(gw)("measure", {"mode": "measure", "scanner": TOKEN})
+        await calllog.traced(lambda t, a: asyncio.sleep(0))("measure_result", {"job": "job1"})
+    finally:
+        calllog._current.set(None)
+    assert entry["gateway"][0]["args"]["scanner"] == scanner.MASK and TOKEN not in str(entry)
+    assert entry["gateway"][1]["args"] == {"job": "job1"}
