@@ -266,6 +266,25 @@ Zustand (kein `goto_state`; Messungen, Layout und gespeicherte Konfigurationen b
 Mit Session kommt das Protokoll aus dem Knoten `node`; ohne aus dem Datensatz der
 Messung (dort ohne Scanner-Token), und der Aufrufer setzt es selbst in seinen Zustand.
 
+Die **Scanner-Konfiguration** (`scanner_config`, `open_scanner_config`) zeigt zuerst, fest,
+die aktive Konfiguration mit ihrem Formular (Name, Modus, bei `measure` Scanner und Token
+als Passwortfeld; `mrzero` und `seq_check` ausgegraut), darunter die gespeicherten: ein Klick
+macht eine zur aktiven, der Mülleimer löscht sie (nach Rückfrage), „+“ legt eine neue an.
+Gespeichert wird immer unter dem Namen im Feld; gibt es ihn schon (mit anderen
+Einstellungen), warnt ein Ausrufezeichen, dass Speichern ihn überschreibt. Umbenennen:
+unter dem neuen Namen speichern, den alten löschen. „Speichern“ ist nur aktiv, wenn die
+aktive Konfiguration nicht schon gespeichert ist. Der **Scanner** (`scanner`,
+`open_scanner`) startet eine Messung mit der aktiven Konfiguration (Dropdown: die
+gespeicherten; Zahnrad: Scanner-Konfiguration über `openTool`) und listet die Messungen,
+neueste zuerst, mit Icon des Modus und Status; solange eine läuft, pollt er alle 2 s
+`list_measurements` (über `activity.poll`). Je Messung: Abbrechen (laufend), „Protokoll
+übernehmen“ (`apply_measurement_protocol`), Sequenzansicht (kommt später) und die Downloads
+`.seq`, `.py` und `.nii.gz` (was da ist). „Bild anzeigen“ öffnet später den NIfTI-Viewer
+mit der URL der Rekonstruktion (`RECO_TOOL` in `src/lib/measure.ts`, bis dahin `null` und
+ausgeblendet). Ohne Session zeigt er die Messungen der App und schreibt sie in den Kontext
+des Chats; `open_scanner` nimmt dann `state` wie `run_measurement`. Helfer (Auswahl,
+Patches, Downloads): `src/lib/measure.ts`.
+
 Jede Messung hat einen Datensatz `mr:<id>` im Modal Dict `anyfield-measurements` (alle
 Container sehen ihn). Die Simulation läuft im Gateway synchron (Minuten); auf Modal
 nicht als Task im Web-Container: Polls landen bei zustandslosem HTTP in irgendeinem
@@ -424,6 +443,7 @@ frontend/  Svelte 5, TypeScript, Vite, NiiVue, Skeleton (UI), Lucide (Icons)
   src/lib/components/log/    Log Viewer (Helfer in src/lib/log.ts, Ereignisse aus src/lib/events.ts)
   src/lib/components/files/    Datei-Upload, Dateiliste, Dateimanager
   src/lib/components/sequence/ Sequenz-Browser
+  src/lib/components/scanner/  Scanner und Scanner-Konfiguration (Helfer in src/lib/measure.ts)
   src/lib/components/workspace/ Workspace (dockview), Verzeichnis der Tools in src/lib/tools.ts,
                              Layout ↔ dockview in src/lib/layout.ts
   src/web/                   Web-App

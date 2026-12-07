@@ -22,6 +22,8 @@ export interface Selection {
   /** Change the state and wait for the result: rejects with the server's message if it
    * does not validate, or (with `expectedRev`) if the session has changed since. */
   commit(patch: StatePatch, expectedRev?: number): Promise<void>;
+  /** A session: load its current version now (e.g. after a tool wrote to it). */
+  refresh?(): Promise<void>;
   /** A session: take a newer version the server returned (e.g. from undo). */
   accept?(session: Session): void;
   /** A session: open another session (of the project) in this view; set by the shell

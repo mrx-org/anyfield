@@ -1,12 +1,16 @@
 import { phantomArgs, phantomKey } from "../phantom";
 import { isCasSequence, sequenceArgs } from "../sequence";
 import type { FileMode } from "../files";
-import type { CasSequenceFunctions, FovChange, History, LogEntry, LogEvent, PhantomChoice, PhantomCollection, PhantomMaps, PhantomTree, ProjectSummary, ScanGrid, SequenceChoice, SequenceCode, SequenceFile, SequenceParams, SequenceSource, Session, SessionLog, SessionLogQuery, StatePatch, UserFile, Vec3 } from "../types";
+import type { AppliedProtocol, CasSequenceFunctions, MeasurementList, MeasurementResult, State, FovChange, History, LogEntry, LogEvent, PhantomChoice, PhantomCollection, PhantomMaps, PhantomTree, ProjectSummary, ScanGrid, SequenceChoice, SequenceCode, SequenceFile, SequenceParams, SequenceSource, Session, SessionLog, SessionLogQuery, StatePatch, UserFile, Vec3 } from "../types";
 import type { UserSettings } from "../settings.svelte";
 import { DAY, MINUTE, Resource, type Loaded, type Policy } from "../state/resource.svelte";
 import { ServerStatus, type StatusAnswer } from "../state/status.svelte";
 import { browserCache, type CacheStore } from "./cache";
 import type { Transport } from "./transport";
+
+/** What of a state a measurement without a session needs (not the layout or earlier measurements). */
+const measuredPart = (s: State | undefined) =>
+  s ? { phantom: s.phantom, tissues: s.tissues, fov: s.fov, matrix: s.matrix, sequence: s.sequence, scanner: s.scanner } : {};
 
 export type SessionPoll = Session | { rev: number; unchanged: true };
 
@@ -147,6 +151,18 @@ export class AnyfieldClient {
   patchState = (key: string, patch: StatePatch, expectedRev?: number) =>
     this.call<Session>("patch_state", { session_key: key, patch, ...(expectedRev !== undefined ? { expected_rev: expectedRev } : {}) });
   moveFov = (key: string, delta_mm: Vec3) => this.call<FovChange>("move_fov", { session_key: key, delta_mm });
+
+  // Measurements (the gateway's `measure` pipeline)
+  /** Run the active configuration: with a session on its state, else on `state`. */
+  runMeasurement = (key: string | null, state?: State) =>
+    this.call<MeasurementResult>("run_measurement", key ? { session_key: key } : { state: measuredPart(state) });
+  /** Newest first: with a session those in its state, else those this app started. */
+  listMeasurements = (key: string | null) =>
+    this.call<MeasurementList>("list_measurements", key ? { session_key: key } : {});
+  cancelMeasurement = (id: string) => this.call<MeasurementResult>("cancel_measurement", { measurement_id: id });
+  /** A measurement's protocol; with a session also put onto its state (a new change). */
+  applyMeasurementProtocol = (id: string, key: string | null) =>
+    this.call<AppliedProtocol>("apply_measurement_protocol", { measurement_id: id, ...(key ? { session_key: key } : {}) });
 
   // The user's files in the gateway's storage
   /** `mode` bifti: only the phantoms. Its refresh goes past the server's cache of a

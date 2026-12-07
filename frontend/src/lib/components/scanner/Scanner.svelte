@@ -1,0 +1,307 @@
+<script lang="ts">
+  // The scanner: run the active configuration (run_measurement) with a preset of the
+  // saved ones (the gear opens the scanner configuration), and the measurements,
+  // newest first, with their mode and state. While one runs, list_measurements is
+  // polled (it writes the end into the session; the session's poll then shows it).
+  // Per measurement: cancel while it runs, take its protocol over (a new change of the
+  // current state), the sequence view (later) and the downloads (.seq, protocol .py,
+  // image .nii.gz). With a session the measurements are those in its state; without
+  // one those this app started, and the chat's context learns about them.
+  import { m } from "../../../paraglide/messages.js";
+  import Download from "@lucide/svelte/icons/download";
+  import Eye from "@lucide/svelte/icons/eye";
+  import Image from "@lucide/svelte/icons/image";
+  import Import from "@lucide/svelte/icons/import";
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import Play from "@lucide/svelte/icons/play";
+  import Settings from "@lucide/svelte/icons/settings";
+  import Square from "@lucide/svelte/icons/square";
+  import { onMount } from "svelte";
+  import { formatDateTime } from "../../i18n.svelte";
+  import {
+    choosePatch,
+    downloads,
+    measurementsSummary,
+    newestFirst,
+    protocolPatch,
+    RECO_TOOL,
+    RUNNABLE,
+    selectedConfig,
+    type DownloadKind,
+    type MeasurementStatus,
+  } from "../../measure";
+  import { activity } from "../../state/activity.svelte";
+  import type { Selection } from "../../state/selection";
+  import { toaster } from "../../toast";
+  import type { FileRef, Measurement, Session, State } from "../../types";
+  import ModeIcon from "./ModeIcon.svelte";
+  import { modeLabel, statusLabel } from "./labels";
+
+  // Other props (e.g. `state` of open_scanner without a session) are the selection's
+  let { sel }: { sel: Selection } & Record<string, unknown> = $props();
+
+  const POLL_MS = 2000;
+  const BADGE: Record<MeasurementStatus, string> = {
+    running: "preset-tonal-primary",
+    done: "preset-tonal-success",
+    cancelled: "preset-tonal-warning",
+    failed: "preset-tonal-error",
+  };
+  const DOWNLOAD_LABEL: Record<DownloadKind, () => string> = {
+    seq: m.scanner_download_seq,
+    py: m.scanner_download_py,
+    nii: m.scanner_download_nii,
+  };
+  const DOWNLOAD_EXT: Record<DownloadKind, string> = { seq: ".seq", py: ".py", nii: ".nii.gz" };
+
+  const key = $derived(sel.sessionKey);
+  const scanner = $derived(sel.state?.scanner ?? null);
+  const selected = $derived(scanner ? selectedConfig(scanner) : null);
+  const runnable = $derived(!!scanner && RUNNABLE.has(scanner.config.mode));
+  /** Without a session: what this app started (list_measurements). */
+  let local = $state<Measurement[]>([]);
+  const list = $derived(newestFirst(key ? (sel.state?.measurements ?? []) : local));
+  const running = $derived(list.some((x) => x.status === "running"));
+  let starting = $state(false);
+  let error = $state<string | null>(null);
+  let busy = $state<string | null>(null);
+  const chat = $derived(!!sel.client.transport.openLink);
+  let told = "";
+
+  /** Without a session the chat's model learns what the measurements gave. */
+  function tellChat() {
+    const text = measurementsSummary(local);
+    if (text === told || !sel.client.transport.setChatContext) return;
+    told = text;
+    sel.client.transport.setChatContext(text).catch(() => {});
+  }
+
+  async function poll() {
+    const k = key;
+    const r = await sel.client.listMeasurements(k);
+    if (k) {
+      if (r.rev != null) await sel.refresh?.();
+    } else {
+      local = r.measurements;
+      tellChat();
+    }
+  }
+
+  onMount(() => {
+    if (!key) poll().catch((e) => (error = e instanceof Error ? e.message : String(e)));
+  });
+
+  // While one runs (activity.poll starts untracked and pauses while the page sleeps)
+  $effect(() => {
+    if (!running) return;
+    return activity.poll(poll, () => POLL_MS, { immediate: false });
+  });
+
+  const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+  async function run() {
+    if (starting || !sel.state) return;
+    starting = true;
+    error = null;
+    try {
+      const r = await sel.client.runMeasurement(key, key ? undefined : ($state.snapshot(sel.state) as State));
+      if (key) await sel.refresh?.();
+      else {
+        local = [r.measurement, ...local.filter((x) => x.id !== r.measurement.id)];
+        tellChat();
+      }
+    } catch (e) {
+      error = message(e);
+    } finally {
+      starting = false;
+    }
+  }
+
+  async function act(id: string, fn: () => Promise<void>, failed: () => string) {
+    if (busy) return;
+    busy = id;
+    try {
+      await fn();
+    } catch (e) {
+      toaster.error({ title: failed(), description: message(e) });
+    } finally {
+      busy = null;
+    }
+  }
+
+  const cancel = (x: Measurement) =>
+    act(
+      x.id,
+      async () => {
+        const r = await sel.client.cancelMeasurement(x.id);
+        if (key) await sel.refresh?.();
+        else local = local.map((y) => (y.id === x.id ? r.measurement : y));
+      },
+      m.scanner_cancel_failed,
+    );
+
+  /** Its protocol onto the current state: with a session the server changes it, else here. */
+  const apply = (x: Measurement) =>
+    act(
+      x.id,
+      async () => {
+        const r = await sel.client.applyMeasurementProtocol(x.id, key);
+        if (r.session) sel.accept?.(r.session as unknown as Session);
+        else if (sel.state) sel.patch(protocolPatch(sel.state, r.protocol));
+        toaster.success({ title: m.scanner_protocol_applied() });
+      },
+      m.scanner_protocol_not_applied,
+    );
+
+  /** With a session the measured state is its node; without, the server's record has it. */
+  const canApply = (x: Measurement) => (key ? !!x.node : true);
+
+  async function download(f: FileRef) {
+    try {
+      await sel.client.transport.openLink?.(f.url);
+    } catch (e) {
+      error = message(e);
+    }
+  }
+
+  function showReco(f: FileRef) {
+    if (RECO_TOOL) sel.client.openTool?.(RECO_TOOL, { url: f.url }).catch((e) => (error = message(e)));
+  }
+
+  function configure() {
+    sel.client.openTool?.("scanner_config").catch((e) => (error = message(e)));
+  }
+</script>
+
+<div class="flex h-full flex-col gap-3 overflow-y-auto p-3 text-sm text-text">
+  {#if scanner}
+    <div class="flex items-center gap-2">
+      <button
+        type="button"
+        class="btn btn-sm preset-filled-primary-500 shrink-0"
+        disabled={starting || !runnable}
+        title={runnable ? m.scanner_run_title() : m.scanner_not_runnable()}
+        onclick={run}
+      >
+        {#if starting}<LoaderCircle class="size-4 animate-spin" aria-hidden="true" />{:else}<Play class="size-4" aria-hidden="true" />{/if}
+        {m.scanner_run()}
+      </button>
+      <ModeIcon mode={scanner.config.mode} class="size-4 shrink-0 text-muted" />
+      <select
+        class="select min-w-0 flex-1 text-sm"
+        aria-label={m.scanner_preset()}
+        title={m.scanner_preset()}
+        value={selected ?? ""}
+        onchange={(e) => sel.patch(choosePatch(scanner, e.currentTarget.value))}
+      >
+        {#if !selected}<option value="" disabled>{m.scanner_unsaved({ name: scanner.config.name })}</option>{/if}
+        {#each Object.entries(scanner.configs) as [name, settings] (name)}
+          <option value={name}>{name === modeLabel(settings.mode) ? name : `${name} · ${modeLabel(settings.mode)}`}</option>
+        {/each}
+      </select>
+      {#if sel.client.openTool}
+        <button
+          type="button"
+          class="btn-icon btn-icon-sm hover:preset-tonal shrink-0"
+          aria-label={m.scanner_configure()}
+          title={m.scanner_configure()}
+          onclick={configure}
+        >
+          <Settings class="size-4" aria-hidden="true" />
+        </button>
+      {/if}
+    </div>
+    {#if error}<p class="text-xs break-words text-error-500">{error}</p>{/if}
+    {#if sel.error}<p class="text-xs text-error-500">{sel.error}</p>{/if}
+
+    <section class="flex flex-col gap-2" aria-label={m.scanner_measurements()}>
+      <h2 class="text-xs font-semibold uppercase tracking-wide text-muted">{m.scanner_measurements()}</h2>
+      {#each list as x (x.id)}
+        {@const files = downloads(x)}
+        <article class="flex flex-col gap-1 rounded-base border border-border p-2">
+          <div class="flex items-center gap-2">
+            <ModeIcon mode={x.mode} class="size-4 shrink-0 text-muted" />
+            <span class="min-w-0 flex-1 truncate font-medium" title="{x.config} · {modeLabel(x.mode)}">{x.config}</span>
+            <span class="shrink-0 text-xs text-muted">{formatDateTime(new Date(x.started_at * 1000))}</span>
+            <span class="badge {BADGE[x.status]} shrink-0 gap-1 text-xs">
+              {#if x.status === "running"}<LoaderCircle class="size-3 animate-spin" aria-hidden="true" />{/if}
+              {statusLabel(x.status)}
+            </span>
+          </div>
+          {#if x.error}<p class="text-xs break-words text-error-500">{x.error}</p>{/if}
+          {#if x.warnings.length}
+            <p class="text-xs break-words text-warning-500">{m.scanner_warnings()}: {x.warnings.join("; ")}</p>
+          {/if}
+          <div class="flex flex-wrap items-center gap-1">
+            {#if x.status === "running"}
+              <button
+                type="button"
+                class="btn btn-sm preset-tonal-error"
+                disabled={busy === x.id}
+                onclick={() => cancel(x)}
+              >
+                <Square class="size-4" aria-hidden="true" />
+                {m.scanner_cancel()}
+              </button>
+            {/if}
+            <button
+              type="button"
+              class="btn btn-sm hover:preset-tonal"
+              disabled={busy === x.id || !canApply(x)}
+              title={canApply(x) ? m.scanner_apply_protocol_title() : m.scanner_no_protocol()}
+              onclick={() => apply(x)}
+            >
+              <Import class="size-4" aria-hidden="true" />
+              {m.scanner_apply_protocol()}
+            </button>
+            <span title={m.scanner_coming_later()}>
+              <button type="button" class="btn-icon btn-icon-sm" disabled aria-label={m.scanner_seq_view()}>
+                <Eye class="size-4" aria-hidden="true" />
+              </button>
+            </span>
+            {#if RECO_TOOL && x.files.reco_magnitude}
+              {@const reco = x.files.reco_magnitude}
+              <button
+                type="button"
+                class="btn-icon btn-icon-sm hover:preset-tonal"
+                aria-label={m.scanner_show_reco()}
+                title={m.scanner_show_reco()}
+                onclick={() => showReco(reco)}
+              >
+                <Image class="size-4" aria-hidden="true" />
+              </button>
+            {/if}
+            <span class="flex-1"></span>
+            {#each files as d (d.kind)}
+              {#if chat}
+                <button
+                  type="button"
+                  class="btn btn-sm hover:preset-tonal px-2 font-mono text-xs"
+                  aria-label={DOWNLOAD_LABEL[d.kind]()}
+                  title="{DOWNLOAD_LABEL[d.kind]()}: {d.file.file_name}"
+                  onclick={() => download(d.file)}
+                >
+                  <Download class="size-3.5" aria-hidden="true" />{DOWNLOAD_EXT[d.kind]}
+                </button>
+              {:else}
+                <a
+                  class="btn btn-sm hover:preset-tonal px-2 font-mono text-xs"
+                  href={d.file.url}
+                  download={d.file.file_name}
+                  aria-label={DOWNLOAD_LABEL[d.kind]()}
+                  title="{DOWNLOAD_LABEL[d.kind]()}: {d.file.file_name}"
+                >
+                  <Download class="size-3.5" aria-hidden="true" />{DOWNLOAD_EXT[d.kind]}
+                </a>
+              {/if}
+            {/each}
+          </div>
+        </article>
+      {:else}
+        <p class="text-xs text-muted">{m.scanner_no_measurements()}</p>
+      {/each}
+    </section>
+  {:else if sel.error}
+    <p class="text-xs text-error-500">{sel.error}</p>
+  {/if}
+</div>
