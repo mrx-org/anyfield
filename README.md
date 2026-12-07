@@ -282,7 +282,8 @@ Rotation, Größe und Matrix (eine Affine mit Raster) und oben, zum Aufklappen, 
 Phantom-Vorschau auf diesem Raster („Vorschau - Resampled“); und der **visuelle
 FOV-Planer** (`fov_viewer`, `open_fov_viewer`), das Phantom mit der FOV-Box, breit im
 2×2-Raster, schmal eine Ebene mit Auswahl-Dropdown. Beide nutzen denselben Viewer-Baustein
-wie die Phantom-Vorschau (`PhantomViewer`).
+wie die Phantom-Vorschau: den Viewer-Kern `VolumeViewer` (NiiVue, ein Volumen aus einer
+URL oder im Speicher, Ebene, Histogramm mit Fensterung, FOV-Box).
 
 Im visuellen Planer wird die Box in den 2D-Ansichten mit der Maus bearbeitet (Strg oder
 Cmd): ziehen verschiebt die Box mit der Maus in der Ebene der Ansicht (sie bleibt dort
@@ -364,7 +365,8 @@ frontend/  Svelte 5, TypeScript, Vite, NiiVue, Skeleton (UI), Lucide (Icons)
   src/lib/state/             Selection: SessionStore (Polling, optimistisch) oder LocalSelection;
                              Resource (Cache + Neuladen), ServerStatus
   src/lib/components/fov/    FOV-Planer (Slider) und visueller FOV-Planer
-  src/lib/components/phantom/  Phantom-Browser, Phantom-Vorschau, Viewer-Baustein PhantomViewer
+  src/lib/components/phantom/  Phantom-Browser, Phantom-Vorschau
+  src/lib/components/viewer/   Viewer-Kern VolumeViewer (NiiVue), Histogramm, Auswahl der Eigenschaft
   src/lib/components/session/  Zustands-Editor (JSON, Tool `state`)
   src/lib/components/history/  History-Tool (Graph aus src/lib/history.ts)
   src/lib/components/log/    Log Viewer (Helfer in src/lib/log.ts, Ereignisse aus src/lib/events.ts)

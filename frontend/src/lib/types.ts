@@ -197,6 +197,23 @@ export interface PhantomMaps {
   properties: PhantomProperty[];
 }
 
+/** One volume a viewer shows (VolumeViewer): a NIfTI from a URL or built in memory. */
+export interface ViewVolume {
+  /** Stable id: another id loads anew, the same one stays. */
+  id: string;
+  /** Where the NIfTI is (e.g. the gateway's `/files/<hash>`, loads without login)... */
+  url?: string;
+  /** ... or its bytes (a NIfTI-1 file). */
+  bytes?: ArrayBuffer;
+  /** File name; NiiVue tells the format by its extension (`.nii`, `.nii.gz`). */
+  name: string;
+  /** The window to start with (e.g. 2nd and 98th percentile); null: NiiVue's. */
+  range?: [number, number] | null;
+  /** For the histogram, e.g. "T1" and "s". */
+  label: string;
+  unit: string;
+}
+
 /** The planned scan grid to reslice the maps onto. */
 export interface ScanGrid {
   fov: gen.Fov;
