@@ -16,6 +16,7 @@ import GitGraph from "@lucide/svelte/icons/git-graph";
 import ListChecks from "@lucide/svelte/icons/list-checks";
 import MessageSquareHeart from "@lucide/svelte/icons/message-square-heart";
 import ScrollText from "@lucide/svelte/icons/scroll-text";
+import Settings from "@lucide/svelte/icons/settings";
 import Upload from "@lucide/svelte/icons/upload";
 import FeedbackForm from "./components/feedback/FeedbackForm.svelte";
 import FileList from "./components/files/FileList.svelte";
@@ -28,6 +29,7 @@ import LogViewer from "./components/log/LogViewer.svelte";
 import PhantomBrowser from "./components/phantom/PhantomBrowser.svelte";
 import PhantomPreview from "./components/phantom/PhantomPreview.svelte";
 import Protocol from "./components/protocol/Protocol.svelte";
+import ScannerConfig from "./components/scanner/ScannerConfig.svelte";
 import SequenceBrowser from "./components/sequence/SequenceBrowser.svelte";
 import SessionEditor from "./components/session/SessionEditor.svelte";
 import { m } from "../paraglide/messages.js";
@@ -57,6 +59,7 @@ export const TOOLS: Record<string, ToolDef> = {
   fov_planner: tool(m.tool_fov_planner, SlidersHorizontal, FovPlanner),
   sequence_browser: tool(m.tool_sequence_browser, AudioWaveform, SequenceBrowser),
   protocol: tool(m.tool_protocol, ListChecks, Protocol),
+  scanner_config: tool(m.tool_scanner_config, Settings, ScannerConfig),
   file_manager: tool(m.tool_file_manager, FolderOpen, FileManager),
   file_list: tool(m.tool_file_list, Files, FileList),
   file_upload: tool(m.tool_file_upload, Upload, FileUpload),

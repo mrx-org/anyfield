@@ -61,3 +61,11 @@ export function protocolSummary(s: State): string {
 export function workspaceSummary(s: State): string {
   return `Workspace: ${JSON.stringify(s)}`;
 }
+
+/** What the scanner configuration hands back to the chat: the active configuration
+ * (without the token) and the saved ones. */
+export function scannerConfigSummary(s: State): string {
+  const { token, ...active } = s.scanner.config as unknown as { token?: string } & Record<string, unknown>;
+  const shown = token ? { ...active, token: "***" } : active;
+  return `Scanner configuration: active ${JSON.stringify(shown)}; saved: ${Object.keys(s.scanner.configs).join(", ") || "none"}.`;
+}

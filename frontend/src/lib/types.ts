@@ -3,12 +3,14 @@
 import type * as gen from "./generated/backend";
 
 export type {
+  AppliedProtocol,
   CasPhantom,
   FileRef,
   Fov,
   FovChange,
   History,
   HistoryState,
+  MeasuredProtocol,
   Measurement,
   MeasurementList,
   MeasurementResult,
@@ -173,6 +175,12 @@ export type StatePatch = {
   } | null;
   /** Merge patch: `layoutPatch` nulls the fields of the other kind of root node. */
   layout?: { root?: Record<string, unknown> | null } | null;
+  /** Merge patch: give `null` for the fields of another mode; a saved configuration
+   * `null` deletes it (lib/measure.ts builds these). */
+  scanner?: {
+    config?: Record<string, unknown>;
+    configs?: Record<string, Record<string, unknown> | null>;
+  };
 };
 
 export interface PhantomProperty {
