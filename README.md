@@ -389,9 +389,8 @@ keinen Gateway-Aufruf. Wo kein Worker startet (Sandbox), rechnet die Seite selbs
 NIfTI-Viewer und visueller FOV-Planer nutzen das; die Vorschau auf dem FOV-Raster
 (FOV-Planer) lässt weiter das Gateway reslicen (`get_phantom_maps` mit `fov`).
 
-`@mrx-org/bifti` ist vorläufig als `file:../../bifti-phantoms-ts/typescript` eingebunden
-(dort zuerst `pnpm install && pnpm build`); nach dem Push wird es
-`github:mrx-org/bifti-phantoms#path:/typescript`.
+Den bifti-Leser liefert das npm-Paket `@mrx-org/bifti` (Quelle: `typescript/` in
+bifti-phantoms).
 
 FOV-Planung sind zwei Tools: der **FOV-Planer** (`fov_planner`) mit Slidern für Position,
 Rotation, Größe und Matrix (eine Affine mit Raster) und oben, zum Aufklappen, der
