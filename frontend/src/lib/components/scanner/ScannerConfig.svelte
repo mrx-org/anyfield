@@ -5,7 +5,9 @@
   // name; else the active one is an unsaved change and "Save" saves it under the name
   // in the form, overwriting an entry of that name (an icon says so). Renaming: save
   // under the new name, delete the old one. A click on a saved entry makes it the
-  // active one; the bin deletes it. Planned modes (mrzero, seq_check) are greyed out.
+  // active one; the bin deletes it. The last row adds the active settings under a new
+  // name (not empty, not taken) and chooses it. Planned modes (mrzero, seq_check) are
+  // greyed out.
   import { m } from "../../../paraglide/messages.js";
   import Plus from "@lucide/svelte/icons/plus";
   import Save from "@lucide/svelte/icons/save";
@@ -13,7 +15,8 @@
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
   import { askConfirm } from "../../dialog.svelte";
   import {
-    asRecord,
+    addBlocker,
+    addPatch,
     choosePatch,
     configPatch,
     deletePatch,
@@ -22,13 +25,10 @@
     PLANNED,
     savePatch,
     selectedConfig,
-    uniqueName,
     type ScanMode,
     type ScannerConfig,
   } from "../../measure";
-  import { diffPatch } from "../../state/patch";
   import type { Selection } from "../../state/selection";
-  import type { StatePatch } from "../../types";
   import ModeIcon from "./ModeIcon.svelte";
   import { modeLabel } from "./labels";
 
@@ -50,18 +50,21 @@
     if (config && mode !== config.mode) setConfig({ name: config.name, ...newSettings(mode) } as ScannerConfig);
   }
 
-  /** A new configuration, saved at once and active. */
+  let newName = $state("");
+  const addBlocked = $derived(scanner ? addBlocker(scanner, newName) : "empty");
+  const addTitle = $derived(
+    addBlocked === "empty"
+      ? m.scanner_config_add_name_empty()
+      : addBlocked === "exists"
+        ? m.scanner_config_name_exists({ name: newName.trim() })
+        : m.scanner_config_add_title({ name: newName.trim() }),
+  );
+
+  /** The active settings saved under the new name, and chosen. */
   function add() {
-    if (!scanner) return;
-    const fresh = uniqueName(m.scanner_config_new_name(), Object.keys(scanner.configs));
-    const settings = newSettings(config?.mode && !PLANNED.has(config.mode) ? config.mode : "dry_run");
-    const patch: StatePatch = {
-      scanner: {
-        config: diffPatch(asRecord(scanner.config), { name: fresh, ...settings }),
-        configs: { [fresh]: asRecord(settings) },
-      },
-    };
-    sel.patch(patch);
+    if (!scanner || addBlocked) return;
+    sel.patch(addPatch(scanner, newName));
+    newName = "";
   }
 
   async function remove(entry: string) {
@@ -159,18 +162,7 @@
     </section>
 
     <section class="flex flex-col gap-1">
-      <div class="flex items-center gap-2">
-        <h2 class="flex-1 text-xs font-semibold uppercase tracking-wide text-muted">{m.scanner_config_saved()}</h2>
-        <button
-          type="button"
-          class="btn-icon btn-icon-sm hover:preset-tonal"
-          aria-label={m.scanner_config_add()}
-          title={m.scanner_config_add()}
-          onclick={add}
-        >
-          <Plus class="size-4" aria-hidden="true" />
-        </button>
-      </div>
+      <h2 class="text-xs font-semibold uppercase tracking-wide text-muted">{m.scanner_config_saved()}</h2>
       {#each saved as [entry, settings] (entry)}
         <div class="flex items-center gap-1 rounded-base {selected === entry ? 'preset-tonal-primary' : ''}">
           <button
@@ -197,6 +189,31 @@
       {:else}
         <p class="text-xs text-muted">{m.scanner_config_none_saved()}</p>
       {/each}
+      <div class="flex items-center gap-2 pt-1">
+        <input
+          class="input text-sm"
+          type="text"
+          aria-label={m.scanner_config_add()}
+          placeholder={m.scanner_config_add_placeholder()}
+          bind:value={newName}
+          onkeydown={(e) => {
+            if (e.key === "Enter" && !e.isComposing) {
+              e.preventDefault();
+              add();
+            }
+          }}
+        />
+        <button
+          type="button"
+          class="btn btn-sm preset-filled-primary-500 shrink-0"
+          disabled={!!addBlocked}
+          title={addTitle}
+          onclick={add}
+        >
+          <Plus class="size-4" aria-hidden="true" />
+          {m.scanner_config_add_button()}
+        </button>
+      </div>
     </section>
   {:else if sel.error}
     <p class="text-xs text-error-500">{sel.error}</p>

@@ -82,13 +82,19 @@ export const deletePatch = (name: string): StatePatch => ({ scanner: { configs: 
 export const newSettings = (mode: ScanMode): ScannerSettings =>
   (mode === "measure" ? { mode, scanner: "", token: "" } : { mode }) as ScannerSettings;
 
-/** `base`, or `base 2`, `base 3`, … whichever is not taken. */
-export function uniqueName(base: string, taken: Iterable<string>): string {
-  const names = new Set(taken);
-  if (!names.has(base)) return base;
-  let n = 2;
-  while (names.has(`${base} ${n}`)) n++;
-  return `${base} ${n}`;
+/** Why `name` (trimmed) cannot be added as a new saved configuration: it is empty, or
+ * one of that name exists. null: it can. */
+export function addBlocker(scanner: Scanner, name: string): "empty" | "exists" | null {
+  const trimmed = name.trim();
+  if (!trimmed) return "empty";
+  return trimmed in scanner.configs ? "exists" : null;
+}
+
+/** The patch that saves the active configuration's settings under the new name `name`
+ * (trimmed) and makes that the active one. Check `addBlocker` first. */
+export function addPatch(scanner: Scanner, name: string): StatePatch {
+  const trimmed = name.trim();
+  return { scanner: { config: { name: trimmed }, configs: { [trimmed]: asRecord(settingsOf(scanner.config)) } } };
 }
 
 const PROTOCOL_FIELDS = ["phantom", "tissues", "fov", "matrix", "sequence"] as const;

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  addBlocker,
+  addPatch,
   choosePatch,
   configPatch,
   deletePatch,
@@ -10,7 +12,6 @@ import {
   runBlocker,
   savePatch,
   selectedConfig,
-  uniqueName,
 } from "./measure";
 import { applyPatch, DEFAULT_STATE } from "./state/patch";
 import type { MeasuredProtocol, Measurement, Scanner, State } from "./types";
@@ -65,9 +66,15 @@ describe("scanner configurations", () => {
     expect(Object.keys(st.scanner.configs)).toEqual(["Simulation"]);
   });
 
-  it("finds a free name", () => {
-    expect(uniqueName("New", ["A"])).toBe("New");
-    expect(uniqueName("New", ["New", "New 2"])).toBe("New 3");
+  it("adds the active settings under a new name and chooses it", () => {
+    const st = withScanner(scanner({ config: { name: "Simulation", mode: "measure", scanner: "s1", token: "t" } }));
+    expect(addBlocker(st.scanner, "  ")).toBe("empty");
+    expect(addBlocker(st.scanner, " Simulation ")).toBe("exists");
+    expect(addBlocker(st.scanner, " Mine ")).toBeNull();
+    const next = applyPatch(st, addPatch(st.scanner, " Mine "));
+    expect(next.scanner.configs.Mine).toEqual({ mode: "measure", scanner: "s1", token: "t" });
+    expect(next.scanner.configs.Simulation).toEqual(st.scanner.configs.Simulation);
+    expect(selectedConfig(next.scanner)).toBe("Mine");
   });
 });
 
