@@ -66,12 +66,15 @@ Verlauf), `app` und `instance` (welche anyfield-App, welche Seite), `ms`, `rev`,
 - Die Session eines Aufrufs ist sein `session_key`, sonst die Session, die die aufrufende
   Seite oder App zeigt: Frontend schickt sie in `_meta` mit (`anyfield/session`, dazu
   `anyfield/tool`, `anyfield/instance`; `CallContext` in `src/lib/client/transport.ts`).
+- Geheimnisse stehen nie im Log: jeder Wert unter dem Schlüssel `token` (der Scanner-Token
+  einer Konfiguration, in `args` von `patch_state` wie in den Gateway-Aufrufen) wird `***`
+  (`scanner.mask`); ebenso im Snapshot und Kontext eines Feedbacks.
   So landen auch Aufrufe ohne Key im Log, z. B. `get_phantom_maps`. Ohne Session wird nichts
   geloggt. Im Web-Workspace teilen sich die Panels eine Seite: welches Panel einen
   `patch_state` auslöste, zeigt nur `change`.
 - Derselbe Aufruf kurz hintereinander (gleiches Tool, Akteur, Instanz, Ergebnis, < 5 s) ist
   ein Eintrag mit `count`: ein FOV-Ziehen ist eine Zeile. Polls fehlen (`get_state` mit
-  `known_rev`, `get_history` aus der UI, das Log selbst).
+  `known_rev`, `get_history`, `get_measurement` und `list_measurements` aus der UI, das Log selbst).
 - **Ereignisse** ohne Tool-Aufruf meldet die UI mit `log_event` (`error`, `warning`, `info`,
   `action`): nicht abgefangene Fehler im Browser, Karten, die NiiVue nicht laden konnte, der
   Wechsel der Ebene im Viewer (`src/lib/events.ts`, `report()`; höchstens 30 pro Minute).
@@ -134,6 +137,7 @@ Der Text ist Markdown und bleibt englisch (Rechtstext, wie in v3):
 | Log | `get_session_log`, `log_event`, `open_log_viewer` (siehe oben) |
 | Feedback | `send_feedback`, `open_feedback` (auch Workspace-Panel `feedback`; siehe oben) |
 | Workspace | `open_workspace` (Anordnung im Zustandsfeld `layout`, geändert mit `patch_state`) |
+| Messen | `run_measurement`, `get_measurement`, `list_measurements`, `cancel_measurement` (siehe unten) |
 | Sequenz | `list_sequence_sources`, `get_default_sequence_sources`, `list_sequences`, `get_sequence_params`, `get_sequence_code`, `select_sequence`, `open_sequence_browser`, `open_protocol` (alles vom Gateway, siehe unten) |
 
 Der Session-Zustand ist ein kleines JSON nur mit der Auswahl, keine Daten:
@@ -146,7 +150,12 @@ Der Session-Zustand ist ein kleines JSON nur mit der Auswahl, keine Daten:
   "fov": { "center_mm": [0, 0, 10], "rotation_deg": [0, 0, 20], "size_mm": [220, 220, 60] },
   "matrix": [128, 128, 1],
   "sequence": { "source": "anyseq", "type": "py", "url": "https://…/gre_seq.py", "name": "gre_seq.py", "func": "seq_gre", "params": { "TE": 0.005 } },
-  "layout": null
+  "layout": null,
+  "scanner": {
+    "config": { "name": "Simulation", "mode": "simulate" },
+    "configs": { "Dry-Run": { "mode": "dry_run" }, "Simulation": { "mode": "simulate" } }
+  },
+  "measurements": []
 }
 ```
 
@@ -224,6 +233,40 @@ den Quelltext. Eine `url` ist auf einen Commit gepinnt (bei einem Modul `pfad@ve
 damit dieselbe Wahl denselben Code meint; ändert sich die Quelle, hat dieselbe Datei eine
 neue `url`. `select_sequence` nimmt ohne `func` die einzige Funktion einer Datei; eine Datei,
 die das Gateway nicht lesen kann, steht mit `error` in der Liste und ist nicht wählbar.
+
+**Messen** (`measurements.py`, Konfigurationen in `scanner.py`, Tools in
+`measure_tools.py`): `scanner.config` ist die aktive Konfiguration (`name`, `mode` und
+Einstellungen), `scanner.configs` die gespeicherten (Name → Einstellungen; Standard
+„Dry-Run“ und „Simulation“, aktiv „Simulation“). Ausgewählt ist ein Eintrag, wenn
+`configs[config.name]` dieselben Einstellungen hat wie `config` (`scanner.selected`),
+sonst ist `config` eine ungespeicherte Änderung. `mode`: `dry_run` (Sequenz bauen,
+Protokoll exportieren), `simulate` (rapisim, Rekonstruktion), `mrzero` und `seq_check`
+(vorgesehen, nicht ausführbar), `measure` (am Scanner, mit `scanner` und `token`; noch
+nicht ausführbar). `run_measurement` ruft die Pipeline `measure` des Gateways mit Phantom,
+Geweben, FOV, Matrix und Sequenz des Zustands (`scanner.measure_args`; `anyfield` ist
+der Zustand fürs Protokoll, ohne Token). Mit `session_key` steht die Messung in
+`measurements` (`id`, `mode`, `config`, `status` running/done/failed/cancelled,
+`started_at`, `ended_at`, `node`: der gemessene Zustand im Verlauf, er ist das
+Protokoll; `files`: Ergebnisse im CAS nach Rolle `seq`, `protocol`, `phantom`, `signal`,
+`reco_npy`, `reco_magnitude`, `reco_phase`; `warnings`; `error`). Geschrieben wird
+zweimal, jeweils als eigener Knoten (nie zusammengefasst): beim Start (`running`) und
+beim Ende. Dazwischen pollt die UI `get_measurement` bzw. `list_measurements` (alle paar
+Sekunden), ohne dass etwas geschrieben wird; der Poll, der das Ende sieht, schreibt es,
+aber nur, wenn die Messung im aktuellen Zustand der Session noch `running` ist (nach
+einem Undo vor ihren Start nicht; ein Redo dorthin holt es beim nächsten Poll nach). Ein
+Dry-Run läuft im Aufruf selbst: ein Schreiben, schon fertig. Ohne Session gibt es nur den
+Datensatz; `run_measurement` nimmt dann `state` (wie `get_state`), und
+`list_measurements` zeigt die Messungen der App-Instanz (`_meta` `anyfield/instance`).
+Ergebnisse kommen zusätzlich als Resource-Links (CAS-URLs des Gateways) in den Chat.
+
+Jede Messung hat einen Datensatz `mr:<id>` im Modal Dict `anyfield-measurements` (alle
+Container sehen ihn). Die Simulation läuft im Gateway synchron (Minuten); auf Modal
+nicht als Task im Web-Container: Polls landen bei zustandslosem HTTP in irgendeinem
+Container, und ein Container ohne Requests wird nach `scaledown_window` gestoppt, samt
+seinen Tasks. Stattdessen startet `run_measurement` die Modal-Funktion `measure_job`
+(`runner.ModalRunner`, eigener Container, `timeout` 1 h) mit dem Gateway-Token des
+Aufrufers; jeder Container fragt ihr Ergebnis über die `FunctionCall`-ID ab. Der
+Testserver und die Tests nehmen einen asyncio-Task (`runner.TaskRunner`).
 
 Der **Workspace** (`workspace`, `open_workspace`) zeigt mehrere Tools in Panels
 ([dockview](https://dockview.dev)): als Reiter gestapelt, nebeneinander oder
@@ -347,6 +390,10 @@ backend/   Python (uv), FastMCP, Modal
   src/anyfield/phantom_tools.py  Phantom-Tool
   src/anyfield/sequences.py  Sequenz-Quellen, Dateien und Parameter vom Gateway
   src/anyfield/seq_tools.py  Sequenz-Tool
+  src/anyfield/scanner.py    Scanner-Konfigurationen, Argumente der Pipeline `measure`, Maskieren
+  src/anyfield/measurements.py  Messungen: Start, Poll, Ende in den Zustand
+  src/anyfield/runner.py     Wo der lange Gateway-Aufruf läuft (Modal-Funktion, lokal Task)
+  src/anyfield/measure_tools.py  Mess-Tools (dünn)
   src/anyfield/layout.py     Workspace-Layout: Prüfung und Normierung
   src/anyfield/views.py      Form der Tool-Ergebnisse, die das Frontend liest (für die Typen)
   src/anyfield/schema.py     JSON-Schema der Modelle für `pnpm gen`

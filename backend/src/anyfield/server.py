@@ -21,7 +21,17 @@ from starlette.routing import Mount
 from starlette.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from . import calllog, feedback, file_tools, history_tools, log_tools, phantom_tools, project_tools, seq_tools
+from . import (
+    calllog,
+    feedback,
+    file_tools,
+    history_tools,
+    log_tools,
+    measure_tools,
+    phantom_tools,
+    project_tools,
+    seq_tools,
+)
 from . import fov as fov_ops
 from . import layout as layout_ops
 from . import settings as user_settings
@@ -31,9 +41,11 @@ from .cache import FreshnessMiddleware
 from .calllog import KV, CallLog, CallLogMiddleware, MemoryKV
 from .file_tools import UserFiles
 from .gateway import GATEWAY_URL, GatewayClient
+from .measurements import Measurements
 from .models import Layout, PhantomChoice, Project, Session, State, Vec3, merge_patch
 from .phantoms import PROPERTY_KEYS, Catalog, PhantomMaps
 from .projects import Projects, current_actor, session_view
+from .runner import Call, Runner, TaskRunner
 from .sequences import SequenceCatalog
 from .status import GatewayStatus
 from .store import SessionStore
@@ -77,12 +89,18 @@ def build(
     feedback_box: feedback.FeedbackBox | None = None,
     gateway_cache: KV | None = None,
     gateway_status: GatewayStatus | None = None,
+    measure_kv: KV | None = None,
+    measure_runner: Runner | None = None,
+    measure_call: Call | None = None,
 ) -> FastMCP:
     """`gateway` serves the phantom catalog, CAS phantoms, maps and the user's
     files; tests pass `catalog`, `maps` and `files` instead. `sequences`: the
     sequence sources (tests; else from the gateway). `feedback_box`: where
     send_feedback puts feedback (default: in memory). `gateway_cache`: where the
-    last known catalog answers outlive the container (cache.py; default: memory)."""
+    last known catalog answers outlive the container (cache.py; default: memory).
+    `measure_kv`: the measurements' records (default: memory); `measure_runner`:
+    where a long measurement runs (runner.py; default: a task of this process);
+    `measure_call`: the gateway for measurements (tests; default: `gateway`)."""
     base_url = base_url.rstrip("/")
     # Gateway calls are listed in the log entry of the tool call they are made for
     status = gateway_status or GatewayStatus(gateway.url if gateway else None)
@@ -92,6 +110,10 @@ def build(
     maps = maps or PhantomMaps(call)
     files = files or UserFiles(call, gateway.url if gateway else GATEWAY_URL)
     sequences = sequences or SequenceCatalog(call, store=gateway_cache)
+    measure_call = measure_call or call
+    if measure_runner is None and measure_call is not None:
+        # Untraced: it outlives the tool call that starts it
+        measure_runner = TaskRunner(status.track(gateway.call_tool) if gateway else measure_call)
     mcp = FastMCP(
         "anyfield",
         instructions=(
@@ -152,11 +174,15 @@ def build(
         return new.model_copy(update={"fov": fov})
 
     async def change(
-        session_key: str, fn: Callable[[State], State], expected_rev: int | None = None
+        session_key: str,
+        fn: Callable[[State], State],
+        expected_rev: int | None = None,
+        *,
+        mergeable: bool = True,
     ) -> Session:
         """Apply `fn` to a session's state (validated) and commit it to the project's
         history (projects.Projects.change)."""
-        return await projects.change(session_key, fn, checked, expected_rev)
+        return await projects.change(session_key, fn, checked, expected_rev, mergeable=mergeable)
 
     def html(uri: str, name: str, file: str) -> None:
         app_html(mcp, uri, name, file, base_url, static_dir)
@@ -380,6 +406,10 @@ def build(
         catalog=sequences,
         files=files,
         static_dir=static_dir,
+    )
+
+    measure_tools.register(
+        mcp, Measurements(measure_kv or MemoryKV(), measure_runner, measure_call, projects, change)
     )
 
     user_settings.register(mcp, store)

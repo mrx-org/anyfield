@@ -263,11 +263,18 @@ class Projects:
     # --- changing the state -----------------------------------------------------
 
     async def change(
-        self, key: str, fn: Callable[[State], State], check: Check, expected_rev: int | None = None
+        self,
+        key: str,
+        fn: Callable[[State], State],
+        check: Check,
+        expected_rev: int | None = None,
+        *,
+        mergeable: bool = True,
     ) -> Session:
         """Apply `fn` to the session's state (validated by `check`) and commit it: a new
         node after the head, or the head replaced (same change by the same actor
-        within MERGE_S, the head a leaf no other session points at)."""
+        within MERGE_S, the head a leaf no other session points at). Not
+        `mergeable`: always a new node (a measurement points at its node)."""
         s = await self.session(key)
         async with self.lock(s.project):
             s = await self.session(key)
@@ -287,7 +294,8 @@ class Projects:
             head = project.nodes.get(s.head)
             others = any(k != key and ref.head == s.head for k, ref in project.sessions.items())
             merge = (
-                head is not None
+                mergeable
+                and head is not None
                 and head.parent is not None
                 and head.actor == actor
                 and head.change == keys
