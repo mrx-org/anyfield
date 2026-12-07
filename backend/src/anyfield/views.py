@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .models import Fov, State
+from .models import Fov, Measurement, State
 
 
 class _View(BaseModel):
@@ -92,3 +92,18 @@ class FovChange(_View):
     rev: int
     fov: Fov
     summary: str
+
+
+class MeasurementResult(_View):
+    """What run_measurement, get_measurement and cancel_measurement return (besides
+    text and a link per result file)."""
+
+    measurement: Measurement
+    rev: int | None = Field(description="The session's revision if the call wrote to it, else null")
+
+
+class MeasurementList(_View):
+    """What list_measurements returns: newest first."""
+
+    measurements: list[Measurement]
+    rev: int | None = Field(description="The session's revision if the call wrote an end into it, else null")

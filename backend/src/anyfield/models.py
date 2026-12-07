@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import secrets
 import time
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -147,6 +147,146 @@ class View(BaseModel):
     property: str = Field(default="density", description="Shown property: density, T1, T2, ...")
 
 
+class DryRunSettings(BaseModel):
+    """Build the sequence and export its protocol, nothing else (no phantom, no image)."""
+
+    model_config = STRICT
+
+    mode: Literal["dry_run"]
+
+
+class SimulateSettings(BaseModel):
+    """Simulate the sequence on the phantom (rapisim) and reconstruct the image."""
+
+    model_config = STRICT
+
+    mode: Literal["simulate"]
+
+
+class MrzeroSettings(BaseModel):
+    """Simulation with MRzero (planned: shown, not runnable yet)."""
+
+    model_config = STRICT
+
+    mode: Literal["mrzero"]
+
+
+class SeqCheckSettings(BaseModel):
+    """Check of the sequence against the scanner's limits (planned: shown, not runnable yet)."""
+
+    model_config = STRICT
+
+    mode: Literal["seq_check"]
+
+
+class MeasureSettings(BaseModel):
+    """Measure at a real scanner (not runnable yet)."""
+
+    model_config = STRICT
+
+    mode: Literal["measure"]
+    scanner: str = Field(default="", description="Which scanner (its name at the MRX gateway)")
+    token: str = Field(default="", description="The scanner's access token; a secret, masked in every log")
+
+
+ScanMode = Literal["dry_run", "simulate", "mrzero", "seq_check", "measure"]
+ScannerSettings = Annotated[
+    DryRunSettings | SimulateSettings | MrzeroSettings | SeqCheckSettings | MeasureSettings,
+    Field(discriminator="mode"),
+]
+
+
+class _Named(BaseModel):
+    name: str = Field(description="Its name: the entry of `scanner.configs` it came from (or is saved as)")
+
+
+class DryRunConfig(DryRunSettings, _Named):
+    pass
+
+
+class SimulateConfig(SimulateSettings, _Named):
+    pass
+
+
+class MrzeroConfig(MrzeroSettings, _Named):
+    pass
+
+
+class SeqCheckConfig(SeqCheckSettings, _Named):
+    pass
+
+
+class MeasureConfig(MeasureSettings, _Named):
+    pass
+
+
+ScannerConfig = Annotated[
+    DryRunConfig | SimulateConfig | MrzeroConfig | SeqCheckConfig | MeasureConfig,
+    Field(discriminator="mode"),
+]
+
+DEFAULT_CONFIG = "Simulation"
+
+
+def default_configs() -> dict[str, Any]:
+    """The configurations every state starts with."""
+    return {"Dry-Run": DryRunSettings(mode="dry_run"), "Simulation": SimulateSettings(mode="simulate")}
+
+
+class Scanner(BaseModel):
+    """How a measurement runs: the active configuration (`config`, with its name) and
+    the saved ones (`configs`, name -> settings). An entry is the chosen one if
+    `configs[config.name]` has the same settings as `config`; otherwise `config` is an
+    unsaved change of it."""
+
+    model_config = STRICT
+
+    config: ScannerConfig = Field(
+        default_factory=lambda: SimulateConfig(name=DEFAULT_CONFIG, mode="simulate"),
+        description="The active configuration: run_measurement uses it",
+    )
+    configs: dict[str, ScannerSettings] = Field(
+        default_factory=default_configs, description="Saved configurations by name"
+    )
+
+
+class FileRef(BaseModel):
+    """A file in the gateway's CAS (a result of a measurement)."""
+
+    model_config = STRICT
+
+    sha256: str
+    url: str = Field(description="Where to download it (no login needed: the hash is the permission)")
+    file_name: str
+    mime: str = ""
+
+
+MeasurementStatus = Literal["running", "done", "cancelled", "failed"]
+
+
+class Measurement(BaseModel):
+    """A run of a configuration on a state. The state it measured is the node `node`
+    of the history (its protocol); the results are files in the gateway's CAS."""
+
+    model_config = STRICT
+
+    id: str
+    mode: ScanMode
+    config: str = Field(description="Name of the configuration it ran with")
+    status: MeasurementStatus
+    started_at: float
+    ended_at: float | None = None
+    node: str | None = Field(
+        default=None, description="Hash of the state it measured (get_state `at`); none without a session"
+    )
+    files: dict[str, FileRef] = Field(
+        default_factory=dict,
+        description="Results by role: seq, protocol, phantom, signal, reco_npy, reco_magnitude, reco_phase",
+    )
+    warnings: list[str] = Field(default_factory=list)
+    error: str | None = Field(default=None, description="Why it failed")
+
+
 class State(BaseModel):
     """What the user (or the AI) chose. `phantom` is a registry phantom
     ({collection, name}) or one in the CAS ({sha256, name}); `None` is the default
@@ -168,6 +308,10 @@ class State(BaseModel):
     )
     layout: Layout | None = Field(
         default=None, description="Tools in the workspace and their arrangement; null: the default"
+    )
+    scanner: Scanner = Field(default_factory=Scanner)  # how measurements run (run_measurement)
+    measurements: list[Measurement] = Field(
+        default_factory=list, description="Measurements of this session, oldest first (run_measurement)"
     )
 
     @field_validator("tissues")

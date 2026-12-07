@@ -4,11 +4,16 @@ import type * as gen from "./generated/backend";
 
 export type {
   CasPhantom,
+  FileRef,
   Fov,
   FovChange,
   History,
   HistoryState,
+  Measurement,
+  MeasurementList,
+  MeasurementResult,
   ProjectSummary,
+  Scanner,
   SessionSummary,
   View,
 } from "./generated/backend";

@@ -16,7 +16,20 @@ from pydantic import BaseModel
 from pydantic.json_schema import models_json_schema
 
 from . import views
-from .models import CasPhantom, CasSequence, Fov, Layout, Panel, PhantomChoice, SourceSequence, State, View
+from .models import (
+    CasPhantom,
+    CasSequence,
+    FileRef,
+    Fov,
+    Layout,
+    Measurement,
+    Panel,
+    PhantomChoice,
+    Scanner,
+    SourceSequence,
+    State,
+    View,
+)
 
 MODELS: list[type[BaseModel]] = [
     State,
@@ -34,6 +47,11 @@ MODELS: list[type[BaseModel]] = [
     views.HistoryState,
     views.History,
     views.FovChange,
+    Scanner,
+    Measurement,
+    FileRef,
+    views.MeasurementResult,
+    views.MeasurementList,
 ]
 
 

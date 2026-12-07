@@ -44,6 +44,31 @@ export interface CasSequence {
    */
   type: "seq" | "py" | "ipynb" | "module";
 }
+export interface DryRunConfig {
+  mode: "dry_run";
+  /**
+   * Its name: the entry of `scanner.configs` it came from (or is saved as)
+   */
+  name: string;
+}
+/**
+ * Build the sequence and export its protocol, nothing else (no phantom, no image).
+ */
+export interface DryRunSettings {
+  mode: "dry_run";
+}
+/**
+ * A file in the gateway's CAS (a result of a measurement).
+ */
+export interface FileRef {
+  file_name: string;
+  mime: string;
+  sha256: string;
+  /**
+   * Where to download it (no login needed: the hash is the permission)
+   */
+  url: string;
+}
 /**
  * Field of view in world coordinates (RAS, mm), independent of the phantom grid.
  *
@@ -159,6 +184,99 @@ export interface Panel {
    */
   tool: string;
 }
+export interface MeasureConfig {
+  mode: "measure";
+  /**
+   * Its name: the entry of `scanner.configs` it came from (or is saved as)
+   */
+  name: string;
+  /**
+   * Which scanner (its name at the MRX gateway)
+   */
+  scanner: string;
+  /**
+   * The scanner's access token; a secret, masked in every log
+   */
+  token: string;
+}
+/**
+ * Measure at a real scanner (not runnable yet).
+ */
+export interface MeasureSettings {
+  mode: "measure";
+  /**
+   * Which scanner (its name at the MRX gateway)
+   */
+  scanner: string;
+  /**
+   * The scanner's access token; a secret, masked in every log
+   */
+  token: string;
+}
+/**
+ * A run of a configuration on a state. The state it measured is the node `node`
+ * of the history (its protocol); the results are files in the gateway's CAS.
+ */
+export interface Measurement {
+  /**
+   * Name of the configuration it ran with
+   */
+  config: string;
+  ended_at: number | null;
+  /**
+   * Why it failed
+   */
+  error: string | null;
+  /**
+   * Results by role: seq, protocol, phantom, signal, reco_npy, reco_magnitude, reco_phase
+   */
+  files: {
+    [k: string]: FileRef;
+  };
+  id: string;
+  mode: "dry_run" | "simulate" | "mrzero" | "seq_check" | "measure";
+  /**
+   * Hash of the state it measured (get_state `at`); none without a session
+   */
+  node: string | null;
+  started_at: number;
+  status: "running" | "done" | "cancelled" | "failed";
+  warnings: string[];
+}
+/**
+ * What list_measurements returns: newest first.
+ */
+export interface MeasurementList {
+  measurements: Measurement[];
+  /**
+   * The session's revision if the call wrote an end into it, else null
+   */
+  rev: number | null;
+}
+/**
+ * What run_measurement, get_measurement and cancel_measurement return (besides
+ * text and a link per result file).
+ */
+export interface MeasurementResult {
+  measurement: Measurement;
+  /**
+   * The session's revision if the call wrote to it, else null
+   */
+  rev: number | null;
+}
+export interface MrzeroConfig {
+  mode: "mrzero";
+  /**
+   * Its name: the entry of `scanner.configs` it came from (or is saved as)
+   */
+  name: string;
+}
+/**
+ * Simulation with MRzero (planned: shown, not runnable yet).
+ */
+export interface MrzeroSettings {
+  mode: "mrzero";
+}
 /**
  * A phantom of the BIfTI registry.
  */
@@ -194,6 +312,50 @@ export interface SessionSummary {
   name: string;
   updated_at: number;
   web_url: string;
+}
+/**
+ * How a measurement runs: the active configuration (`config`, with its name) and
+ * the saved ones (`configs`, name -> settings). An entry is the chosen one if
+ * `configs[config.name]` has the same settings as `config`; otherwise `config` is an
+ * unsaved change of it.
+ */
+export interface Scanner {
+  /**
+   * The active configuration: run_measurement uses it
+   */
+  config: DryRunConfig | SimulateConfig | MrzeroConfig | SeqCheckConfig | MeasureConfig;
+  /**
+   * Saved configurations by name
+   */
+  configs: {
+    [k: string]: DryRunSettings | SimulateSettings | MrzeroSettings | SeqCheckSettings | MeasureSettings;
+  };
+}
+export interface SimulateConfig {
+  mode: "simulate";
+  /**
+   * Its name: the entry of `scanner.configs` it came from (or is saved as)
+   */
+  name: string;
+}
+export interface SeqCheckConfig {
+  mode: "seq_check";
+  /**
+   * Its name: the entry of `scanner.configs` it came from (or is saved as)
+   */
+  name: string;
+}
+/**
+ * Simulate the sequence on the phantom (rapisim) and reconstruct the image.
+ */
+export interface SimulateSettings {
+  mode: "simulate";
+}
+/**
+ * Check of the sequence against the scanner's limits (planned: shown, not runnable yet).
+ */
+export interface SeqCheckSettings {
+  mode: "seq_check";
 }
 /**
  * A session: a named pointer (`head`) into its project's history, with the state there
@@ -234,7 +396,12 @@ export interface State {
    * @maxItems 3
    */
   matrix: [number, number, number];
+  /**
+   * Measurements of this session, oldest first (run_measurement)
+   */
+  measurements: Measurement[];
   phantom: PhantomChoice | CasPhantom | null;
+  scanner: Scanner;
   /**
    * Chosen sequence (select_sequence); null: none yet
    */
