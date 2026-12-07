@@ -24,6 +24,39 @@ export interface Transport {
   fullscreen?(): { available: boolean; active: boolean };
   /** In a chat: ask the host for fullscreen (true) or back inline (false). */
   setFullscreen?(on: boolean): Promise<void>;
+  /** Show another tool (its name without `open_`, as in the layout) with its options:
+   * in the page's workspace (website, workspace app) to the front if it is there,
+   * else as a new tab over the current one; in a chat without one, as a request in
+   * the chat (the AI opens it). */
+  openTool?(tool: string, options?: Record<string, unknown>): Promise<void>;
+}
+
+/** Shows a tool in a workspace; see `Transport.openTool`. */
+export type ToolOpener = (tool: string, options: Record<string, unknown>) => void;
+
+let workspace: ToolOpener | null = null;
+
+/** The workspace shown on this page registers itself (one per page); returns the
+ * function that unregisters it. */
+export function setWorkspace(opener: ToolOpener): () => void {
+  workspace = opener;
+  return () => {
+    if (workspace === opener) workspace = null;
+  };
+}
+
+/** Shows the tool in the page's workspace; false if there is none. */
+export function openInWorkspace(tool: string, options: Record<string, unknown> = {}): boolean {
+  if (!workspace) return false;
+  workspace(tool, options);
+  return true;
+}
+
+/** The chat message that asks the AI to open a tool (MCP App without workspace). */
+export function openToolMessage(tool: string, options: Record<string, unknown> = {}, session?: string | null): string {
+  const args = { ...(session ? { session_key: session } : {}), ...options };
+  const suffix = Object.keys(args).length ? ` with ${JSON.stringify(args)}` : "";
+  return `Open the ${tool} tool: call open_${tool}${suffix}.`;
 }
 
 /** A tool's result with the `_meta` of the result. */

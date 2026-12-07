@@ -1,5 +1,15 @@
 import type { App } from "@modelcontextprotocol/ext-apps";
-import { type CallContext, callMeta, newCallContext, resultMeta, type ToolAnswer, type Transport, unwrapResult } from "./transport";
+import {
+  type CallContext,
+  callMeta,
+  newCallContext,
+  openInWorkspace,
+  openToolMessage,
+  resultMeta,
+  type ToolAnswer,
+  type Transport,
+  unwrapResult,
+} from "./transport";
 
 /** Inside an MCP App iframe: tool calls go through the host's connection. */
 export class McpAppTransport implements Transport {
@@ -49,6 +59,12 @@ export class McpAppTransport implements Transport {
 
   async setFullscreen(on: boolean): Promise<void> {
     await this.app.requestDisplayMode({ mode: on ? "fullscreen" : "inline" });
+  }
+
+  /** In the workspace app: there; else the AI is asked in the chat (like "In den Chat"). */
+  async openTool(tool: string, options: Record<string, unknown> = {}): Promise<void> {
+    if (openInWorkspace(tool, options)) return;
+    await this.sendToChat(openToolMessage(tool, options, this.context.session));
   }
 
   async openLink(url: string): Promise<void> {

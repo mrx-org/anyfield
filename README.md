@@ -293,6 +293,12 @@ wenn das Ziehen fertig ist; ein anderswo geändertes Layout baut die Panels neu 
 bietet er Vollbild an, wo der Host es kann. Die Workspace-App enthält alle Tools und ist
 die größte App (etwa 1,2 MB gzip); die einzelnen Apps importieren nur ihr Tool.
 
+Ein Tool öffnet ein anderes über `Transport.openTool(tool, options)` (bzw.
+`client.openTool`): Im Workspace (Website, Workspace-App) kommt ein Panel dieses Tools
+mit denselben Optionen nach vorn, sonst wird es als Reiter im aktiven Bereich eingefügt.
+Eine einzelne MCP App ohne Workspace bittet stattdessen die KI im Chat darum („Open the
+<tool> tool: call open_<tool> with {…}“, mit dem Session-Key).
+
 Tools lassen sich verschachteln: Der Phantom-Browser enthält die Phantom-Vorschau
 (`open_phantom_preview`) zum Aufklappen. Zugeklappt (Standard, pro Gerät) wird sie nicht
 gerendert und lädt keine Karten; so lässt sich das Phantom einer Session z. B. vom Handy

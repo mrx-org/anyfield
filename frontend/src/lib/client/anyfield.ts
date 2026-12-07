@@ -50,6 +50,12 @@ export class AnyfieldClient {
     return transport.openLink ? (url) => transport.openLink!(url) : undefined;
   }
 
+  /** Shows another tool (see `Transport.openTool`); undefined where that is not possible. */
+  get openTool(): ((tool: string, options?: Record<string, unknown>) => Promise<void>) | undefined {
+    const transport = this.transport;
+    return transport.openTool ? (tool, options) => transport.openTool!(tool, options) : undefined;
+  }
+
   private call<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
     return this.status.track(this.transport.callTool(name, args) as Promise<T>);
   }

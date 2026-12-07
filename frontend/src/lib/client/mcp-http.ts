@@ -6,7 +6,16 @@ import type {
   OAuthClientMetadata,
   OAuthTokens,
 } from "@modelcontextprotocol/sdk/shared/auth.js";
-import { type CallContext, callMeta, newCallContext, resultMeta, type ToolAnswer, type Transport, unwrapResult } from "./transport";
+import {
+  type CallContext,
+  callMeta,
+  newCallContext,
+  openInWorkspace,
+  resultMeta,
+  type ToolAnswer,
+  type Transport,
+  unwrapResult,
+} from "./transport";
 
 // v2: AuthKit. Older entries (GitHub OAuth app) are not reused.
 const STORE_PREFIX = "anyfield.oauth.v2.";
@@ -64,6 +73,11 @@ export class McpHttpTransport implements Transport {
       if (e instanceof UnauthorizedError) throw new LoginRedirect();
       throw e;
     }
+  }
+
+  /** The website shows its tools in the workspace. */
+  async openTool(tool: string, options: Record<string, unknown> = {}): Promise<void> {
+    if (!openInWorkspace(tool, options)) throw new Error(`No workspace on this page to show ${tool} in.`);
   }
 
   get loggedIn(): boolean {
