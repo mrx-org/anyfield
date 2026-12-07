@@ -102,8 +102,12 @@
   });
   const projectsError = $derived(projectsRes && !projectsRes.data ? projectsRes.error : null);
 
-  /** Without a token: listing the projects needs a login, so the page goes there. */
-  const login = () => run(() => client.projects().value());
+  /** Without a token: listing the projects needs a login, so the page goes there.
+   * A server without login (local test server, user `dev`) answers at once: then
+   * the page counts as logged in until reloaded. */
+  async function login() {
+    if (await run(() => client.projects().value())) loggedIn = true;
+  }
   const reloadProjects = () => projectsRes?.refresh(true);
 
   async function create() {
