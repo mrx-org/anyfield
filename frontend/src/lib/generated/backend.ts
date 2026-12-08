@@ -227,6 +227,10 @@ export interface State {
    * Measurements of this session, oldest first (run_measurement)
    */
   measurements: Measurement[];
+  /**
+   * NIfTIs opened in the NIfTI viewer, newest first (at most 20); the viewer shows the first
+   */
+  niftis: RecentNifti[];
   phantom: PhantomChoice | CasPhantom | null;
   scanner: Scanner;
   /**
@@ -334,6 +338,19 @@ export interface FileRef {
   sha256: string;
   /**
    * Where to download it (no login needed: the hash is the permission)
+   */
+  url: string;
+}
+/**
+ * A NIfTI opened in the NIfTI viewer (e.g. a reconstruction in the gateway's CAS).
+ */
+export interface RecentNifti {
+  /**
+   * Its name in the viewer's list
+   */
+  title: string;
+  /**
+   * Where the NIfTI is (e.g. <gateway>/files/<sha256>)
    */
   url: string;
 }

@@ -143,6 +143,19 @@ async def test_patch_state(client, as_user):
     assert (await call(client, "get_state", session_key=key))["rev"] == 2
 
 
+async def test_recent_niftis_newest_first_each_once(client, as_user):
+    as_user("alice")
+    key = (await call(client, "create_project"))["key"]
+    many = [{"url": f"https://gw.test/files/{i}", "title": f"r{i}"} for i in range(30)]
+    r = await call(client, "patch_state", session_key=key, patch={"niftis": [many[1], *many]})
+    niftis = r["state"]["niftis"]
+    # The duplicate of 1 goes (its first entry stays), then at most 20
+    assert len(niftis) == 20 and niftis[0]["url"].endswith("/1") and niftis[1]["url"].endswith("/0")
+    assert len({n["url"] for n in niftis}) == 20
+    with pytest.raises(ToolError, match="url"):
+        await client.call_tool("patch_state", {"session_key": key, "patch": {"niftis": [{"url": ""}]}})
+
+
 async def test_open_without_session(client):
     r = await call(client, "open_fov_planner")
     assert r["key"] is None and r["state"]["fov"]["size_mm"] == [200.0, 200.0, 100.0]

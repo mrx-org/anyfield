@@ -19,7 +19,7 @@ from . import fov as fov_ops
 from .args import OptionalSessionKey, SessionKey
 from .file_tools import UserFiles
 from .layout import NiftiViewerOptions
-from .models import CasPhantom, Fov, Phantom, PhantomChoice, Session, State, View
+from .models import CasPhantom, Fov, Phantom, PhantomChoice, RecentNifti, Session, State, View
 from .phantoms import (
     DEFAULT_PHANTOM,
     PROPERTY_KEYS,
@@ -318,7 +318,9 @@ def register(
         user ends up with comes back to the chat.
         With `url`: any NIfTI instead of the phantom (e.g. a reconstruction in the
         gateway's CAS, `<gateway>/files/<sha256>`), named `title`; with or without a
-        session. `grid="fov"`: the phantom on the planned scan grid (fov, matrix).
+        session. With a session it goes to the front of the state's `niftis` (the
+        NIfTIs opened, newest first), which the viewer lists to pick from; a viewer
+        follows the newest. `grid="fov"`: the phantom on the planned scan grid (fov, matrix).
         In a workspace: panel {"tool": "nifti_viewer", "options": {"url": ..., "title": ...}}.
         In clients without MCP Apps this returns the state."""
         try:
@@ -334,6 +336,20 @@ def register(
                     "collection, name, sha256, property and tissues (change them with select_phantom "
                     "and set_phantom_property)."
                 )
+            if url is not None:
+                entry = RecentNifti(url=url, title=title or "")
+
+                def update(st: State) -> State:
+                    if st.niftis and st.niftis[0] == entry:
+                        return st
+                    return State.model_validate(
+                        {
+                            **st.model_dump(),
+                            "niftis": [entry.model_dump(), *[n.model_dump() for n in st.niftis]],
+                        }
+                    )
+
+                await ctx.change(session_key, update)
             return await ctx.opened(session_key)
         if property is not None and property not in PROPERTY_KEYS:
             raise ToolError(f"Unknown property {property!r}. Known: {', '.join(PROPERTY_KEYS)}")

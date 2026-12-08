@@ -294,6 +294,23 @@ class Measurement(BaseModel):
     job: str | None = Field(default=None, description="The scan job at the MRX gateway (mode measure)")
 
 
+# NIfTIs kept in `State.niftis` (the oldest go first)
+MAX_RECENT_NIFTIS = 20
+
+
+class RecentNifti(BaseModel):
+    """A NIfTI opened in the NIfTI viewer (e.g. a reconstruction in the gateway's CAS)."""
+
+    model_config = STRICT
+
+    url: str = Field(
+        pattern=r"^https?://",
+        max_length=2000,
+        description="Where the NIfTI is (e.g. <gateway>/files/<sha256>)",
+    )
+    title: str = Field(default="", max_length=200, description="Its name in the viewer's list")
+
+
 class State(BaseModel):
     """What the user (or the AI) chose. `phantom` is a registry phantom
     ({collection, name}) or one in the CAS ({sha256, name}); `None` is the default
@@ -320,12 +337,25 @@ class State(BaseModel):
     measurements: list[Measurement] = Field(
         default_factory=list, description="Measurements of this session, oldest first (run_measurement)"
     )
+    niftis: list[RecentNifti] = Field(
+        default_factory=list,
+        description=f"NIfTIs opened in the NIfTI viewer, newest first (at most {MAX_RECENT_NIFTIS}); "
+        "the viewer shows the first",
+    )
 
     @field_validator("tissues")
     @classmethod
     def _tissues(cls, v: list[str] | None) -> list[str] | None:
         # Sorted, each once; none at all means all (the gateway refuses an empty list)
         return sorted(set(v)) or None if v is not None else None
+
+    @field_validator("niftis")
+    @classmethod
+    def _niftis(cls, v: list[RecentNifti]) -> list[RecentNifti]:
+        # Each URL once (its newest entry), the newest MAX_RECENT_NIFTIS
+        seen: set[str] = set()
+        out = [n for n in v if not (n.url in seen or seen.add(n.url))]
+        return out[:MAX_RECENT_NIFTIS]
 
 
 # Colours of the sessions of a project (markers in the history), in this order

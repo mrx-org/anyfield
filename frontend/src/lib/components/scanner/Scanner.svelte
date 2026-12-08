@@ -18,7 +18,7 @@
   import Play from "@lucide/svelte/icons/play";
   import Settings from "@lucide/svelte/icons/settings";
   import Square from "@lucide/svelte/icons/square";
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { formatDateTime } from "../../i18n.svelte";
   import {
     choosePatch,
@@ -33,6 +33,7 @@
     type MeasurementStatus,
   } from "../../measure";
   import { activity } from "../../state/activity.svelte";
+  import { recentPatch } from "../../state/niftis";
   import type { Selection } from "../../state/selection";
   import { toaster } from "../../toast";
   import type { FileRef, JobProgress, Measurement, Session, State } from "../../types";
@@ -171,9 +172,24 @@
     }
   }
 
+  /** The image in the NIfTI viewer: in front of the NIfTIs opened (every viewer follows
+   * the front), then a viewer to the front (a new one if there is none). */
   function showReco(f: FileRef) {
+    const patch = sel.state ? recentPatch(sel.state, { url: f.url, title: f.file_name }) : null;
+    if (patch) sel.patch(patch);
     sel.client.openTool?.(RECO_TOOL, { url: f.url, title: f.file_name }).catch((e) => (error = message(e)));
   }
+
+  // A measurement seen running here that is done shows its image. Not in an MCP App:
+  // there opening a tool writes to the chat.
+  const seenRunning = new Set<string>();
+  $effect(() => {
+    for (const x of list) {
+      if (x.status === "running") seenRunning.add(x.id);
+      else if (seenRunning.delete(x.id) && x.status === "done" && x.files.reco_magnitude && !chat)
+        untrack(() => showReco(x.files.reco_magnitude!));
+    }
+  });
 
   function configure() {
     sel.client.openTool?.("scanner_config").catch((e) => (error = message(e)));

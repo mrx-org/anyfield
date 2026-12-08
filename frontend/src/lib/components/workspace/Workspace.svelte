@@ -41,6 +41,7 @@
     withPanel,
   } from "../../layout";
   import { setWorkspace } from "../../client/transport";
+  import { RECO_TOOL } from "../../measure";
   import type { Selection } from "../../state/selection";
   import { TOOLS } from "../../tools";
   import type { Layout } from "../../types";
@@ -182,10 +183,13 @@
     tab = id;
   }
 
-  /** Show `tool` with `options`: a panel of it to the front, else a new one (openTool). */
+  /** Show `tool` with `options`: a panel of it to the front, else a new one (openTool).
+   * A NIfTI viewer shows whatever was opened last (state field `niftis`), so any of
+   * them will do. */
   function open(tool: string, options: Record<string, unknown>) {
     const same = (o: Record<string, unknown> | undefined) => JSON.stringify(o ?? {}) === JSON.stringify(options);
-    const there = panelsOf(wide && shown ? shown : layout).find((p) => p.tool === tool && same(p.options));
+    const panels = panelsOf(wide && shown ? shown : layout).filter((p) => p.tool === tool);
+    const there = panels.find((p) => same(p.options)) ?? (tool === RECO_TOOL ? panels[0] : undefined);
     if (!there) return add(tool, options);
     if (wide && api) api.getPanel(there.id)?.api.setActive();
     tab = there.id;

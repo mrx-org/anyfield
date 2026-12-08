@@ -29,7 +29,7 @@
         <!-- Only rendered while open: folded, nothing is resliced -->
         {#if previewOpen}
           <ToolFrame name="nifti_viewer">
-            <NiftiViewer {sel} grid="fov" />
+            <NiftiViewer {sel} grid="fov" embedded />
           </ToolFrame>
         {/if}
       </Collapsible.Content>

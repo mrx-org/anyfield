@@ -192,7 +192,7 @@
       </Collapsible.Trigger>
       <Collapsible.Content class="mt-2">
         <!-- Only rendered while open: folded, the preview loads nothing -->
-        {#if previewOpen}<ToolFrame name="nifti_viewer"><NiftiViewer {sel} /></ToolFrame>{/if}
+        {#if previewOpen}<ToolFrame name="nifti_viewer"><NiftiViewer {sel} embedded /></ToolFrame>{/if}
       </Collapsible.Content>
     </Collapsible>
   {/if}

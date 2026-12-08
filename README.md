@@ -292,9 +292,11 @@ gespeicherten; Zahnrad: Scanner-Konfiguration über `openTool`) und listet die M
 neueste zuerst, mit Icon des Modus und Status; solange eine läuft, pollt er alle 2 s
 `list_measurements` (über `activity.poll`). Je Messung: Abbrechen (laufend), „Protokoll
 übernehmen“ (`apply_measurement_protocol`), Sequenzansicht (kommt später) und die Downloads
-`.seq`, `.py` und `.nii.gz` (was da ist). „Bild anzeigen“ öffnet den NIfTI-Viewer
-mit URL und Dateinamen der Magnitude-Rekonstruktion (`RECO_TOOL` in `src/lib/measure.ts`,
-über `openTool`; in einer einzelnen MCP App als Bitte in den Chat). Ohne Session zeigt er die Messungen der App und schreibt sie in den Kontext
+`.seq`, `.py` und `.nii.gz` (was da ist). „Bild anzeigen“ setzt die Magnitude-Rekonstruktion
+vorn in die Liste der geöffneten NIfTIs (`niftis`) und holt einen NIfTI-Viewer nach vorn
+(`RECO_TOOL` in `src/lib/measure.ts`, über `openTool`): im Workspace einen vorhandenen,
+nur ohne einen neuen; in einer einzelnen MCP App als Bitte in den Chat. Wird eine Messung
+fertig, die der Scanner laufen sah, geschieht das von selbst (nicht in einer MCP App). Ohne Session zeigt er die Messungen der App und schreibt sie in den Kontext
 des Chats; `open_scanner` nimmt dann `state` wie `run_measurement`. Helfer (Auswahl,
 Patches, Downloads): `src/lib/measure.ts`.
 
@@ -344,11 +346,17 @@ gerendert und lädt keine Karten; so lässt sich das Phantom einer Session z. B.
 aus wechseln, ohne es dort zu laden.
 
 Der **NIfTI-Viewer** (`nifti_viewer`, `open_nifti_viewer`, bis Schema 3 „Phantom-Vorschau“
-`phantom_preview`) zeigt ein Volumen groß, mit Ebene. Was, legen seine Optionen fest (fest
-je Panel, nicht im Viewer wählbar; `NiftiViewerOptions` in `layout.py`):
+`phantom_preview`) ist derselbe Viewer wie der visuelle FOV-Planer, ohne FOV-Box und mit
+einer Auswahl statt des festen Phantoms: Sein Titel ist ein Dropdown mit dem Phantom der
+Session und den zuletzt geöffneten NIfTIs (Zustandsfeld `niftis`, neueste zuerst, jede URL
+einmal, höchstens 20). Ein gewähltes NIfTI rückt nach vorn; jeder Viewer folgt dem
+vordersten, ein anderswo geöffnetes NIfTI (fertige Messung, „Bild anzeigen“, die KI mit
+`open_nifti_viewer(url=…)`) erscheint also in den offenen Viewern. Was ein Viewer zeigt,
+ist pro Viewer und nicht im Zustand. Zu Beginn zeigt er, was seine Optionen sagen
+(`NiftiViewerOptions` in `layout.py`):
 
-- ohne Optionen das Phantom der Session, seine Gewebe im Browser zusammengestellt, mit
-  Auswahl der Eigenschaft;
+- ohne Optionen das vorderste NIfTI, ohne eines das Phantom der Session (Gewebe im
+  Browser zusammengestellt, mit Auswahl der Eigenschaft);
 - `grid: "fov"`: das Phantom auf dem geplanten Scan-Raster (`fov`, `matrix`, vom Gateway
   resliced; so im FOV-Planer);
 - `url` (und `title`): ein beliebiges NIfTI, z. B. eine Rekonstruktion im CAS,
@@ -395,9 +403,15 @@ FOV-Planung sind zwei Tools: der **FOV-Planer** (`fov_planner`) mit Slidern für
 Rotation, Größe und Matrix (eine Affine mit Raster) und oben, zum Aufklappen, der
 Phantom-Vorschau auf diesem Raster („Vorschau - Resampled“, der NIfTI-Viewer mit `grid: "fov"`); und der **visuelle
 FOV-Planer** (`fov_viewer`, `open_fov_viewer`), das Phantom mit der FOV-Box, breit im
-2×2-Raster, schmal eine Ebene mit Auswahl-Dropdown. Beide nutzen denselben Viewer-Baustein
-wie der NIfTI-Viewer: den Viewer-Kern `VolumeViewer` (NiiVue, ein Volumen aus einer
-URL oder im Speicher, Ebene, Histogramm mit Fensterung, FOV-Box).
+2×2-Raster oder einer Ebene. Beide nutzen denselben Viewer-Baustein wie der NIfTI-Viewer:
+den Viewer-Kern `VolumeViewer` (NiiVue, ein Volumen aus einer URL oder im Speicher,
+Ansicht, Histogramm mit Fensterung, FOV-Box). Über dem Bild wählt ein Dropdown die
+Ansicht: 2×2 (Standard) oder eine Ebene. Unter 480 px Breite ist 2×2 darin gesperrt und
+eine Ebene zu sehen (wird es wieder breit, kommt 2×2 zurück). Als Panel füllt die Ansicht
+die Höhe, NiiVue passt das Bild ein (kein Scrollen); aufgeklappt in einem anderen Tool
+(Phantom-Browser, FOV-Planer) ist sie quadratisch. NiiVue hält Drag-Events auf seinem
+Canvas an; damit ein Tab auch über dem Bild auf die Ablagezonen des Workspace fällt, lässt
+der Canvas den Zeiger durch, solange gezogen wird.
 
 Im visuellen Planer wird die Box in den 2D-Ansichten mit der Maus bearbeitet (Strg oder
 Cmd): ziehen verschiebt die Box mit der Maus in der Ebene der Ansicht (sie bleibt dort

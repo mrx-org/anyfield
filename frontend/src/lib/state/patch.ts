@@ -59,6 +59,7 @@ export const DEFAULT_STATE: State = {
     configs: { "Dry-Run": { mode: "dry_run" }, Simulation: { mode: "simulate" } },
   },
   measurements: [],
+  niftis: [],
 };
 
 /** What `phantom: null` stands for (the backend's `DEFAULT_PHANTOM`). */

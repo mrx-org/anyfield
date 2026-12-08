@@ -1,6 +1,6 @@
 <script lang="ts">
   // A phantom's display maps in the viewer core (VolumeViewer), with the property to
-  // pick above the view. The other props go to the core (layout, plane, FOV box).
+  // pick above the view. The other props go to the core (fill, FOV box).
   import type { ComponentProps } from "svelte";
   import { mapsVolume } from "../../state/maps.svelte";
   import type { PhantomMaps } from "../../types";
@@ -12,7 +12,6 @@
     loading = false,
     property,
     onproperty,
-    plane = $bindable("tra"),
     ...rest
   }: {
     /** The maps to show; null: none (yet). */
@@ -32,7 +31,7 @@
   });
 </script>
 
-<VolumeViewer {volume} bind:plane {...rest}>
+<VolumeViewer {volume} {...rest}>
   {#snippet controls()}
     <PropertySelect properties={maps?.properties ?? []} {property} {onproperty} />
   {/snippet}

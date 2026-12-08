@@ -318,8 +318,16 @@ async def test_nifti_viewer_shows_any_nifti_by_url(client):
     url = f"{GATEWAY}/files/{'e' * 64}"
     r = await call(client, "open_nifti_viewer", url=url, title="reco-nufft-magnitude.nii.gz")
     assert r["key"] is None and r["state"]["phantom"] is None
-    r = await call(client, "open_nifti_viewer", session_key=client.key, url=url)
+    r = await call(client, "open_nifti_viewer", session_key=client.key, url=url, title="reco.nii.gz")
     assert r["key"] == client.key
+    # With a session it goes to the front of the NIfTIs opened, once
+    other = f"{GATEWAY}/files/{'f' * 64}"
+    rev = (await call(client, "open_nifti_viewer", session_key=client.key, url=other))["rev"]
+    r = await call(client, "open_nifti_viewer", session_key=client.key, url=other)
+    assert r["rev"] == rev
+    r = await call(client, "open_nifti_viewer", session_key=client.key, url=url, title="reco.nii.gz")
+    assert [n["url"] for n in r["state"]["niftis"]] == [url, other]
+    assert r["state"]["niftis"][0]["title"] == "reco.nii.gz"
     with pytest.raises(ToolError, match="Invalid url"):
         await call(client, "open_nifti_viewer", url="file:///etc/passwd")
     with pytest.raises(ToolError, match="not both"):

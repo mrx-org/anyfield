@@ -16,6 +16,7 @@ export type {
   MeasurementList,
   MeasurementResult,
   ProjectSummary,
+  RecentNifti,
   Scanner,
   SessionSummary,
   View,
@@ -182,6 +183,8 @@ export type StatePatch = {
     config?: Record<string, unknown>;
     configs?: Record<string, Record<string, unknown> | null>;
   };
+  /** The NIfTIs opened, newest first (lib/state/niftis.ts builds these). */
+  niftis?: gen.RecentNifti[];
 };
 
 export interface PhantomProperty {

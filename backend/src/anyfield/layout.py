@@ -34,8 +34,9 @@ class _HistoryOptions(BaseModel):
 
 
 class NiftiViewerOptions(BaseModel):
-    """What the NIfTI viewer shows, fixed per panel (not chosen in it): without `url`
-    the session's phantom (tissues combined in the browser), else that NIfTI."""
+    """What the NIfTI viewer shows first: without `url` the newest of the session's
+    `niftis` (none: the phantom, tissues combined in the browser), else that NIfTI. In
+    the viewer the user picks another one (the phantom or one of `niftis`)."""
 
     model_config = ConfigDict(extra="forbid")
     url: str | None = Field(

@@ -1,8 +1,8 @@
 <script lang="ts">
   // The visual FOV planner: the phantom with the FOV box on top, edited with the mouse
-  // (Ctrl + drag and wheel, see VolumeViewer; how, behind its info button). Wide, it
-  // shows the 2×2 grid (three planes and 3D); narrow, one plane with a dropdown above it
-  // (per viewer, not in the state). Tissues and property follow the state (`tissues`,
+  // (Ctrl + drag and wheel, see VolumeViewer; how, behind its info button). The view
+  // (2×2 grid or one plane) is picked above it, per viewer; it fills the panel. The same
+  // viewer as the NIfTI viewer, which shows a chosen NIfTI instead of the phantom. Tissues and property follow the state (`tissues`,
   // `view.property`), as in the phantom preview, combined here (PhantomVolume). The sliders are the FOV planner (FovPlanner).
   // Bound to a Selection, so it works on a session, locally in an MCP App, and on the website.
   import { m } from "../../../paraglide/messages.js";
@@ -27,9 +27,7 @@
       volume={phantom.volume}
       fov={sel.state.fov}
       onfov={(change) => sel.patch({ fov: change })}
-      layout="auto"
-      class="min-h-0 w-full flex-1"
-      viewClass="min-h-72 w-full flex-1"
+      fill
     >
       {#snippet controls()}
         <PropertySelect

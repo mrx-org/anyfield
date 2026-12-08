@@ -1,10 +1,12 @@
 <script lang="ts">
   // NiiVue view of one volume (a NIfTI from a URL or in memory), the one viewer core of
   // all tools: the phantom (its tissues combined, see `PhantomVolume`), a scan's maps,
-  // a reconstruction. Two independent options: the layout (one plane, the 2×2 grid of
-  // three planes and 3D, or chosen by the width) and the FOV box on top (none when
-  // `fov` is null). Above the view: while one plane is shown, the plane (per viewer, not
-  // in the state), and the caller's own controls (`controls`, e.g. the property).
+  // a reconstruction. Two independent options: the view (the 2×2 grid of three planes
+  // and 3D, or one of them; per viewer, not in the state) and the FOV box on top (none
+  // when `fov` is null). Above the view: the dropdown of the view (always there; below
+  // `GRID_MIN_WIDTH_PX` the grid is disabled in it and one plane shows instead) and the
+  // caller's own controls (`controls`, e.g. the property). The view fills its box and
+  // NiiVue fits the image into it (no scrolling).
   // Below it: the histogram of the volume with the window (per viewer, not in the
   // state; a new volume starts at its value range). Dragging its lines or NiiVue's
   // right-drag windowing changes it, the other follows.
@@ -29,37 +31,30 @@
   import { cssRgba, theme } from "../../theme.svelte";
   import type { Fov, Plane, Vec3, ViewVolume } from "../../types";
 
-  export type Layout = "single" | "grid" | "auto";
+  /** What the viewer shows: the 2×2 grid or one plane. */
+  export type ViewMode = Plane | "grid";
 
   let {
     volume,
     controls,
-    layout = "single",
-    plane = $bindable("tra"),
     fov = null,
     onfov,
-    class: cls = "w-full self-center",
-    viewClass = "aspect-square w-full",
+    fill = false,
   }: {
     /** The volume to show; null: none (yet). The shown one stays until another comes. */
     volume: ViewVolume | null;
     /** The caller's controls above the view, after the plane (e.g. the property). */
     controls?: Snippet;
-    /** `auto`: the grid from `GRID_MIN_WIDTH_PX` on, below it one plane. */
-    layout?: Layout;
-    /** The plane while one plane is shown; the dropdown above the view changes it. */
-    plane?: Plane;
     /** The FOV box to draw; null: none. */
     fov?: Fov | null;
     /** Given: the box can be edited with the mouse (Ctrl + drag or wheel), changes go out here. */
     onfov?: (change: Partial<Fov>) => void;
-    /** The whole viewer, with the dropdowns. */
-    class?: string;
-    /** The view itself (e.g. square, or filling the height). */
-    viewClass?: string;
+    /** Fill the parent's height (a flex column, e.g. a panel), the image fitted into
+     * it; else a square as wide as the parent (e.g. folded out in a scrolling tool). */
+    fill?: boolean;
   } = $props();
 
-  /** From this width on (CSS px), `auto` shows the grid: each tile is then ~240 px. */
+  /** From this width on (CSS px) the grid can be shown: each tile is then ~240 px. */
   const GRID_MIN_WIDTH_PX = 480;
   const PLANES: { key: Plane; label: () => string }[] = [
     { key: "tra", label: m.viewer_tra },
@@ -94,7 +89,13 @@
   /** Histogram of the loaded volume: bar heights over `axis`, and the window. */
   let hist = $state<{ bins: Float32Array; axis: [number, number]; label: string; unit: string } | null>(null);
   let win = $state<[number, number]>([0, 1]);
-  const single = $derived(layout === "single" || (layout === "auto" && width < GRID_MIN_WIDTH_PX));
+  /** Chosen in the dropdown; the grid stays chosen while too narrow for it. */
+  let mode = $state<ViewMode>("grid");
+  /** The plane shown while the grid is chosen but too narrow. */
+  let fallback = $state<Plane>("tra");
+  const narrow = $derived(width > 0 && width < GRID_MIN_WIDTH_PX);
+  const shown = $derived<ViewMode>(mode === "grid" && narrow ? fallback : mode);
+  const single = $derived(shown !== "grid");
 
   onMount(() => {
     const ro = new ResizeObserver(([e]) => (width = e.contentRect.width));
@@ -107,6 +108,14 @@
     view.addEventListener("touchmove", onTouch, { capture: true, passive: false });
     view.addEventListener("touchend", onTouch, { capture: true, passive: false });
     view.addEventListener("touchcancel", onTouch, { capture: true, passive: false });
+    // NiiVue stops dragenter/dragover on its canvas (to take dropped files), so the
+    // workspace's drop zones never saw a tab dragged over the image: while something of
+    // this page is dragged, the canvas lets the pointer through to them
+    const dragStart = () => (canvas.style.pointerEvents = "none");
+    const dragEnd = () => (canvas.style.pointerEvents = "");
+    document.addEventListener("dragstart", dragStart, true);
+    document.addEventListener("dragend", dragEnd, true);
+    document.addEventListener("drop", dragEnd, true);
     nv = new Niivue({
       // The page's background (transparent comes out black)
       backColor: pageBackground(),
@@ -126,6 +135,9 @@
     );
     return () => {
       ro.disconnect();
+      document.removeEventListener("dragstart", dragStart, true);
+      document.removeEventListener("dragend", dragEnd, true);
+      document.removeEventListener("drop", dragEnd, true);
       view.removeEventListener("mousedown", onDown, { capture: true });
       view.removeEventListener("wheel", onWheel, { capture: true });
       view.removeEventListener("contextmenu", onContextMenu, { capture: true });
@@ -151,7 +163,7 @@
   $effect(() => {
     if (!ready || !nv) return;
     nv.setCrosshairWidth(single ? 0 : 0.5);
-    nv.setSliceType(single ? SLICE[plane] : SLICE_TYPE.MULTIPLANAR);
+    nv.setSliceType(shown === "grid" ? SLICE_TYPE.MULTIPLANAR : SLICE[shown]);
   });
 
   // A new volume (other id) replaces the shown one, which stays until it is loaded
@@ -489,22 +501,22 @@
   }
 </script>
 
-<div bind:this={box} class="flex flex-col gap-1 {cls}">
+<div bind:this={box} class="flex w-full flex-col gap-1 {fill ? 'min-h-0 flex-1' : ''}">
   <div class="flex items-center gap-1">
-    {#if single}
-      <select
-        class="select min-w-0 flex-1 text-xs"
-        aria-label={m.viewer_plane()}
-        value={plane}
-        onchange={(e) => {
-          plane = e.currentTarget.value as Plane;
-          // The plane is per viewer, not in the state: only the log shows it
-          report("action", `viewer: plane ${plane}`);
-        }}
-      >
-        {#each PLANES as p (p.key)}<option value={p.key}>{p.label()}</option>{/each}
-      </select>
-    {/if}
+    <select
+      class="select min-w-0 flex-1 text-xs"
+      aria-label={m.viewer_plane()}
+      value={shown}
+      onchange={(e) => {
+        mode = e.currentTarget.value as ViewMode;
+        if (mode !== "grid") fallback = mode;
+        // The view is per viewer, not in the state: only the log shows it
+        report("action", `viewer: view ${mode}`);
+      }}
+    >
+      <option value="grid" disabled={narrow}>{m.viewer_grid()}</option>
+      {#each PLANES as p (p.key)}<option value={p.key}>{p.label()}</option>{/each}
+    </select>
     {@render controls?.()}
     {#if onfov && touchScreen}
       <button
@@ -550,7 +562,10 @@
       </Popover>
     {/if}
   </div>
-  <div bind:this={view} class="relative {viewClass} {touchEdit ? 'touch-none' : ''}">
+  <div
+    bind:this={view}
+    class="relative w-full {fill ? 'min-h-40 flex-1' : 'aspect-square'} {touchEdit ? 'touch-none' : ''}"
+  >
     <canvas bind:this={canvas} class="absolute inset-0 h-full w-full"></canvas>
     {#if loadError}
       <p class="absolute inset-x-0 top-2 text-center text-xs text-error-500">Viewer: {loadError}</p>
