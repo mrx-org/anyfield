@@ -114,11 +114,6 @@ class FakeGateway:
             if "grid" in arguments:
                 answer["affine"] = answer["affine_phantom"] = arguments["grid"]["affine"]
                 answer["shape"] = arguments["grid"]["resolution"]
-            if "max_voxels" in arguments:
-                # Coarsened by 2: 50 x 50 x 25 voxels of 4 mm
-                coarse = [[4.0, 0.0, 0.0, -99.0], [0.0, 4.0, 0.0, -99.0], [0.0, 0.0, 4.0, -49.0]]
-                answer.update(shape=[50, 50, 25], spacing_mm=[4.0, 4.0, 4.0], coarsening=2)
-                answer["affine"] = answer["affine_phantom"] = coarse
             return answer
         if tool == "bifti_get_phantom":
             return f"Phantom cached as {'d' * 64}"
@@ -237,22 +232,21 @@ async def test_failed_phantom_is_reported(client):
         await client.call_tool("get_phantom_maps", {"collection": "demo-001", "name": "broken.json"})
 
 
-async def test_phantom_zip_on_a_coarser_grid(client, gateway):
-    r = await call(client, "get_phantom_zip", collection="demo-001", name="shapes.json", max_voxels=100_000)
+async def test_phantom_zip_on_its_reslice_to(client, gateway):
+    r = await call(client, "get_phantom_zip", collection="demo-001", name="shapes.json")
     assert r["sha256"] == "d" * 64 and r["url"] == f"https://gw.test/files/{'d' * 64}"
-    assert r["shape"] == [50, 50, 25] and r["coarsening"] == 2 and r["default"] is False
-    assert r["tissues"] == ["CSF", "GM", "WM"]
+    assert r["default"] is False and r["tissues"] == ["CSF", "GM", "WM"]
     phantom = {"collection": "demo-001", "phantom": {"file_name": "shapes.json"}}
-    # The grid comes from the maps with max_voxels; the .zip is resliced onto it, all tissues
-    assert gateway.maps_calls() == [{**phantom, "max_voxels": 100_000}]
-    get = [a for t, a in gateway.calls if t == "bifti_get_phantom"]
-    assert get == [{**phantom, "grid": {"affine": r["affine_phantom"], "resolution": [50, 50, 25]}}]
+    # On its reslice_to (the gateway's choice), no grid of ours, no maps
+    assert [a for t, a in gateway.calls if t == "bifti_get_phantom"] == [{**phantom, "reslice": True}]
+    assert gateway.maps_calls() == []
 
     r = await call(client, "get_phantom_zip", sha256=CAS_ZIP)
     assert r["phantom"]["sha256"] == CAS_ZIP
-    assert gateway.maps_calls()[-1] == {"phantom": {"sha256": CAS_ZIP}, "max_voxels": 300_000}
-    with pytest.raises(ToolError):
-        await client.call_tool("get_phantom_zip", {"max_voxels": 10})
+    assert [a for t, a in gateway.calls if t == "bifti_get_phantom"][-1] == {
+        "phantom": {"sha256": CAS_ZIP},
+        "reslice": True,
+    }
 
 
 async def test_maps_on_the_fov(client, gateway):

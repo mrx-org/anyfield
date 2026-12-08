@@ -375,10 +375,9 @@ Scanner-Rahmen der Karten in den RAS+-Rahmen des Phantoms zurückgedreht. Der FO
 zeigt so die Vorschau im FOV.
 
 `get_phantom_zip` liefert das Phantom selbst als bifti-`.zip` mit allen Geweben, auf
-seinem Raster, vergröbert auf höchstens `max_voxels` Voxel (Standard 300 000: BrainWeb
-1 mm kommt mit 3 mm, ein paar MB). Das Raster kommt aus `bifti_get_property_maps` mit
-`max_voxels` (`affine_phantom`, `shape`), das Zip aus `bifti_get_phantom` mit diesem
-`grid`. Der Browser lädt es und stellt die Gewebe selbst zusammen: Ein Web Worker
+seinem `reslice_to`-Raster, falls es eines hat (`bifti_get_phantom` mit `reslice: true`,
+das Gateway resliced), sonst so, wie es in der Registry oder im CAS liegt (BrainWeb 1 mm:
+etwa 31 MB, entpackt etwa 200 MB). anyfield vergröbert nicht selbst. Der Browser lädt es und stellt die Gewebe selbst zusammen: Ein Web Worker
 (`src/lib/volume/`, einer je Seite, mit [`@mrx-org/bifti`](https://github.com/mrx-org/bifti-phantoms/tree/main/typescript),
 `loadPhantomFromZip`) rechnet für die gewählten Gewebe (`tissues`) und die Eigenschaft
 (`view.property`) die Karte wie `bifti_get_property_maps`: PD als Summe der Dichten,

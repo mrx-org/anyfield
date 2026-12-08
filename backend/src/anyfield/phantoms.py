@@ -1,6 +1,6 @@
 """BIfTI phantoms, all from the MRX gateway: the catalog (`bifti_list_collections`,
 `bifti_list_phantoms`), the display maps of a phantom (`bifti_get_property_maps`) and
-the phantom itself on a coarser grid, as a bifti .zip for the browser (`bifti_get_phantom`).
+the phantom itself, as a bifti .zip for the browser (`bifti_get_phantom`).
 The caller's phantoms in the CAS are their .zip files (file_tools.UserFiles). anyfield keeps no phantom
 data of its own; it only shows what the gateway returns.
 """
@@ -27,11 +27,6 @@ PROPERTY_KEYS = ["density", "T1", "T2", "T2dash", "ADC", "dB0", "B1plus", "B1min
 
 _SAFE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+\- ]*$")
 _SHA256 = re.compile(r"\b[0-9a-f]{64}\b")
-
-# Voxels of the phantom a browser loads to combine its tissues itself (get_phantom_zip):
-# BrainWeb at 1 mm (7.1 M voxels) comes at 3 mm, a zip of a few MB
-DEFAULT_ZIP_VOXELS = 300_000
-MAX_ZIP_VOXELS = 4_000_000
 
 Call = Callable[[str, dict[str, Any]], Awaitable[Any]]
 
@@ -159,20 +154,16 @@ class PhantomMaps(Cached):
         native = await self.get(choice)
         return await self.get(choice, to_phantom_frame(native, fov_affine(fov, matrix)), matrix, tissues)
 
-    async def zip(self, choice: Phantom, max_voxels: int = DEFAULT_ZIP_VOXELS) -> tuple[str, dict[str, Any]]:
-        """The phantom as a bifti .zip with all its tissues on its own grid, coarsened
-        to at most `max_voxels` voxels: its hash in the CAS and the grid (as
-        `bifti_get_property_maps` returns it with `max_voxels`, which coarsens the
-        same way). The tissues stay apart: whoever loads it combines them."""
-        args = phantom_args(choice)
-        coarse = await self._cached("bifti_get_property_maps", {**args, "max_voxels": max_voxels})
-        grid = {"affine": coarse["affine_phantom"], "resolution": coarse["shape"]}
-        answer = await self._cached("bifti_get_phantom", {**args, "grid": grid})
+    async def zip(self, choice: Phantom) -> str:
+        """The phantom as a bifti .zip with all its tissues, resliced by the gateway onto
+        its `reslice_to` if it has one (else as it is): its hash in the CAS. The tissues
+        stay apart: whoever loads it combines them."""
+        answer = await self._cached("bifti_get_phantom", {**phantom_args(choice), "reslice": True})
         text = answer if isinstance(answer, str) else json.dumps(answer)
         found = _SHA256.search(text)
         if found is None:
             raise PhantomError(f"The MRX gateway returned no phantom file: {text[:200]}")
-        return found.group(0), coarse
+        return found.group(0)
 
     async def tissues(self, choice: Phantom) -> list[str]:
         """The tissue names of a phantom (sorted), to choose which the maps combine."""
@@ -187,20 +178,14 @@ def phantom_args(choice: Phantom) -> dict[str, Any]:
     return {"collection": choice.collection, "phantom": {"file_name": choice.name}}
 
 
-def public_zip(sha256: str, url: str, grid: dict[str, Any], choice: Phantom, default: bool) -> dict[str, Any]:
-    """What `get_phantom_zip` returns: where the .zip is and the grid it is on."""
+def public_zip(sha256: str, url: str, tissues: list[str], choice: Phantom, default: bool) -> dict[str, Any]:
+    """What `get_phantom_zip` returns: where the .zip is and the phantom's tissues."""
     return {
         "phantom": choice.model_dump(),
         "default": default,
         "sha256": sha256,
         "url": url,
-        "shape": grid.get("shape"),
-        "spacing_mm": grid.get("spacing_mm"),
-        # Voxel to scanner (patient position applied, like the maps); in the phantom's RAS+ frame
-        "affine": grid.get("affine"),
-        "affine_phantom": grid.get("affine_phantom"),
-        "coarsening": grid.get("coarsening", 1),
-        "tissues": grid.get("tissues"),
+        "tissues": tissues,
     }
 
 

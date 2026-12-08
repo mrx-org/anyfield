@@ -22,8 +22,6 @@ from .layout import NiftiViewerOptions
 from .models import CasPhantom, Fov, Phantom, PhantomChoice, Session, State, View
 from .phantoms import (
     DEFAULT_PHANTOM,
-    DEFAULT_ZIP_VOXELS,
-    MAX_ZIP_VOXELS,
     PROPERTY_KEYS,
     Catalog,
     PhantomError,
@@ -266,29 +264,20 @@ def register(
         collection: CollectionArg = None,
         name: NameArg = None,
         sha256: Sha256Arg = None,
-        max_voxels: Annotated[
-            int | None,
-            Field(
-                ge=1000,
-                le=MAX_ZIP_VOXELS,
-                description=f"At most this many voxels (default {DEFAULT_ZIP_VOXELS}): the phantom's "
-                "grid is coarsened by an integer factor to fit",
-            ),
-        ] = None,
     ) -> dict[str, Any]:
-        """A phantom as a bifti .zip with all its tissues (each with its own maps),
-        resampled onto its own grid coarsened to at most `max_voxels` voxels: small
-        enough for a browser, which combines the tissues itself (the nifti_viewer,
-        density weighted). Returns `url` (the .zip in the gateway's CAS, loads
-        without login), `sha256`, the grid (`shape`, `spacing_mm`, `affine` in
-        scanner coordinates like get_phantom_maps, `affine_phantom` in the phantom's
-        RAS+ frame, `coarsening`) and the phantom's `tissues`. The phantom as in
-        get_phantom_maps; without one the default phantom. For display maps with
-        the tissues already combined: get_phantom_maps."""
+        """A phantom as a bifti .zip with all its tissues (each with its own maps), on
+        its `reslice_to` grid if it has one (resliced by the gateway), else as it is,
+        for a browser, which combines the tissues itself (the nifti_viewer, density
+        weighted).
+        Returns `url` (the .zip in the gateway's CAS, loads without login), `sha256`
+        and the phantom's `tissues`. The phantom as in get_phantom_maps; without one
+        the default phantom. For display maps with the tissues already combined:
+        get_phantom_maps."""
         chosen = await resolve(catalog, collection, name, sha256, files)
         choice = chosen or DEFAULT_PHANTOM
-        h, grid = await guard(maps.zip(choice, max_voxels or DEFAULT_ZIP_VOXELS))
-        return public_zip(h, files.download_url(h), grid, choice, default=chosen is None)
+        h = await guard(maps.zip(choice))
+        tissues = await guard(maps.tissues(choice))
+        return public_zip(h, files.download_url(h), tissues, choice, default=chosen is None)
 
     @mcp.tool(app=AppConfig(resource_uri=PHANTOM_APP_URI), annotations={"readOnlyHint": True})
     async def open_phantom_browser(session_key: OptionalSessionKey = None) -> dict[str, Any]:

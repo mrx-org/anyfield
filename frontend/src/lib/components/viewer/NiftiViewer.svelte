@@ -4,7 +4,7 @@
   // chosen in it):
   // - default: the chosen phantom and its tissues (state field `tissues`, picked in the
   //   browser), with the property to pick (state field `view`). The tissues are combined
-  //   here, in a Web Worker, from the phantom's .zip on a coarser grid (PhantomVolume).
+  //   here, in a Web Worker, from the phantom's .zip (PhantomVolume).
   //   Loads the phantom only while it is shown.
   // - `grid: "fov"`: the phantom on the planned scan grid (state fields `fov` and
   //   `matrix`), resliced by the gateway (nested in the FOV planner).
@@ -125,9 +125,6 @@
         <PropertySelect properties={local.properties} {property} onproperty={(property) => sel.patch({ view: { property } })} />
       {/snippet}
     </VolumeViewer>
-    {#if local.volume && local.coarsening > 1}
-      <span class="text-xs text-muted">{m.viewer_coarsened({ factor: local.coarsening })}</span>
-    {/if}
   {/if}
   {#if error}<p class="text-xs text-error-500">{error}</p>{/if}
   {#if sel.error}<p class="text-xs text-error-500">{sel.error}</p>{/if}

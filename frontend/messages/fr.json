@@ -145,7 +145,6 @@
   "viewer_touch_edit": "Modifier la boîte du FOV avec les doigts",
   "viewer_help": "Comment modifier la boîte du FOV",
   "viewer_help_title": "Modifier la boîte du FOV",
-  "viewer_coarsened": "Grille du fantôme grossie {factor}×",
   "help_move_key": "Ctrl + glisser :",
   "help_move": "déplacer",
   "help_rotate_key": "Ctrl + glisser avec le clic droit :",
