@@ -6,7 +6,7 @@
 
 <Toast.Group {toaster}>
   {#snippet children(toast)}
-    <Toast {toast} class="card preset-filled-surface-100-900 border border-border text-xs shadow-xl">
+    <Toast {toast} class="card preset-filled-surface-100-900 border border-border text-xs shadow-overlay">
       <Toast.Message>
         <Toast.Title class="font-semibold">{toast.title}</Toast.Title>
         {#if toast.description}<Toast.Description class="max-w-72 truncate text-muted">{toast.description}</Toast.Description>{/if}

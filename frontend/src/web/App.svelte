@@ -213,7 +213,7 @@
     <Portal>
       <Dialog.Backdrop class="fixed inset-0 z-[var(--z-popup)] bg-surface-50/50 backdrop-blur-sm dark:bg-surface-950/50" />
       <Dialog.Positioner class="fixed inset-0 z-[var(--z-popup)] flex items-center justify-center p-4">
-        <Dialog.Content class="card flex max-h-[85vh] w-full max-w-3xl flex-col gap-2 overflow-hidden border border-border bg-bg p-3 shadow-xl">
+        <Dialog.Content class="card flex max-h-[85vh] w-full max-w-3xl flex-col gap-2 overflow-hidden border border-border bg-bg p-3 shadow-overlay">
           <header class="flex items-center">
             <Dialog.Title class="text-sm font-semibold">{m.app_files()}</Dialog.Title>
             <Dialog.CloseTrigger class="btn-icon btn-icon-sm hover:preset-tonal ml-auto" aria-label={m.common_close()}>
@@ -237,7 +237,7 @@
     <Portal>
       <Dialog.Backdrop class="fixed inset-0 z-[var(--z-popup)] bg-surface-50/50 backdrop-blur-sm dark:bg-surface-950/50" />
       <Dialog.Positioner class="fixed inset-0 z-[var(--z-popup)] flex items-center justify-center p-4">
-        <Dialog.Content class="card flex w-full max-w-md flex-col gap-2 border border-border bg-bg p-3 shadow-xl">
+        <Dialog.Content class="card flex w-full max-w-md flex-col gap-2 border border-border bg-bg p-3 shadow-overlay">
           <header class="flex items-center">
             <Dialog.Title class="text-sm font-semibold">{m.feedback_title()}</Dialog.Title>
             <Dialog.CloseTrigger class="btn-icon btn-icon-sm hover:preset-tonal ml-auto" aria-label={m.common_close()}>
@@ -258,7 +258,7 @@
       <Portal>
         <Dialog.Backdrop class="fixed inset-0 z-[var(--z-popup)] bg-surface-50/50 backdrop-blur-sm dark:bg-surface-950/50" />
         <Dialog.Positioner class="fixed inset-0 z-[var(--z-popup)] flex items-center justify-center p-4">
-          <Dialog.Content class="card flex h-[80vh] w-full max-w-2xl flex-col gap-2 border border-border bg-bg p-3 shadow-xl">
+          <Dialog.Content class="card flex h-[80vh] w-full max-w-2xl flex-col gap-2 border border-border bg-bg p-3 shadow-overlay">
             <header class="flex items-center">
               <Dialog.Title class="text-sm font-semibold">{m.app_session_state()}</Dialog.Title>
               <Dialog.CloseTrigger class="btn-icon btn-icon-sm hover:preset-tonal ml-auto" aria-label={m.common_close()}>

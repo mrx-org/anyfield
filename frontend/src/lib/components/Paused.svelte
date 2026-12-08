@@ -18,7 +18,7 @@
       aria-hidden="true"
     ></div>
     <div class="fixed inset-0 z-[calc(var(--z-popup)+1)] flex items-center justify-center" role="status" title={m.paused_hint()}>
-      <span class="card flex items-center gap-2 border border-border bg-bg px-3 py-1.5 text-sm shadow-xl">
+      <span class="card flex items-center gap-2 border border-border bg-bg px-3 py-1.5 text-sm shadow-overlay">
         <Moon class="size-4 text-muted" aria-hidden="true" />
         {m.paused_label()}
       </span>

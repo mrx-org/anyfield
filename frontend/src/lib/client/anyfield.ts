@@ -54,6 +54,17 @@ export class AnyfieldClient {
     return transport.openLink ? (url) => transport.openLink!(url) : undefined;
   }
 
+  /** Download a text file: through the host in an MCP App, else as a link in the page. */
+  async downloadText(name: string, mimeType: string, text: string): Promise<void> {
+    if (this.transport.downloadText) return this.transport.downloadText(name, mimeType, text);
+    const url = URL.createObjectURL(new Blob([text], { type: mimeType }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
   /** Shows another tool (see `Transport.openTool`); undefined where that is not possible. */
   get openTool(): ((tool: string, options?: Record<string, unknown>) => Promise<void>) | undefined {
     const transport = this.transport;

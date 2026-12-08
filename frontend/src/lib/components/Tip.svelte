@@ -106,7 +106,7 @@
   </Tooltip.Trigger>
   <Portal>
     <Tooltip.Positioner>
-      <Tooltip.Content class="card max-h-[60vh] w-max max-w-md overflow-auto border border-border bg-bg p-3 text-xs text-text shadow-xl">
+      <Tooltip.Content class="card max-h-[60vh] w-max max-w-md overflow-auto border border-border bg-bg p-3 text-xs text-text shadow-overlay">
         {#snippet element(attributes)}
           <div {...guarded(attributes)}>
             {#if open}{@render content()}{/if}

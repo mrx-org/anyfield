@@ -28,7 +28,7 @@
   import Sun from "@lucide/svelte/icons/sun";
   import SunMoon from "@lucide/svelte/icons/sun-moon";
   import { i18n, LOCALE_NAMES, LOCALES, type Locale } from "../../i18n.svelte";
-  import { changePrefs, chatTheme, DEFAULT_THEME, mode, prefs, THEMES, type Mode, type ThemeName } from "../../settings.svelte";
+  import { changePrefs, chatTheme, chooseTheme, CUSTOM, DEFAULT_THEME, mode, prefs, THEMES, type Mode } from "../../settings.svelte";
   import {
     DEFAULT_LAYOUT,
     fromDockview,
@@ -257,9 +257,10 @@
           class="select w-auto py-0.5 text-xs"
           aria-label={m.settings_theme()}
           value={prefs.settings.theme ?? DEFAULT_THEME}
-          onchange={(e) => changePrefs({ theme: e.currentTarget.value as ThemeName })}
+          onchange={(e) => chooseTheme(e.currentTarget.value)}
         >
           {#each THEMES as t (t)}<option value={t}>{t}</option>{/each}
+          <option value={CUSTOM}>{m.settings_theme_custom()}</option>
         </select>
       </label>
       <button

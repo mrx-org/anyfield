@@ -551,7 +551,7 @@
         </Popover.Trigger>
         <Portal>
           <Popover.Positioner>
-            <Popover.Content class="card max-w-72 space-y-2 bg-surface-100-900 p-3 text-xs shadow-xl">
+            <Popover.Content class="card max-w-72 space-y-2 bg-surface-100-900 p-3 text-xs shadow-overlay">
               <Popover.Title class="font-semibold">{m.viewer_help_title()}</Popover.Title>
               <Popover.Description>
                 <ul class="space-y-1">

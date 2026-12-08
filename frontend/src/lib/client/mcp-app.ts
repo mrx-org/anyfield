@@ -67,6 +67,13 @@ export class McpAppTransport implements Transport {
     await this.sendToChat(openToolMessage(tool, options, this.context.session));
   }
 
+  async downloadText(name: string, mimeType: string, text: string): Promise<void> {
+    const r = await this.app.downloadFile({
+      contents: [{ type: "resource", resource: { uri: `file:///${name}`, mimeType, text } }],
+    });
+    if (r.isError) throw new Error("The chat did not download the file.");
+  }
+
   async openLink(url: string): Promise<void> {
     const r = await this.app.openLink({ url });
     if (r.isError) throw new Error("The chat did not open the link.");

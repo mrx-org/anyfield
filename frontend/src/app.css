@@ -46,6 +46,15 @@
   --color-accent: var(--color-primary-500);
 }
 
+/* Shadow of what floats above (dialogs, popups, toasts): Tailwind's shadow-overlay, a
+   variable so that a custom theme can change it (lib/customtheme.ts). */
+:root {
+  --shadow-overlay: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+}
+@utility shadow-overlay {
+  box-shadow: var(--shadow-overlay);
+}
+
 /* Rendered Markdown (Markdown.svelte, Tailwind's prose) in anyfield's colours, so it
    follows the theme, dark mode and an MCP App's chat colours. Unlayered: wins over
    the plugin's grays. Inline code as in the rest of the app: a tinted box, without
