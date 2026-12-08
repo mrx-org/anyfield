@@ -235,8 +235,6 @@ export interface ViewVolume {
   bytes?: ArrayBuffer;
   /** File name; NiiVue tells the format by its extension (`.nii`, `.nii.gz`). */
   name: string;
-  /** The window to start with (e.g. 2nd and 98th percentile); null: NiiVue's. */
-  range?: [number, number] | null;
   /** For the histogram, e.g. "T1" and "s". */
   label: string;
   unit: string;

@@ -1,22 +1,28 @@
 <script lang="ts">
   // Histogram of the shown property (log counts) with the window on top: two lines,
   // min (blue) and max (red), dragged with the mouse or a finger. Below it, the window
-  // and the value range as text. Only draws; the viewer owns the window.
+  // as two fields to type it (Enter or leaving the field sets it; a comma counts as a
+  // decimal point) and the axis as text. Only draws; the viewer owns the window and the
+  // axis, which it widens to a window beyond it: the bars stay where they were computed
+  // (`binAxis`) and only get narrower.
   import { m } from "../../../paraglide/messages.js";
   import { formatNumber, formatSignificant } from "../../i18n.svelte";
   import { onMount } from "svelte";
 
   let {
     bins,
+    binAxis,
     axis,
     window: win,
     onwindow,
     label,
     unit,
   }: {
-    /** Bar heights 0..1 over `axis` (see `logHistogram`); null: none (yet). */
+    /** Bar heights 0..1 over `binAxis` (see `logHistogram`); null: none (yet). */
     bins: Float32Array | null;
     /** The value range the bins span. */
+    binAxis: [number, number];
+    /** The value range shown (holds `binAxis` and the window). */
     axis: [number, number];
     /** The window shown (NiiVue's cal_min, cal_max). */
     window: [number, number];
@@ -69,10 +75,11 @@
     ctx.fillRect(lo, 0, hi - lo, h);
     ctx.globalAlpha = 0.7;
     if (bins) {
-      const bw = (w - 2 * PAD_X) / bins.length;
+      const x0 = toPx(binAxis[0]);
+      const bw = (toPx(binAxis[1]) - x0) / bins.length;
       for (let i = 0; i < bins.length; i++) {
         const bh = bins[i] * (h - 2);
-        if (bh > 0) ctx.fillRect(PAD_X + i * bw, h - bh, bw + 0.5, bh);
+        if (bh > 0) ctx.fillRect(x0 + i * bw, h - bh, bw + 0.5, bh);
       }
     }
     ctx.globalAlpha = 1;
@@ -124,6 +131,32 @@
     onwindow(next);
   }
 
+  // --- Typing the window ---------------------------------------------------------------
+
+  /** A window value as typed and shown in its field: 4 significant digits, a point. */
+  const plain = (v: number) => String(Number(v.toPrecision(4)));
+  let invalid = $state<{ min: boolean; max: boolean }>({ min: false, max: false });
+
+  /** The field of `side` was left or Enter pressed: its number sets that end of the window. */
+  function typed(side: "min" | "max", input: HTMLInputElement) {
+    const t = input.value.trim().replace(",", ".");
+    const v = t ? Number(t) : NaN;
+    if (!Number.isFinite(v)) {
+      invalid[side] = true;
+      return;
+    }
+    invalid[side] = false;
+    const next: [number, number] = side === "min" ? [v, win[1]] : [win[0], v];
+    if (next[0] > next[1]) next.reverse();
+    onwindow(next);
+    // The same window again: the field shows the number in its own form
+    input.value = plain(side === "min" ? next[0] : next[1]);
+  }
+
+  function onKey(side: "min" | "max", e: KeyboardEvent) {
+    if (e.key === "Enter") typed(side, e.currentTarget as HTMLInputElement);
+  }
+
   function onUp(e: PointerEvent) {
     if (!dragging) return;
     dragging = null;
@@ -142,8 +175,22 @@
     onpointercancel={onUp}
     onpointerleave={() => (hover = false)}
   ></canvas>
-  <span class="text-xs text-muted">
-    {label}: <span style="color: {MIN_COLOR}">{fmt(win[0])}</span> … <span style="color: {MAX_COLOR}">{fmt(win[1])}</span>
+  <span class="flex flex-wrap items-center gap-1 text-xs text-muted">
+    {label}:
+    {#each [["min", 0, MIN_COLOR, m.hist_min()], ["max", 1, MAX_COLOR, m.hist_max()]] as const as [side, i, color, name] (side)}
+      {#if i === 1}…{/if}
+      <input
+        type="text"
+        inputmode="decimal"
+        class="input w-20 px-1 py-0 text-xs {invalid[side] ? 'border-error-500' : ''}"
+        style="color: {color}"
+        aria-label="{label} {name}"
+        aria-invalid={invalid[side]}
+        value={plain(win[i])}
+        onchange={(e) => typed(side, e.currentTarget)}
+        onkeydown={(e) => onKey(side, e)}
+      />
+    {/each}
     {unit} <span class="opacity-70">({m.hist_range({ min: fmt(axis[0]), max: fmt(axis[1]) })})</span>
   </span>
 </div>

@@ -173,8 +173,15 @@ auch ohne Phantom für das aktuelle). Ein anderes Phantom setzt die Gewebe auf a
 außer sie werden mit ihm zusammen gesetzt. `view` gilt für alle Viewer der Session
 (Eigenschaft, `set_phantom_property`). Die Ebene (`tra`, `cor`, `sag`, `3d`) wählt jeder
 Viewer selbst; sie steht nicht im Zustand. Ebenso die Fensterung: Unter jedem Viewer
-zeigt ein Histogramm die Werte der Eigenschaft, seine zwei Linien (Min, Max) stellen das
-Fenster ein (auch Rechtsklick ziehen im Bild); ein neues Volumen beginnt beim Wertebereich.
+zeigt ein Histogramm die Werte des Volumens, seine zwei Linien (Min, Max) stellen das
+Fenster ein, ebenso die zwei Felder darunter (Enter oder Verlassen; Komma oder Punkt) und
+Rechtsklick ziehen im Bild. Ein neues Volumen beginnt nach Minimum und Maximum aller seiner
+Werte (`defaultView` in `src/lib/histogram.ts`): nur Werte ≥ 0 → Achse [0, 1,1·max],
+Fenster [0, max]; Werte beiderseits 0 → Achse [1,1·min, 1,1·max], Fenster [min, max]; nur
+Werte ≤ 0 → Achse [1,1·min, 0], Fenster [min, 0]. Ein Fenster jenseits der Achse erweitert
+sie; die Balken werden dafür nicht neu berechnet, nur schmaler. NiiVues eigenes Fenster
+gilt nicht: Es sieht nur die mittlere Hälfte jeder Achse (`calMinMax`) und schnitt so z. B.
+bei einer Reco Hintergrund und Schädel ab.
 
 `open_*` zeigen in Clients mit MCP Apps das jeweilige Tool im Chat. Mit `session_key`
 arbeitet es auf der Session; ohne wählt der Nutzer lokal, jede Änderung geht als
@@ -390,7 +397,8 @@ etwa 31 MB, entpackt etwa 200 MB). anyfield vergröbert nicht selbst. Der Browse
 `loadPhantomFromZip`) rechnet für die gewählten Gewebe (`tissues`) und die Eigenschaft
 (`view.property`) die Karte wie `bifti_get_property_maps`: PD als Summe der Dichten,
 die anderen dichtegewichtet (Σρᵢpᵢ / Σρᵢ, unendlich zählt 0), B1± als Betrag des
-Kanalmittels; Fenster 2./98. Perzentil, wo Gewebe ist. Das Ergebnis geht als NIfTI im
+Kanalmittels; im NIfTI-Kopf als Fenster das 2./98. Perzentil, wo Gewebe ist (der Viewer
+nimmt sein eigenes, siehe oben). Das Ergebnis geht als NIfTI im
 Speicher (Scanner-Rahmen, wie die Karten) an den Viewer. Ein Gewebe-Klick braucht so
 keinen Gateway-Aufruf. Wo kein Worker startet (Sandbox), rechnet die Seite selbst.
 NIfTI-Viewer und visueller FOV-Planer nutzen das; die Vorschau auf dem FOV-Raster

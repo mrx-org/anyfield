@@ -40,7 +40,6 @@ export class PhantomVolume {
         id,
         bytes: c.bytes,
         name: `${zip.sha256.slice(0, 12)}-${c.property.key}.nii`,
-        range: c.range,
         label: c.property.label,
         unit: c.property.unit,
       };

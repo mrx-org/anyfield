@@ -8,8 +8,11 @@
   // caller's own controls (`controls`, e.g. the property). The view fills its box and
   // NiiVue fits the image into it (no scrolling).
   // Below it: the histogram of the volume with the window (per viewer, not in the
-  // state; a new volume starts at its value range). Dragging its lines or NiiVue's
-  // right-drag windowing changes it, the other follows.
+  // state). A new volume starts as `defaultView` says, from the smallest and largest of
+  // all its values (not NiiVue's own window: it looks only at the middle half of each
+  // axis). Dragging the lines, typing the window below them or NiiVue's right-drag
+  // windowing changes it, the others follow; a window beyond the histogram's axis
+  // widens the axis (the bars stay, they only get narrower).
   // With `onfov`, the box is edited with the mouse in the 2D tiles: Ctrl (or Cmd) +
   // left drag moves the box with the mouse in the tile's plane (held where it was
   // grabbed), Ctrl + right drag turns it about the tile's normal (Shift: finer),
@@ -26,7 +29,7 @@
   import { onMount, type Snippet } from "svelte";
   import Histogram from "./Histogram.svelte";
   import { boxAxisAlong, fovMesh, rotateAboutWorldAxis, rotationMatrix } from "../../geometry/fov";
-  import { logHistogram } from "../../histogram";
+  import { defaultView, logHistogram, valueRange, widen } from "../../histogram";
   import { describeError, report } from "../../events";
   import { cssRgba, theme } from "../../theme.svelte";
   import type { Fov, Plane, Vec3, ViewVolume } from "../../types";
@@ -87,7 +90,9 @@
   let loadError = $state<string | null>(null);
   let width = $state(0);
   /** Histogram of the loaded volume: bar heights over `axis`, and the window. */
-  let hist = $state<{ bins: Float32Array; axis: [number, number]; label: string; unit: string } | null>(null);
+  let hist = $state<{ bins: Float32Array; binAxis: [number, number]; label: string; unit: string } | null>(null);
+  /** The histogram's axis: where the bars are (`hist.binAxis`), widened to the window. */
+  let axis = $state<[number, number]>([0, 1]);
   let win = $state<[number, number]>([0, 1]);
   /** Chosen in the dropdown; the grid stays chosen while too narrow for it. */
   let mode = $state<ViewMode>("grid");
@@ -128,7 +133,10 @@
       loadingText: "",
     });
     // NiiVue's own windowing (right drag) moves the histogram's lines
-    nv.onIntensityChange = (v) => (win = [v.cal_min ?? win[0], v.cal_max ?? win[1]]);
+    nv.onIntensityChange = (v) => {
+      win = [v.cal_min ?? win[0], v.cal_max ?? win[1]];
+      axis = widen(axis, win);
+    };
     nv.attachToCanvas(canvas).then(
       () => (ready = true),
       (e) => (loadError = e instanceof Error ? e.message : String(e)),
@@ -171,10 +179,8 @@
     if (!ready || !nv || !volume || volume.id === loaded) return;
     const v = volume;
     loaded = v.id;
-    const r = v.range ? ([...v.range] as [number, number]) : null;
-    const opts = r ? { cal_min: r[0], cal_max: r[1] } : {};
     // NiiVue may keep or detach the bytes: it gets a copy, the volume stays intact
-    NVImage.loadFromUrl({ url: v.url ?? v.bytes!.slice(0), name: v.name, ...opts })
+    NVImage.loadFromUrl({ url: v.url ?? v.bytes!.slice(0), name: v.name })
       .then((img) => {
         if (!nv || loaded !== v.id) return; // another volume came meanwhile
         for (const old of [...nv.volumes]) nv.removeVolume(old);
@@ -182,10 +188,16 @@
         loadError = null;
         const vol = nv.volumes[0];
         if (vol?.img) {
-          const axis: [number, number] = r ?? [vol.global_min ?? 0, vol.global_max ?? 1];
-          const bins = logHistogram(vol.img, axis[0], axis[1], 256, 2_000_000, (x) => vol.intensityRaw2Scaled(x));
-          hist = { bins, axis, label: v.label, unit: v.unit };
-          win = [vol.cal_min ?? axis[0], vol.cal_max ?? axis[1]];
+          const scale = (x: number) => vol.intensityRaw2Scaled(x);
+          const [lo, hi] = valueRange(vol.img, scale) ?? [0, 0];
+          const view = defaultView(lo, hi);
+          const bins = logHistogram(vol.img, view.axis[0], view.axis[1], 256, 2_000_000, scale);
+          hist = { bins, binAxis: view.axis, label: v.label, unit: v.unit };
+          axis = view.axis;
+          win = view.window;
+          vol.cal_min = win[0];
+          vol.cal_max = win[1];
+          nv.updateGLVolume();
         }
         nv.drawScene();
       })
@@ -222,6 +234,7 @@
   let windowFrame = 0;
   function setWindow(w: [number, number]) {
     win = w;
+    axis = widen(axis, w);
     if (windowFrame) return;
     windowFrame = requestAnimationFrame(() => {
       windowFrame = 0;
@@ -572,6 +585,14 @@
     {/if}
   </div>
   {#if hist}
-    <Histogram bins={hist.bins} axis={hist.axis} window={win} onwindow={setWindow} label={hist.label} unit={hist.unit} />
+    <Histogram
+      bins={hist.bins}
+      binAxis={hist.binAxis}
+      {axis}
+      window={win}
+      onwindow={setWindow}
+      label={hist.label}
+      unit={hist.unit}
+    />
   {/if}
 </div>

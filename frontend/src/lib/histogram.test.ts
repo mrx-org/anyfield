@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { logHistogram } from "./histogram";
+import { defaultView, logHistogram, valueRange, widen } from "./histogram";
 
 describe("logHistogram", () => {
   it("counts values into their bins, log-scaled to 0..1", () => {
@@ -33,5 +33,42 @@ describe("logHistogram", () => {
 
   it("handles an empty range", () => {
     expect(Array.from(logHistogram([2, 2], 2, 2, 2))).toEqual([1, 0]);
+  });
+});
+
+describe("valueRange", () => {
+  it("spans every finite value, scaled", () => {
+    expect(valueRange([3, NaN, -1, Infinity, 2])).toEqual([-1, 3]);
+    expect(valueRange([1, 2], (v) => v * 10)).toEqual([10, 20]);
+    expect(valueRange([NaN])).toBeNull();
+  });
+});
+
+describe("defaultView", () => {
+  const near = (a: number[], b: number[]) => a.forEach((x, i) => expect(x).toBeCloseTo(b[i], 12));
+  it("starts at 0 for values not below 0", () => {
+    const v = defaultView(0.5, 2);
+    near(v.axis, [0, 2.2]);
+    expect(v.window).toEqual([0, 2]);
+  });
+  it("spans both sides around 0", () => {
+    const v = defaultView(-1, 2);
+    near(v.axis, [-1.1, 2.2]);
+    expect(v.window).toEqual([-1, 2]);
+  });
+  it("ends at 0 for values not above 0", () => {
+    const v = defaultView(-2, -0.5);
+    near(v.axis, [-2.2, 0]);
+    expect(v.window).toEqual([-2, 0]);
+  });
+  it("has something to span when all values are 0", () => {
+    expect(defaultView(0, 0)).toEqual({ axis: [0, 1], window: [0, 1] });
+  });
+});
+
+describe("widen", () => {
+  it("takes in a window outside the axis", () => {
+    expect(widen([0, 1], [0.2, 0.5])).toEqual([0, 1]);
+    expect(widen([0, 1], [-0.5, 3])).toEqual([-0.5, 3]);
   });
 });

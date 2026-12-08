@@ -28,3 +28,41 @@ export function logHistogram(
   if (top) for (let i = 0; i < bins; i++) counts[i] /= top;
   return counts;
 }
+
+/** Smallest and largest finite value of `values` (all of them, unlike NiiVue's
+ * `global_min`/`global_max`, which see only the middle half of each axis); null if
+ * there is none. `scale` as in `logHistogram`. */
+export function valueRange(values: ArrayLike<number>, scale: (v: number) => number = (v) => v): [number, number] | null {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (let i = 0; i < values.length; i++) {
+    const v = scale(values[i]);
+    if (!Number.isFinite(v)) continue;
+    if (v < lo) lo = v;
+    if (v > hi) hi = v;
+  }
+  return lo <= hi ? [lo, hi] : null;
+}
+
+/** How far the histogram reaches beyond the values (10 %). */
+const HIST_MARGIN = 1.1;
+
+/**
+ * The histogram's axis and the window to start with, for values in [min, max]: from 0
+ * (or to 0) on the side without values, else from the values on, the axis 10 % beyond.
+ * - 0 ≤ min: axis [0, 1.1 max], window [0, max]
+ * - min < 0 < max: axis [1.1 min, 1.1 max], window [min, max]
+ * - max ≤ 0: axis [1.1 min, 0], window [min, 0]
+ * Values all 0 (nothing to span): [0, 1] for both.
+ */
+export function defaultView(min: number, max: number): { axis: [number, number]; window: [number, number] } {
+  const window: [number, number] = min >= 0 ? [0, max] : max <= 0 ? [min, 0] : [min, max];
+  const axis: [number, number] = [Math.min(0, HIST_MARGIN * min), Math.max(0, HIST_MARGIN * max)];
+  if (window[0] === window[1]) return { axis: [0, 1], window: [0, 1] };
+  return { axis, window };
+}
+
+/** `axis` widened to hold `window`. */
+export function widen(axis: [number, number], window: [number, number]): [number, number] {
+  return [Math.min(axis[0], window[0]), Math.max(axis[1], window[1])];
+}
