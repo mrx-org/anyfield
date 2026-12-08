@@ -231,7 +231,7 @@ async def test_phantom_maps_from_gateway(client, gateway):
 async def test_default_phantom_maps(client, gateway):
     r = await call(client, "get_phantom_maps")
     assert r["default"] is True and r["phantom"] == DEFAULT_PHANTOM.model_dump()
-    assert r["phantom"] == {"collection": "endres-brainweb-001", "name": "subj04-3T-1mm.json"}
+    assert r["phantom"] == {"collection": "endres-brainweb-002", "name": "subj04-3T-1mm.json"}
     assert r["properties"][0]["url"] == f"{GATEWAY}/files/subj04-3T-1mm-density"
     with pytest.raises(ToolError, match="both"):
         await client.call_tool("get_phantom_maps", {"collection": "demo-001"})

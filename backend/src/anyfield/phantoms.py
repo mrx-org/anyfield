@@ -20,7 +20,7 @@ from .fov import rotation_matrix
 from .models import CasPhantom, Fov, Int3, Phantom, PhantomChoice
 
 # What `phantom: null` in the state stands for
-DEFAULT_PHANTOM = PhantomChoice(collection="endres-brainweb-001", name="subj04-3T-1mm.json")
+DEFAULT_PHANTOM = PhantomChoice(collection="endres-brainweb-002", name="subj04-3T-1mm.json")
 
 # Property keys of `bifti_get_property_maps`, in display order
 PROPERTY_KEYS = ["density", "T1", "T2", "T2dash", "ADC", "dB0", "B1plus", "B1minus"]

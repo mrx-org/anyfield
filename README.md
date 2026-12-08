@@ -144,7 +144,7 @@ Der Session-Zustand ist ein kleines JSON nur mit der Auswahl, keine Daten:
 
 ```json
 {
-  "phantom": { "collection": "endres-brainweb-001", "name": "subj04-3T-1mm.json" },
+  "phantom": { "collection": "endres-brainweb-002", "name": "subj04-3T-1mm.json" },
   "tissues": ["GM", "WM"],
   "view": { "property": "T1" },
   "fov": { "center_mm": [0, 0, 10], "rotation_deg": [0, 0, 20], "size_mm": [220, 220, 60] },
@@ -159,7 +159,7 @@ Der Session-Zustand ist ein kleines JSON nur mit der Auswahl, keine Daten:
 }
 ```
 
-`phantom: null` ist das Standard-Phantom `endres-brainweb-001` / `subj04-3T-1mm.json`
+`phantom: null` ist das Standard-Phantom `endres-brainweb-002` / `subj04-3T-1mm.json`
 (vom Gateway wie jedes andere). Statt eines Katalog-Phantoms `{collection, name}` kann
 `phantom` auch ein Phantom im CAS des Gateways sein: `{"sha256": "<hash>", "name": "x.zip"}`
 (ein bifti-`.zip`, hochgeladen oder von `bifti_get_phantom`). Der Hash ist die Berechtigung:
@@ -377,7 +377,7 @@ KI gibt `collection` und `name` (oder `sha256`) an, optional `property` und `tis
 Start, oder eine `url`. Mit Session zeigt es Phantom und Ansicht der Session; `collection`,
 `name`, `sha256`, `property`, `tissues` entfallen. Im Test-Host werden weitere
 Query-Parameter zu Tool-Argumenten, z. B.
-`/dev/app-host.html?tool=open_nifti_viewer&collection=endres-brainweb-001&name=subj04-3T-1mm.json&property=T1`.
+`/dev/app-host.html?tool=open_nifti_viewer&collection=endres-brainweb-002&name=subj04-3T-1mm.json&property=T1`.
 
 anyfield hält keine Phantomdaten. Katalog und Karten liefern die bifti-Tools des
 MRX-Gateways (`bifti_list_collections`, `bifti_list_phantoms`,

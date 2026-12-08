@@ -240,7 +240,7 @@ def register(
         T1, T2, ...; its tissues combined, all or those in `tissues`) with label, unit, value range (2nd/98th
         percentile) and a URL that loads without login. The phantom: one of the
         catalog (`collection`, `name`), one in the CAS (`sha256`) or, without
-        either, the default one (endres-brainweb-001 / subj04-3T-1mm.json). With `fov` the
+        either, the default one (endres-brainweb-002 / subj04-3T-1mm.json). With `fov` the
         maps are on the scan grid (FOV and matrix), as the planned scan would see
         the phantom. The first call for a phantom or grid can take up to a minute."""
         chosen = await resolve(catalog, collection, name, sha256, files)

@@ -63,7 +63,7 @@ export const DEFAULT_STATE: State = {
 };
 
 /** What `phantom: null` stands for (the backend's `DEFAULT_PHANTOM`). */
-export const DEFAULT_PHANTOM: CatalogPhantom = { collection: "endres-brainweb-001", name: "subj04-3T-1mm.json" };
+export const DEFAULT_PHANTOM: CatalogPhantom = { collection: "endres-brainweb-002", name: "subj04-3T-1mm.json" };
 
 const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
 

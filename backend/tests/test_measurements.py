@@ -214,7 +214,7 @@ async def test_simulation_start_poll_end(c, gateway):
     args = gateway.calls[0]
     assert args["mode"] == "simulate" and args["name"] == "t1"
     assert args["sequence"] == {"sha256": SEQ_HASH, "func": "seq_gre"}
-    assert args["phantom"] == {"collection": "endres-brainweb-001", "file_name": "subj04-3T-1mm.json"}
+    assert args["phantom"] == {"collection": "endres-brainweb-002", "file_name": "subj04-3T-1mm.json"}
     assert args["matrix"] == [128, 128, 1] and args["fov"]["size_mm"] == [200.0, 200.0, 100.0]
     assert args["anyfield"]["sequence"]["func"] == "seq_gre" and "measurements" not in args["anyfield"]
 

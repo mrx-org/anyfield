@@ -6,7 +6,7 @@ const v = (x: Vec3) => `(${x.map((n) => Math.round(n * 10) / 10).join(", ")})`;
 
 const describe = (p: PhantomChoice | null) =>
   !p
-    ? "the default phantom (subj04-3T-1mm.json, collection endres-brainweb-001)"
+    ? "the default phantom (subj04-3T-1mm.json, collection endres-brainweb-002)"
     : isCas(p)
       ? `${p.name} (in the CAS, sha256 ${p.sha256})`
       : `${p.name} (collection ${p.collection})`;
