@@ -13,6 +13,7 @@ from anyfield.calllog import CallLog, MemoryKV
 from anyfield.feedback import new_entry
 from anyfield.measurements import files_of
 from anyfield.models import Scanner, State
+from anyfield.sequences import SequenceCatalog
 from anyfield.server import build
 from anyfield.store import MemoryStore
 from anyfield.views import AppliedProtocol, MeasurementList, MeasurementResult
@@ -143,6 +144,63 @@ async def test_poll_tools_are_idempotent_not_read_only(c):
         a = tools[name].annotations
         assert a is not None and a.readOnlyHint is None and a.idempotentHint is True
         assert not a.destructiveHint
+
+
+FOV = {"center_mm": [1.0, 2.0, 3.0], "rotation_deg": [0.0, 0.0, 0.0], "size_mm": [200.0, 200.0, 100.0]}
+
+
+@pytest.mark.parametrize(
+    ("values", "size", "matrix"),
+    [
+        # anyseq gre.py / tse.py: fov (x, y, slice) in m, n_read, n_phase
+        ({"fov": [0.22, 0.22, 0.003], "n_read": 96, "n_phase": 64}, [220.0, 220.0, 3.0], [96, 64, 1]),
+        # gre_seq.py: fov_xy, slice_thickness, Nread, Nphase
+        (
+            {"fov_xy": [0.2, 0.2], "slice_thickness": 0.008, "Nread": 64, "Nphase": 64},
+            [200.0, 200.0, 8.0],
+            [64, 64, 1],
+        ),
+        # mr0_tse_2d_seq.py: slice_thickness wins over the fov's third value
+        ({"fov": [0.2, 0.2, 0.008], "slice_thickness": 0.005}, [200.0, 200.0, 5.0], [128, 128, 1]),
+        # a 3D sequence keeps its voxels along z
+        (
+            {"fov": [0.2, 0.2, 0.1], "n_read": 64, "n_phase": 64, "n_partitions": 32},
+            [200.0, 200.0, 100.0],
+            [64, 64, 32],
+        ),
+        # nothing it names (or nothing plausible): the planned grid
+        ({"flip_angle": 5, "fov": "big", "n_read": True}, [200.0, 200.0, 100.0], [128, 128, 1]),
+    ],
+)
+def test_sequence_grid(values, size, matrix):
+    fov, m = scanner.sequence_grid(values, FOV, [128, 128, 1])
+    assert fov["size_mm"] == size and m == matrix
+    assert fov["center_mm"] == FOV["center_mm"] and fov["rotation_deg"] == FOV["rotation_deg"]
+
+
+async def test_measurement_runs_on_the_sequence_grid(as_user, gateway):
+    """Interim: the gateway gets the sequence's FOV size and matrix (defaults, then the
+    state's choices), with the planned centre, and the measurement says so."""
+    as_user("alice")
+
+    async def seq_gateway(tool, args):
+        assert tool == "seq_get_params"
+        params = [{"name": "fov", "default": [0.22, 0.22, 0.003]}, {"name": "n_read", "default": 96}]
+        return {"params": [*params, {"name": "n_phase", "default": 96}]}
+
+    mcp = build(
+        MemoryStore(), "https://anyfield.test", measure_call=gateway, sequences=SequenceCatalog(seq_gateway)
+    )
+    async with Client(mcp) as client:
+        key = (await call(client, "create_project"))["key"]
+        sequence = {**SEQUENCE, "params": {"n_phase": 64}}
+        patch = {"sequence": sequence, "fov": {"center_mm": [1.0, 2.0, 3.0]}}
+        await call(client, "patch_state", session_key=key, patch=patch)
+        r = await call(client, "run_measurement", session_key=key)
+    args = gateway.calls[0]
+    assert args["fov"]["size_mm"] == [220.0, 220.0, 3.0] and args["fov"]["center_mm"] == [1.0, 2.0, 3.0]
+    assert args["matrix"] == [96, 64, 1]
+    assert "FOV and matrix taken from the sequence" in r["measurement"]["warnings"][0]
 
 
 async def test_simulation_start_poll_end(c, gateway):

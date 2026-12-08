@@ -410,7 +410,9 @@ def build(
 
     measure_tools.register(
         mcp,
-        Measurements(measure_kv or MemoryKV(), measure_runner, measure_call, projects, change),
+        Measurements(
+            measure_kv or MemoryKV(), measure_runner, measure_call, projects, change, sequences.params
+        ),
         opened=opened,
         full=full,
         app_html=html,

@@ -43,7 +43,7 @@ from .calllog import KV
 from .models import FileRef, Measurement, ScannerConfig, Sequence, Session, State
 from .projects import Projects
 from .runner import Call, Outcome, Runner, run
-from .scanner import SECRET_KEYS, check_runnable, mask_text, measure_args
+from .scanner import SECRET_KEYS, check_runnable, mask_text, measure_args, sequence_grid
 
 # Measurements kept in a session's state (the oldest ended ones go first)
 MAX_IN_STATE = 50
@@ -64,6 +64,8 @@ PROTOCOL_FIELDS = ("phantom", "tissues", "fov", "matrix", "sequence")
 _CONFIG = TypeAdapter(ScannerConfig)
 
 Change = Callable[..., Awaitable[Session]]
+# A sequence's parameters (sequences.SequenceCatalog.params): `{params: [{name, default}]}`
+Params = Callable[[Sequence], Awaitable[dict[str, Any]]]
 
 
 def new_id() -> str:
@@ -100,7 +102,7 @@ def ended(m: Measurement, outcome: Outcome, now: float | None = None) -> Measure
                 "status": "done",
                 "ended_at": now,
                 "files": files_of(result),
-                "warnings": [str(w) for w in warnings or []],
+                "warnings": [*m.warnings, *(str(w) for w in warnings or [] if str(w) not in m.warnings)],
             }
         )
     return m.model_copy(update={"status": "failed", "ended_at": now, "error": str(outcome.get("error"))})
@@ -202,7 +204,8 @@ def replace_running(state: State, m: Measurement) -> State:
 class Measurements:
     """`kv`: the records. `runner`: where a long call runs. `call`: the gateway (for
     the dry run, within the request). `change(key, fn, mergeable=False)`: a change
-    of a session's state (server.change)."""
+    of a session's state (server.change). `params`: a sequence's parameters, for
+    the grid a measurement runs on (use_sequence_grid)."""
 
     def __init__(
         self,
@@ -211,8 +214,10 @@ class Measurements:
         call: Call | None,
         projects: Projects,
         change: Change,
+        params: Params | None = None,
     ) -> None:
         self.kv = kv
+        self.params = params
         self.runner = runner
         self.call = call
         self.projects = projects
@@ -248,8 +253,15 @@ class Measurements:
         check_runnable(mode)
         token = settings.get("token") if mode == "measure" else None
         args = measure_args(state, mode, name, token)
+        note = await self.use_sequence_grid(state, args)
         m = Measurement(
-            id=new_id(), mode=mode, config=config_name, status="running", started_at=time.time(), node=node
+            id=new_id(),
+            mode=mode,
+            config=config_name,
+            status="running",
+            started_at=time.time(),
+            node=node,
+            warnings=[note] if note else [],
         )
         handle = job = None
         if mode == "dry_run":
@@ -270,6 +282,34 @@ class Measurements:
         if instance and session_key is None:
             await self._index(instance, m.id)
         return Polled(m, rev, _progress(m, job))
+
+    async def use_sequence_grid(self, state: State, args: dict[str, Any]) -> str | None:
+        """Interim, until the FOV planner and the sequence share one geometry: the
+        `fov` size and `matrix` of `args` become the sequence's own (sequence_grid),
+        so the simulation grid fits what the sequence encodes (a FOV much thicker
+        than its slice leaves rapisim no sample). The FOV's centre stays. Returns a
+        warning if that changed the planned grid; unchanged if the parameters cannot
+        be read."""
+        if self.params is None or state.sequence is None:
+            return None
+        try:
+            answer = await self.params(state.sequence)
+        except Exception:  # noqa: BLE001 - without them the planned grid stays
+            return None
+        values = {
+            p["name"]: p.get("default")
+            for p in answer.get("params", [])
+            if isinstance(p, dict) and isinstance(p.get("name"), str)
+        } | dict(state.sequence.params)
+        fov, matrix = sequence_grid(values, args["fov"], args["matrix"])
+        if fov["size_mm"] == list(args["fov"]["size_mm"]) and matrix == list(args["matrix"]):
+            return None
+        args["fov"], args["matrix"] = fov, matrix
+        size = " x ".join(f"{s:g}" for s in fov["size_mm"])
+        return (
+            f"FOV and matrix taken from the sequence: {size} mm, {'x'.join(map(str, matrix))} "
+            "(the planned FOV's size and matrix are not used yet, only its centre)"
+        )
 
     def _job_started(
         self, m: Measurement, outcome: Outcome, args: dict[str, Any], token: str
