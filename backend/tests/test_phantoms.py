@@ -10,6 +10,7 @@ from anyfield.file_tools import UserFiles
 from anyfield.models import Fov
 from anyfield.phantoms import (
     DEFAULT_PHANTOM,
+    MAX_ZIP_VOXELS,
     Catalog,
     PhantomError,
     PhantomMaps,
@@ -116,7 +117,16 @@ class FakeGateway:
                 answer["shape"] = arguments["grid"]["resolution"]
             return answer
         if tool == "bifti_get_phantom":
-            return f"Phantom cached as {'d' * 64}"
+            if "phantom" in arguments and "sha256" in arguments["phantom"]:
+                # A gateway without grid metadata: only the text
+                return f"Phantom cached as {'d' * 64}"
+            # Structured grid, the archive as resource link (GatewayClient's answer_of)
+            return {
+                "shape": [90, 108, 90],
+                "spacing_mm": [2.0, 2.0, 2.0],
+                "coarsening": 2,
+                "resource_links": [{"uri": f"https://gw.test/files/{'d' * 64}", "name": "phantom.zip"}],
+            }
         raise ToolError(f"MRX gateway, {tool}: unknown collection")
 
     def maps_calls(self) -> list[dict]:
@@ -236,16 +246,19 @@ async def test_phantom_zip_on_its_reslice_to(client, gateway):
     r = await call(client, "get_phantom_zip", collection="demo-001", name="shapes.json")
     assert r["sha256"] == "d" * 64 and r["url"] == f"https://gw.test/files/{'d' * 64}"
     assert r["default"] is False and r["tissues"] == ["CSF", "GM", "WM"]
+    assert r["coarsening"] == 2 and r["shape"] == [90, 108, 90] and r["spacing_mm"] == [2.0, 2.0, 2.0]
     phantom = {"collection": "demo-001", "phantom": {"file_name": "shapes.json"}}
-    # On its reslice_to (the gateway's choice), no grid of ours, no maps
-    assert [a for t, a in gateway.calls if t == "bifti_get_phantom"] == [{**phantom, "reslice": True}]
+    # On its reslice_to (the gateway's choice), no grid of ours, no maps; above the limit coarsened
+    limit = {"reslice": True, "max_voxels": MAX_ZIP_VOXELS}
+    assert [a for t, a in gateway.calls if t == "bifti_get_phantom"] == [{**phantom, **limit}]
     assert gateway.maps_calls() == []
 
     r = await call(client, "get_phantom_zip", sha256=CAS_ZIP)
     assert r["phantom"]["sha256"] == CAS_ZIP
+    assert r["sha256"] == "d" * 64 and r["coarsening"] == 1 and r["shape"] is None
     assert [a for t, a in gateway.calls if t == "bifti_get_phantom"][-1] == {
         "phantom": {"sha256": CAS_ZIP},
-        "reslice": True,
+        **limit,
     }
 
 

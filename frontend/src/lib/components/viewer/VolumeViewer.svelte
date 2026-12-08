@@ -12,7 +12,8 @@
   // all its values (not NiiVue's own window: it looks only at the middle half of each
   // axis). Dragging the lines, typing the window below them or NiiVue's right-drag
   // windowing changes it, the others follow; a window beyond the histogram's axis
-  // widens the axis (the bars stay, they only get narrower).
+  // widens the axis (the bars stay, they only get narrower). Under it, a phantom
+  // coarsened by the gateway says so (`volume.coarsening`).
   // With `onfov`, the box is edited with the mouse in the 2D tiles: Ctrl (or Cmd) +
   // left drag moves the box with the mouse in the tile's plane (held where it was
   // grabbed), Ctrl + right drag turns it about the tile's normal (Shift: finer),
@@ -594,5 +595,8 @@
       label={hist.label}
       unit={hist.unit}
     />
+  {/if}
+  {#if volume?.coarsening && volume.coarsening > 1}
+    <span class="text-xs text-muted">{m.viewer_coarsened({ factor: volume.coarsening })}</span>
   {/if}
 </div>

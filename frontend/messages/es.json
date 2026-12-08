@@ -166,6 +166,7 @@
   "hist_min": "mín.",
   "hist_max": "máx.",
   "preview_coarsened": "En la cuadrícula del FOV, submuestreada {factor}×",
+  "viewer_coarsened": "Cuadrícula del fantoma {factor}× más gruesa",
   "tool_state": "Estado (JSON)",
   "tool_history": "Historial",
   "history_undo": "Deshacer",

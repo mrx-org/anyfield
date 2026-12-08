@@ -166,6 +166,7 @@
   "hist_min": "min.",
   "hist_max": "max.",
   "preview_coarsened": "Sulla griglia del FOV, sottocampionata {factor}×",
+  "viewer_coarsened": "Griglia del fantoccio ridotta {factor}×",
   "tool_state": "Stato (JSON)",
   "tool_history": "Cronologia",
   "history_undo": "Annulla",

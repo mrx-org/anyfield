@@ -117,18 +117,34 @@ class GatewayClient:
         """As `call_tool`, with a gateway token got before (e.g. in another container)."""
         async with Client(f"{self.url}/mcp", auth=token) as client:
             result = await client.call_tool(name, arguments or {}, raise_on_error=False)
-        text = "\n".join(getattr(c, "text", "") for c in result.content)
-        if result.is_error:
-            raise ToolError(f"MRX gateway, {name}: {text or 'failed'}")
-        if result.structured_content is not None:
-            return result.structured_content
-        try:
-            return json.loads(text)
-        except ValueError:
-            return text
+        return answer_of(name, result.content, result.structured_content, result.is_error)
 
     async def _post(self, url: str, **kwargs: Any) -> httpx.Response:
         if self.http is not None:
             return await self.http.post(url, **kwargs)
         async with httpx.AsyncClient(timeout=30) as http:
             return await http.post(url, **kwargs)
+
+
+def answer_of(name: str, content: list[Any], structured: Any, is_error: bool) -> Any:
+    """A gateway tool's answer: its structured result, else its text parsed as JSON (or
+    the text). A structured result that is an object also gets the resource links of
+    the content as `resource_links` ([{uri, name}]), which it may not name itself (e.g.
+    bifti_get_phantom: the archive is a link, the structured result only its grid).
+    Raises `ToolError` if the tool failed."""
+    text = "\n".join(c.text for c in content if isinstance(getattr(c, "text", None), str))
+    if is_error:
+        raise ToolError(f"MRX gateway, {name}: {text or 'failed'}")
+    if structured is not None:
+        links = [
+            {"uri": str(c.uri), "name": c.name}
+            for c in content
+            if getattr(c, "type", None) == "resource_link"
+        ]
+        if links and isinstance(structured, dict) and "resource_links" not in structured:
+            return {**structured, "resource_links": links}
+        return structured
+    try:
+        return json.loads(text)
+    except ValueError:
+        return text

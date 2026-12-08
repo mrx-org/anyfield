@@ -28,6 +28,11 @@ PROPERTY_KEYS = ["density", "T1", "T2", "T2dash", "ADC", "dB0", "B1plus", "B1min
 _SAFE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+\- ]*$")
 _SHA256 = re.compile(r"\b[0-9a-f]{64}\b")
 
+# Voxels of the phantom a browser loads to combine its tissues itself (get_phantom_zip),
+# as bifti_get_property_maps by default: BrainWeb 1 mm (7.1 M) comes whole, larger
+# phantoms (e.g. 0.5 mm, ~57 M) coarsened by an integer factor
+MAX_ZIP_VOXELS = 8_000_000
+
 Call = Callable[[str, dict[str, Any]], Awaitable[Any]]
 
 
@@ -154,16 +159,25 @@ class PhantomMaps(Cached):
         native = await self.get(choice)
         return await self.get(choice, to_phantom_frame(native, fov_affine(fov, matrix)), matrix, tissues)
 
-    async def zip(self, choice: Phantom) -> str:
+    async def zip(self, choice: Phantom) -> tuple[str, dict[str, Any]]:
         """The phantom as a bifti .zip with all its tissues, resliced by the gateway onto
-        its `reslice_to` if it has one (else as it is): its hash in the CAS. The tissues
-        stay apart: whoever loads it combines them."""
-        answer = await self._cached("bifti_get_phantom", {**phantom_args(choice), "reslice": True})
+        its `reslice_to` if it has one (else as it is), coarsened by an integer factor if
+        that has more than MAX_ZIP_VOXELS voxels: its hash in the CAS and the grid it
+        is on (`shape`, `spacing_mm`, `coarsening`; empty if the gateway names none).
+        The tissues stay apart: whoever loads it combines them."""
+        args = {**phantom_args(choice), "reslice": True, "max_voxels": MAX_ZIP_VOXELS}
+        answer = await self._cached("bifti_get_phantom", args)
+        # The archive is a resource link (or named in the text), the rest its grid
         text = answer if isinstance(answer, str) else json.dumps(answer)
         found = _SHA256.search(text)
         if found is None:
             raise PhantomError(f"The MRX gateway returned no phantom file: {text[:200]}")
-        return found.group(0)
+        grid = (
+            {k: answer[k] for k in ("shape", "spacing_mm", "coarsening") if k in answer}
+            if isinstance(answer, dict)
+            else {}
+        )
+        return found.group(0), grid
 
     async def tissues(self, choice: Phantom) -> list[str]:
         """The tissue names of a phantom (sorted), to choose which the maps combine."""
@@ -178,13 +192,19 @@ def phantom_args(choice: Phantom) -> dict[str, Any]:
     return {"collection": choice.collection, "phantom": {"file_name": choice.name}}
 
 
-def public_zip(sha256: str, url: str, tissues: list[str], choice: Phantom, default: bool) -> dict[str, Any]:
-    """What `get_phantom_zip` returns: where the .zip is and the phantom's tissues."""
+def public_zip(
+    sha256: str, url: str, grid: dict[str, Any], tissues: list[str], choice: Phantom, default: bool
+) -> dict[str, Any]:
+    """What `get_phantom_zip` returns: where the .zip is, its grid and the phantom's tissues."""
     return {
         "phantom": choice.model_dump(),
         "default": default,
         "sha256": sha256,
         "url": url,
+        "shape": grid.get("shape"),
+        "spacing_mm": grid.get("spacing_mm"),
+        # Integer factor the grid was coarsened by to fit MAX_ZIP_VOXELS (1: not at all)
+        "coarsening": grid.get("coarsening", 1),
         "tissues": tissues,
     }
 

@@ -221,6 +221,10 @@ export interface PhantomZip {
   sha256: string;
   /** The .zip in the gateway's CAS, loads without login. */
   url: string;
+  shape: Vec3 | null;
+  spacing_mm: Vec3 | null;
+  /** Integer factor the grid was coarsened by to fit the gateway's voxel limit (1: not at all). */
+  coarsening: number;
   /** All its tissues. */
   tissues: string[] | null;
 }
@@ -238,6 +242,8 @@ export interface ViewVolume {
   /** For the histogram, e.g. "T1" and "s". */
   label: string;
   unit: string;
+  /** A phantom whose grid was coarsened by this integer factor (shown as a hint); absent or 1: not. */
+  coarsening?: number;
 }
 
 /** The planned scan grid to reslice the maps onto. */

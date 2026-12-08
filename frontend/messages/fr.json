@@ -166,6 +166,7 @@
   "hist_min": "min.",
   "hist_max": "max.",
   "preview_coarsened": "Sur la grille du FOV, sous-échantillonnée {factor}×",
+  "viewer_coarsened": "Grille du fantôme grossie {factor}×",
   "tool_state": "État (JSON)",
   "tool_history": "Historique",
   "history_undo": "Annuler",

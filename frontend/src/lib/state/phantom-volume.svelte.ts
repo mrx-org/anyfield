@@ -42,6 +42,7 @@ export class PhantomVolume {
         name: `${zip.sha256.slice(0, 12)}-${c.property.key}.nii`,
         label: c.property.label,
         unit: c.property.unit,
+        coarsening: zip.coarsening ?? 1,
       };
       this.properties = c.properties;
       this.loading = false;

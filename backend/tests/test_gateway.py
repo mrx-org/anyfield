@@ -1,12 +1,13 @@
 """Calls to the gateway: token exchange at AuthKit for a user, the visitor key without one."""
 
+from types import SimpleNamespace
 from urllib.parse import parse_qs
 
 import httpx
 import pytest
 from fastmcp.exceptions import ToolError
 
-from anyfield.gateway import ACCESS_TOKEN_TYPE, GATEWAY_URL, TOKEN_EXCHANGE, GatewayClient
+from anyfield.gateway import ACCESS_TOKEN_TYPE, GATEWAY_URL, TOKEN_EXCHANGE, GatewayClient, answer_of
 
 
 def gateway(requests: list[httpx.Request], status: int = 200, **kwargs) -> GatewayClient:
@@ -75,3 +76,18 @@ async def test_from_env_exchange_resource(monkeypatch):
 async def test_refused_exchange_is_a_tool_error():
     with pytest.raises(ToolError, match="Token exchange"):
         await gateway([], status=400).token("alice")
+
+
+def test_answer_keeps_resource_links_of_structured_results():
+    link = SimpleNamespace(type="resource_link", uri="https://gw.test/files/abc", name="phantom.zip")
+    text = SimpleNamespace(type="text", text="Phantom cached as abc")
+    r = answer_of("bifti_get_phantom", [text, link], {"coarsening": 2}, False)
+    assert r == {
+        "coarsening": 2,
+        "resource_links": [{"uri": "https://gw.test/files/abc", "name": "phantom.zip"}],
+    }
+    # Without structured content: the text, as JSON if it is
+    assert answer_of("t", [text, link], None, False) == "Phantom cached as abc"
+    assert answer_of("t", [SimpleNamespace(type="text", text='{"a": 1}')], None, False) == {"a": 1}
+    with pytest.raises(ToolError, match="t: broken"):
+        answer_of("t", [SimpleNamespace(type="text", text="broken")], None, True)

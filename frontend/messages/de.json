@@ -166,6 +166,7 @@
   "hist_min": "Min.",
   "hist_max": "Max.",
   "preview_coarsened": "Im FOV-Raster, {factor}× vergröbert",
+  "viewer_coarsened": "Phantom-Raster {factor}× vergröbert",
   "tool_state": "Zustand (JSON)",
   "tool_history": "Verlauf",
   "history_undo": "Rückgängig",

@@ -166,6 +166,7 @@
   "hist_min": "min",
   "hist_max": "max",
   "preview_coarsened": "On the FOV grid, coarsened {factor}×",
+  "viewer_coarsened": "Phantom grid coarsened {factor}×",
   "tool_state": "State (JSON)",
   "tool_history": "History",
   "history_undo": "Undo",

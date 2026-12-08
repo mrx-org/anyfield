@@ -392,7 +392,7 @@ zeigt so die Vorschau im FOV.
 `get_phantom_zip` liefert das Phantom selbst als bifti-`.zip` mit allen Geweben, auf
 seinem `reslice_to`-Raster, falls es eines hat (`bifti_get_phantom` mit `reslice: true`,
 das Gateway resliced), sonst so, wie es in der Registry oder im CAS liegt (BrainWeb 1 mm:
-etwa 31 MB, entpackt etwa 200 MB). anyfield vergröbert nicht selbst. Der Browser lädt es und stellt die Gewebe selbst zusammen: Ein Web Worker
+etwa 31 MB, entpackt etwa 200 MB). Über 8 Mio. Voxel (`max_voxels`, wie der Default von `bifti_get_property_maps`) vergröbert das Gateway um einen ganzzahligen Faktor: BrainWeb 1 mm (7,1 Mio.) kommt ganz, 0,5 mm vergröbert; `coarsening` in der Antwort, die Viewer zeigen ihn unter dem Histogramm an. Der Browser lädt es und stellt die Gewebe selbst zusammen: Ein Web Worker
 (`src/lib/volume/`, einer je Seite, mit [`@mrx-org/bifti`](https://github.com/mrx-org/bifti-phantoms/tree/main/typescript),
 `loadPhantomFromZip`) rechnet für die gewählten Gewebe (`tissues`) und die Eigenschaft
 (`view.property`) die Karte wie `bifti_get_property_maps`: PD als Summe der Dichten,

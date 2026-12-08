@@ -267,17 +267,18 @@ def register(
     ) -> dict[str, Any]:
         """A phantom as a bifti .zip with all its tissues (each with its own maps), on
         its `reslice_to` grid if it has one (resliced by the gateway), else as it is,
-        for a browser, which combines the tissues itself (the nifti_viewer, density
-        weighted).
-        Returns `url` (the .zip in the gateway's CAS, loads without login), `sha256`
-        and the phantom's `tissues`. The phantom as in get_phantom_maps; without one
+        coarsened by an integer factor above 8 000 000 voxels, for a browser, which
+        combines the tissues itself (the nifti_viewer, density weighted).
+        Returns `url` (the .zip in the gateway's CAS, loads without login), `sha256`,
+        the grid (`shape`, `spacing_mm`, `coarsening`: 1 if not coarsened) and the
+        phantom's `tissues`. The phantom as in get_phantom_maps; without one
         the default phantom. For display maps with the tissues already combined:
         get_phantom_maps."""
         chosen = await resolve(catalog, collection, name, sha256, files)
         choice = chosen or DEFAULT_PHANTOM
-        h = await guard(maps.zip(choice))
+        h, grid = await guard(maps.zip(choice))
         tissues = await guard(maps.tissues(choice))
-        return public_zip(h, files.download_url(h), tissues, choice, default=chosen is None)
+        return public_zip(h, files.download_url(h), grid, tissues, choice, default=chosen is None)
 
     @mcp.tool(app=AppConfig(resource_uri=PHANTOM_APP_URI), annotations={"readOnlyHint": True})
     async def open_phantom_browser(session_key: OptionalSessionKey = None) -> dict[str, Any]:
