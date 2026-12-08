@@ -2,6 +2,9 @@
 import { m } from "../../../paraglide/messages.js";
 import type { JobStatus, MeasurementStatus, ScanMode } from "../../measure";
 
+/** A measurement's status, plus cancelling: cancel is sent, the server has not confirmed. */
+export type ListedStatus = MeasurementStatus | "cancelling";
+
 export const modeLabel = (mode: ScanMode): string =>
   ({
     dry_run: m.mode_dry_run,
@@ -11,11 +14,12 @@ export const modeLabel = (mode: ScanMode): string =>
     measure: m.mode_measure,
   })[mode]?.() ?? mode;
 
-export const statusLabel = (status: MeasurementStatus): string =>
+export const statusLabel = (status: ListedStatus): string =>
   ({
     running: m.scanner_status_running,
     done: m.scanner_status_done,
     cancelled: m.scanner_status_cancelled,
+    cancelling: m.scanner_status_cancelling,
     failed: m.scanner_status_failed,
   })[status]?.() ?? status;
 

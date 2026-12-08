@@ -1,8 +1,12 @@
 <script lang="ts">
   // The scanner: run the active configuration (run_measurement) with a preset of the
   // saved ones (the gear opens the scanner configuration), and the measurements,
-  // newest first, with their mode and state. While one runs, list_measurements is
-  // polled (it writes the end into the session; the session's poll then shows it).
+  // newest first, with their mode and state. A scan just started sits above the
+  // "online" line until its id is in the list (the session's state, or without a
+  // session the answer); then that row goes and the real one shows below the line.
+  // Cancelling shows as soon as cancel is sent, until the server answers. While one
+  // runs, list_measurements is polled (it writes the end into the session; the
+  // session's poll then shows it).
   // Per measurement: cancel while it runs, take its protocol over (a new change of the
   // current state), the sequence view (later) and the downloads (.seq, protocol .py,
   // image .nii.gz). With a session the measurements are those in its state; without
@@ -10,6 +14,7 @@
   // scan job of a running scanner measurement is (queued, measuring, ...) comes with
   // each poll (`progress`, not in the state) and shows next to its badge.
   import { m } from "../../../paraglide/messages.js";
+  import ArrowDown from "@lucide/svelte/icons/arrow-down";
   import Download from "@lucide/svelte/icons/download";
   import Eye from "@lucide/svelte/icons/eye";
   import Image from "@lucide/svelte/icons/image";
@@ -30,7 +35,7 @@
     runBlocker,
     selectedConfig,
     type DownloadKind,
-    type MeasurementStatus,
+    type ScanMode,
   } from "../../measure";
   import { activity } from "../../state/activity.svelte";
   import { recentPatch } from "../../state/niftis";
@@ -38,16 +43,17 @@
   import { toaster } from "../../toast";
   import type { FileRef, JobProgress, Measurement, Session, State } from "../../types";
   import ModeIcon from "./ModeIcon.svelte";
-  import { jobLabel, modeLabel, statusLabel } from "./labels";
+  import { jobLabel, modeLabel, statusLabel, type ListedStatus } from "./labels";
 
   // Other props (e.g. `state` of open_scanner without a session) are the selection's
   let { sel }: { sel: Selection } & Record<string, unknown> = $props();
 
   const POLL_MS = 2000;
-  const BADGE: Record<MeasurementStatus, string> = {
+  const BADGE: Record<ListedStatus, string> = {
     running: "preset-tonal-primary",
     done: "preset-tonal-success",
     cancelled: "preset-tonal-warning",
+    cancelling: "preset-tonal-warning",
     failed: "preset-tonal-error",
   };
   const DOWNLOAD_LABEL: Record<DownloadKind, () => string> = {
@@ -66,7 +72,16 @@
   let local = $state<Measurement[]>([]);
   /** Where the scan jobs of running measurements are, by id (from the last poll). */
   let progress = $state<Record<string, JobProgress>>({});
-  const list = $derived(newestFirst(key ? (sel.state?.measurements ?? []) : local));
+  /** A scan whose run_measurement has not landed in the list yet. Shown above the line. */
+  let pending = $state<{ config: string; mode: ScanMode; started_at: number } | null>(null);
+  /** Its id, once the server has answered. The row moves below the line when the list has it. */
+  let pendingId = $state<string | null>(null);
+  /** Ids whose cancel is sent and not yet confirmed. */
+  let cancelling = $state<Record<string, true>>({});
+  const serverList = $derived(key ? (sel.state?.measurements ?? []) : local);
+  const list = $derived(newestFirst(serverList));
+  /** The pending row, until its id is in the list. */
+  const above = $derived(pending && !(pendingId && serverList.some((x) => x.id === pendingId)) ? pending : null);
   const running = $derived(list.some((x) => x.status === "running"));
   let starting = $state(false);
   let error = $state<string | null>(null);
@@ -104,12 +119,24 @@
     return activity.poll(poll, () => POLL_MS, { immediate: false });
   });
 
+  // Drop the placeholder once its measurement is in the list (a later poll may bring it).
+  $effect(() => {
+    if (!pendingId || !serverList.some((x) => x.id === pendingId)) return;
+    untrack(() => {
+      pending = null;
+      pendingId = null;
+    });
+  });
+
   const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
   async function run() {
-    if (starting || !sel.state) return;
+    const current = scanner;
+    if (starting || !current || !sel.state) return;
     starting = true;
     error = null;
+    pendingId = null;
+    pending = { config: current.config.name, mode: current.config.mode, started_at: Date.now() / 1000 };
     try {
       const r = await sel.client.runMeasurement(key, key ? undefined : ($state.snapshot(sel.state) as State));
       if (r.progress) progress = { ...progress, [r.measurement.id]: r.progress };
@@ -118,8 +145,11 @@
         local = [r.measurement, ...local.filter((x) => x.id !== r.measurement.id)];
         tellChat();
       }
+      pendingId = r.measurement.id;
     } catch (e) {
       error = message(e);
+      pending = null;
+      pendingId = null;
     } finally {
       starting = false;
     }
@@ -141,9 +171,16 @@
     act(
       x.id,
       async () => {
-        const r = await sel.client.cancelMeasurement(x.id);
-        if (key) await sel.refresh?.();
-        else local = local.map((y) => (y.id === x.id ? r.measurement : y));
+        cancelling = { ...cancelling, [x.id]: true };
+        try {
+          const r = await sel.client.cancelMeasurement(x.id);
+          if (key) await sel.refresh?.();
+          else local = local.map((y) => (y.id === x.id ? r.measurement : y));
+        } finally {
+          const next = { ...cancelling };
+          delete next[x.id];
+          cancelling = next;
+        }
       },
       m.scanner_cancel_failed,
     );
@@ -239,8 +276,24 @@
 
     <section class="flex flex-col gap-2" aria-label={m.scanner_measurements()}>
       <h2 class="text-xs font-semibold uppercase tracking-wide text-muted">{m.scanner_measurements()}</h2>
+      {#if above}
+        <article class="flex items-center gap-2 rounded-base border border-border p-2" aria-busy="true">
+          <ModeIcon mode={above.mode} class="size-4 shrink-0 text-muted" />
+          <span class="min-w-0 flex-1 truncate font-medium" title="{above.config} · {modeLabel(above.mode)}">{above.config}</span>
+          <span class="shrink-0 text-xs text-muted">{formatDateTime(new Date(above.started_at * 1000))}</span>
+        </article>
+      {/if}
+      <div class="flex items-center gap-2 text-xs text-muted" role="separator">
+        <span class="h-px flex-1 bg-border"></span>
+        <span class="flex shrink-0 items-center gap-1">
+          {m.scanner_online()}
+          <ArrowDown class="size-3.5" aria-hidden="true" />
+        </span>
+        <span class="h-px flex-1 bg-border"></span>
+      </div>
       {#each list as x (x.id)}
         {@const files = downloads(x)}
+        {@const status = cancelling[x.id] ? "cancelling" : x.status}
         {@const job = x.status === "running" ? progress[x.id] : undefined}
         <article class="flex flex-col gap-1 rounded-base border border-border p-2">
           <div class="flex items-center gap-2">
@@ -251,11 +304,11 @@
               <span class="max-w-32 shrink truncate text-xs text-muted" title={job.message ?? jobLabel(job.status)}>{jobLabel(job.status)}</span>
             {/if}
             <span
-              class="badge {BADGE[x.status]} shrink-0 gap-1 text-xs"
+              class="badge {BADGE[status]} shrink-0 gap-1 text-xs"
               title={job ? `${m.scanner_job()}: ${jobLabel(job.status)}${job.message ? ` (${job.message})` : ""}` : undefined}
             >
-              {#if x.status === "running"}<LoaderCircle class="size-3 animate-spin" aria-hidden="true" />{/if}
-              {statusLabel(x.status)}
+              {#if status === "running" || status === "cancelling"}<LoaderCircle class="size-3 animate-spin" aria-hidden="true" />{/if}
+              {statusLabel(status)}
             </span>
           </div>
           {#if x.error}<p class="text-xs break-words text-error-500">{x.error}</p>{/if}
@@ -328,7 +381,7 @@
           </div>
         </article>
       {:else}
-        <p class="text-xs text-muted">{m.scanner_no_measurements()}</p>
+        {#if !above}<p class="text-xs text-muted">{m.scanner_no_measurements()}</p>{/if}
       {/each}
     </section>
   {:else if sel.error}

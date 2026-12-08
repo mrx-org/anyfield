@@ -1,0 +1,221 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import { tick } from "svelte";
+import { afterEach, describe, expect, it } from "vitest";
+import { m } from "../../../paraglide/messages.js";
+import type { AnyfieldClient } from "../../client/anyfield";
+import { LocalSelection } from "../../state/local.svelte";
+import { DEFAULT_STATE } from "../../state/patch";
+import { SessionStore } from "../../state/session.svelte";
+import type { Measurement, MeasurementResult, Session, State } from "../../types";
+import Scanner from "./Scanner.svelte";
+
+function client(parts: Partial<AnyfieldClient> = {}): AnyfieldClient {
+  return {
+    transport: {},
+    listMeasurements: async () => ({ measurements: [], rev: null }),
+    ...parts,
+  } as AnyfieldClient;
+}
+
+function measurement(over: Partial<Measurement> & Pick<Measurement, "id" | "config" | "status">): Measurement {
+  return {
+    mode: "simulate",
+    started_at: 1_700_000_000,
+    ended_at: null,
+    node: "node",
+    files: {},
+    warnings: [],
+    error: null,
+    job: null,
+    ...over,
+  };
+}
+
+function stateWith(measurements: Measurement[]): State {
+  return { ...structuredClone(DEFAULT_STATE), measurements };
+}
+
+function session(state: State, rev: number): Session {
+  return {
+    color: "#000",
+    head: "h",
+    key: "sess",
+    name: "S",
+    project: { id: "p", name: "P" },
+    rev,
+    state,
+    updated_at: 0,
+    web_url: "https://example.test",
+  };
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+/** Names of the measurement rows, with the online line between them. */
+function rows(): string[] {
+  const section = screen.getByRole("region", { name: m.scanner_measurements() });
+  const out: string[] = [];
+  for (const el of section.children) {
+    if (el.tagName === "ARTICLE") out.push(el.querySelector(".font-medium")?.textContent?.trim() ?? "");
+    else if (el.textContent?.includes(m.scanner_online())) out.push("online");
+  }
+  return out;
+}
+
+async function until(assert: () => void) {
+  let last: unknown;
+  for (let i = 0; i < 20; i++) {
+    try {
+      assert();
+      return;
+    } catch (e) {
+      last = e;
+      await Promise.resolve();
+      await tick();
+    }
+  }
+  throw last;
+}
+
+const runButton = () => screen.getByRole("button", { name: m.scanner_run() }) as HTMLButtonElement;
+
+afterEach(cleanup);
+
+describe("Scanner list", () => {
+  it("shows the online line when nothing has been measured", async () => {
+    render(Scanner, { sel: new LocalSelection(client(), structuredClone(DEFAULT_STATE)) });
+    await tick();
+    expect(rows()).toEqual(["online"]);
+    expect(screen.getByText(m.scanner_no_measurements())).toBeTruthy();
+  });
+
+  it("puts a new scan above the line and moves it below once the session has it", async () => {
+    const run = deferred<MeasurementResult>();
+    const earlier = measurement({ id: "m_old", config: "Earlier", status: "done", started_at: 1 });
+    const created = measurement({ id: "m_new", config: "Simulation", status: "running", started_at: 2 });
+    let answer: Session | { rev: number; unchanged: true } = { rev: 1, unchanged: true };
+    const sel = new SessionStore(
+      client({
+        getState: async () => answer,
+        runMeasurement: () => run.promise,
+      }),
+      "sess",
+    );
+    sel.accept(session(stateWith([earlier]), 1));
+    render(Scanner, { sel });
+    expect(rows()).toEqual(["online", "Earlier"]);
+
+    await fireEvent.click(runButton());
+    await tick();
+    expect(rows()).toEqual(["Simulation", "online", "Earlier"]);
+    expect(screen.queryByText(m.scanner_status_running())).toBeNull();
+    expect(runButton().disabled).toBe(true);
+
+    run.resolve({ measurement: created, rev: 2, progress: null });
+    await until(() => expect(runButton().disabled).toBe(false));
+    // The tool answered, but the session state does not have the scan yet.
+    expect(rows()).toEqual(["Simulation", "online", "Earlier"]);
+
+    answer = session(stateWith([created, earlier]), 2);
+    sel.accept(answer);
+    await until(() => expect(rows()).toEqual(["online", "Simulation", "Earlier"]));
+    expect(screen.getByText(m.scanner_status_running())).toBeTruthy();
+  });
+
+  it("moves the scan below the line when the answer is the list", async () => {
+    const run = deferred<MeasurementResult>();
+    const earlier = measurement({ id: "m_old", config: "Earlier", status: "done", started_at: 1 });
+    const created = measurement({ id: "m_new", config: "Simulation", status: "running", started_at: 2 });
+    const sel = new LocalSelection(
+      client({
+        listMeasurements: async () => ({ measurements: [earlier], rev: null }),
+        runMeasurement: () => run.promise,
+      }),
+      structuredClone(DEFAULT_STATE),
+    );
+    render(Scanner, { sel });
+    await until(() => expect(rows()).toEqual(["online", "Earlier"]));
+
+    await fireEvent.click(runButton());
+    await tick();
+    expect(rows()).toEqual(["Simulation", "online", "Earlier"]);
+
+    run.resolve({ measurement: created, rev: null, progress: null });
+    await until(() => expect(rows()).toEqual(["online", "Simulation", "Earlier"]));
+  });
+
+  it("drops the row above the line when the scan does not start", async () => {
+    const run = deferred<MeasurementResult>();
+    const sel = new LocalSelection(client({ runMeasurement: () => run.promise }), structuredClone(DEFAULT_STATE));
+    render(Scanner, { sel });
+
+    await fireEvent.click(runButton());
+    await tick();
+    expect(rows()).toEqual(["Simulation", "online"]);
+
+    run.reject(new Error("nope"));
+    await until(() => expect(screen.getByText("nope")).toBeTruthy());
+    expect(rows()).toEqual(["online"]);
+    expect(runButton().disabled).toBe(false);
+  });
+
+  it("shows cancelling until the server confirms", async () => {
+    const cancel = deferred<MeasurementResult>();
+    const running = measurement({ id: "m1", config: "Earlier", status: "running" });
+    const sel = new LocalSelection(
+      client({
+        listMeasurements: async () => ({ measurements: [running], rev: null }),
+        cancelMeasurement: () => cancel.promise,
+      }),
+      structuredClone(DEFAULT_STATE),
+    );
+    render(Scanner, { sel });
+    const button = () => screen.getByRole("button", { name: m.scanner_cancel() }) as HTMLButtonElement;
+    await until(() => expect(button()).toBeTruthy());
+    expect(screen.getByText(m.scanner_status_running())).toBeTruthy();
+
+    await fireEvent.click(button());
+    await tick();
+    expect(screen.getByText(m.scanner_status_cancelling())).toBeTruthy();
+    expect(screen.queryByText(m.scanner_status_running())).toBeNull();
+    expect(button().disabled).toBe(true);
+
+    cancel.resolve({ measurement: { ...running, status: "cancelled", ended_at: 1_700_000_050 }, rev: null });
+    await until(() => expect(screen.getByText(m.scanner_status_cancelled())).toBeTruthy());
+    expect(screen.queryByText(m.scanner_status_cancelling())).toBeNull();
+    expect(screen.queryByRole("button", { name: m.scanner_cancel() })).toBeNull();
+  });
+
+  it("drops cancelling when the server rejects it", async () => {
+    const cancel = deferred<MeasurementResult>();
+    const running = measurement({ id: "m1", config: "Earlier", status: "running" });
+    const sel = new LocalSelection(
+      client({
+        listMeasurements: async () => ({ measurements: [running], rev: null }),
+        cancelMeasurement: () => cancel.promise,
+      }),
+      structuredClone(DEFAULT_STATE),
+    );
+    render(Scanner, { sel });
+    const button = () => screen.getByRole("button", { name: m.scanner_cancel() });
+    await until(() => expect(button()).toBeTruthy());
+
+    await fireEvent.click(button());
+    await tick();
+    expect(screen.getByText(m.scanner_status_cancelling())).toBeTruthy();
+
+    cancel.reject(new Error("no"));
+    await until(() => expect(screen.getByText(m.scanner_status_running())).toBeTruthy());
+    expect(screen.queryByText(m.scanner_status_cancelling())).toBeNull();
+    expect((button() as HTMLButtonElement).disabled).toBe(false);
+  });
+});
