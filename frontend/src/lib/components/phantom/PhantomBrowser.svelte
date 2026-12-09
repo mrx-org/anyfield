@@ -4,18 +4,12 @@
   // biftis (.zip); a phantom someone shared that is not among them does not show
   // there (see MRX-90).
   // Bound to a Selection: a session or local (MCP App without session, result back
-  // to the chat). The phantom preview folds out at the top; folded (the
-  // default) it is not rendered, so changing the phantom loads no maps here.
+  // to the chat).
   // Collections and the phantoms of the collections opened show at once from the
   // browser's cache; the update button shows them loading in the background and loads
   // them again on a click.
   import { m } from "../../../paraglide/messages.js";
-  import {
-    Collapsible,
-    Tabs,
-    TreeView,
-    createTreeViewCollection,
-  } from "@skeletonlabs/skeleton-svelte";
+  import { Tabs, TreeView, createTreeViewCollection } from "@skeletonlabs/skeleton-svelte";
   import { untrack } from "svelte";
   import { isCas, phantomPatch, phantomSource } from "../../phantom";
   import { DEFAULT_PHANTOM } from "../../state/patch";
@@ -25,9 +19,7 @@
   import FileList from "../files/FileList.svelte";
   import RefreshButton from "../RefreshButton.svelte";
   import ToolFrame from "../ToolFrame.svelte";
-  import NiftiViewer from "../viewer/NiftiViewer.svelte";
   import TissueMenu from "./TissueMenu.svelte";
-  import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
 
   let { sel }: { sel: Selection } = $props();
@@ -71,9 +63,6 @@
   const loadError = $derived(
     collectionsRes.data ? (Object.values(opened).find((r) => !r.data && r.error)?.error ?? null) : collectionsRes.error,
   );
-  /** Preview folded out: per view (device), not in the state. */
-  let previewOpen = $state(false);
-
   const phantom = $derived(sel.state?.phantom ?? null);
   // The phantom chosen: for `phantom: null` the default one
   const current = $derived(sel.state ? (phantom ?? DEFAULT_PHANTOM) : null);
@@ -184,18 +173,6 @@
 </script>
 
 <div class="flex h-full flex-col gap-3 overflow-y-auto p-3 text-sm text-text">
-  {#if sel.state}
-    <Collapsible open={previewOpen} onOpenChange={(d) => (previewOpen = d.open)}>
-      <Collapsible.Trigger class="btn btn-sm preset-outlined-surface-300-700 w-full justify-start text-xs">
-        <ChevronRight class="size-4 transition-transform {previewOpen ? 'rotate-90' : ''}" aria-hidden="true" />
-        {m.common_preview()}
-      </Collapsible.Trigger>
-      <Collapsible.Content class="mt-2">
-        <!-- Only rendered while open: folded, the preview loads nothing -->
-        {#if previewOpen}<ToolFrame name="nifti_viewer"><NiftiViewer {sel} embedded /></ToolFrame>{/if}
-      </Collapsible.Content>
-    </Collapsible>
-  {/if}
   <section class="flex flex-col gap-2">
     <h2 class="text-xs font-semibold uppercase tracking-wide text-muted">{m.phantom_heading()}</h2>
     {#if sel.state}

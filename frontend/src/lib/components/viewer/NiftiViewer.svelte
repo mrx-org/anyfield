@@ -11,8 +11,7 @@
   // Which one a viewer shows is per viewer, not in the state; it starts with `url`, else
   // the newest NIfTI, else the phantom.
   // `grid: "fov"`: the phantom on the planned scan grid (state fields `fov` and `matrix`),
-  // resliced by the gateway. `embedded` (folded out in the phantom browser or the FOV
-  // planner): a square view of the phantom, nothing to pick.
+  // resliced by the gateway.
   import { m } from "../../../paraglide/messages.js";
   import { phantomSource } from "../../phantom";
   import { MapsLoader, niftiName } from "../../state/maps.svelte";
@@ -30,7 +29,6 @@
     url = null,
     title = null,
     grid = null,
-    embedded = false,
   }: {
     sel: Selection;
     /** The NIfTI to show first. */
@@ -39,8 +37,6 @@
     title?: string | null;
     /** "fov": the phantom on the planned scan grid. */
     grid?: "fov" | null;
-    /** Folded out in another tool: a square view of the phantom, nothing to pick. */
-    embedded?: boolean;
   } = $props();
 
   // Several tissue clicks in a row (browser, AI) are combined once
@@ -63,7 +59,7 @@
 
   // --- Which volume: the phantom or a NIfTI ----------------------------------------
 
-  const choosable = $derived(!embedded && !grid);
+  const choosable = $derived(!grid);
   const niftis = $derived<RecentNifti[]>(sel.state?.niftis ?? []);
   const head = $derived(niftis[0]?.url ?? null);
   /** Picked here (null: the phantom); undefined: not yet, the start applies. */
@@ -154,7 +150,7 @@
   const phantomTitle = $derived(`${(phantom ?? DEFAULT_PHANTOM).name} (${phantomSource(phantom ?? DEFAULT_PHANTOM)})`);
 </script>
 
-<div class="flex flex-col text-sm text-text {embedded ? 'gap-2 p-2' : 'h-full min-h-64 gap-1'}">
+<div class="flex h-full min-h-64 flex-col gap-1 text-sm text-text">
   <div class="flex items-baseline gap-2">
     {#if choosable && sel.state}
       <select
@@ -181,20 +177,20 @@
   </div>
 
   {#if shownUrl}
-    <VolumeViewer volume={fileVolume} fill={!embedded} />
+    <VolumeViewer volume={fileVolume} fill />
   {:else if scanGrid}
     <PhantomViewer
       maps={maps.maps}
       loading={maps.loading}
       {property}
       onproperty={(property) => sel.patch({ view: { property } })}
-      fill={!embedded}
+      fill
     />
     {#if maps.maps && maps.maps.coarsening > 1}
       <span class="text-xs text-muted">{m.preview_coarsened({ factor: maps.maps.coarsening })}</span>
     {/if}
   {:else}
-    <VolumeViewer volume={local.volume} fill={!embedded}>
+    <VolumeViewer volume={local.volume} fill>
       {#snippet controls()}
         <PropertySelect properties={local.properties} {property} onproperty={(property) => sel.patch({ view: { property } })} />
       {/snippet}
