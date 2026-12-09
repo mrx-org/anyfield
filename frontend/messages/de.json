@@ -22,6 +22,8 @@
   "workspace_group_files": "Dateien",
   "workspace_group_scanner": "Scanner",
   "workspace_group_session": "Session",
+  "workspace_project": "Projekt",
+  "workspace_session": "Session",
   "workspace_home": "Home",
   "workspace_fullscreen": "Vollbild",
   "workspace_exit_fullscreen": "Vollbild beenden",

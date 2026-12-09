@@ -18,7 +18,7 @@
   } from "dockview";
   import "dockview/dist/styles/dockview.css";
   import { mount, onDestroy, onMount, unmount } from "svelte";
-  import ChevronDown from "@lucide/svelte/icons/chevron-down";
+  import Check from "@lucide/svelte/icons/check";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Maximize2 from "@lucide/svelte/icons/maximize-2";
   import Minimize2 from "@lucide/svelte/icons/minimize-2";
@@ -36,6 +36,7 @@
     toDockview,
     withPanel,
   } from "../../layout";
+  import { LoginRedirect } from "../../client/mcp-http";
   import { setWorkspace } from "../../client/transport";
   import { RECO_TOOL } from "../../measure";
   import Home from "../home/Home.svelte";
@@ -43,7 +44,7 @@
   import { LocalSelection } from "../../state/local.svelte";
   import type { Selection } from "../../state/selection";
   import { TOOLS } from "../../tools";
-  import type { Layout } from "../../types";
+  import type { Layout, ProjectSummary } from "../../types";
   import DockTab from "./DockTab.svelte";
 
   let {
@@ -228,6 +229,71 @@
       : null;
   });
 
+  /** The project this session belongs to, with its sessions. */
+  let here = $state<ProjectSummary | null>(null);
+  /** All of the user's projects, when listing them does not send the browser to log in. */
+  let projectList = $state<ProjectSummary[] | null>(null);
+
+  function mayListProjects(): boolean {
+    const loggedIn = (sel.client.transport as { loggedIn?: boolean }).loggedIn;
+    if (typeof loggedIn !== "boolean") return true;
+    if (loggedIn) return true;
+    const host = location.hostname;
+    return host === "localhost" || host === "127.0.0.1" || host === "[::1]";
+  }
+
+  async function loadSessions() {
+    const key = sel.sessionKey;
+    if (!key) return;
+    try {
+      const project = await sel.client.listSessions(key);
+      if (sel.sessionKey === key) here = project;
+    } catch (e) {
+      if (!(e instanceof LoginRedirect)) layoutError = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  async function loadProjects() {
+    if (!sel.sessionKey || !mayListProjects()) return;
+    try {
+      const listed = sel.client.projects();
+      if (listed.data === undefined) await listed.refresh(false);
+      projectList = listed.data ?? null;
+    } catch (e) {
+      if (!(e instanceof LoginRedirect)) layoutError = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  $effect(() => {
+    if (!sel.sessionKey) return;
+    void loadSessions();
+    void loadProjects();
+    return activity.poll(() => loadSessions(), () => 5000);
+  });
+
+  const projects = $derived(projectList ?? (here ? [here] : []));
+  const currentSession = $derived(here?.sessions.find((s) => s.key === sel.sessionKey) ?? null);
+
+  function openSession(key: string) {
+    if (!key || key === sel.sessionKey) return;
+    const go = sel.navigate;
+    if (go) go(key);
+    else {
+      const session = here?.sessions.find((s) => s.key === key);
+      if (session) location.assign(session.web_url);
+    }
+  }
+
+  function openProject(id: string) {
+    if (!id || id === here?.id) return;
+    const project = projects.find((p) => p.id === id);
+    const session = project?.sessions[0];
+    if (session) openSession(session.key);
+  }
+
+  const menuPop = "preset-filled max-h-80 min-w-40 overflow-y-auto rounded-container p-1 shadow-xl";
+  const menuBtn = "btn btn-sm preset-filled shrink-0 gap-1";
+
   // With a session: poll the stored layout. Without: the layout this view was opened with.
   $effect(() => {
     const key = sel.sessionKey;
@@ -383,17 +449,17 @@
 {/snippet}
 
 <div class="flex h-full min-h-[32rem] flex-col text-sm text-text">
-  <div class="flex items-center gap-2 border-b border-border px-2 py-1">
+  <div class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 border-b border-border px-2 py-1">
     <!-- Adds a tool as a tab of the active area -->
+    <div class="flex min-w-0 items-center gap-2">
     <Menu onSelect={(d) => TOOLS[d.value] && add(d.value)}>
-      <Menu.Trigger class="btn btn-sm hover:preset-tonal shrink-0 gap-1">
+      <Menu.Trigger class={menuBtn}>
         <Plus class="size-4" aria-hidden="true" />
         {m.workspace_add_tool()}
-        <ChevronDown class="size-4 text-muted" aria-hidden="true" />
       </Menu.Trigger>
       <Portal>
         <Menu.Positioner>
-          <Menu.Content class="max-h-80 overflow-y-auto">
+          <Menu.Content class={menuPop}>
             {#each menuEntries as entry (entry.kind === "tool" ? entry.name : entry.id)}
               {#if entry.kind === "tool"}
                 {@render toolItem(entry.name)}
@@ -403,11 +469,11 @@
                   <Menu.TriggerItem value={`group:${entry.id}`} class="flex items-center gap-2">
                     <lead.icon class="size-4 shrink-0" aria-hidden="true" />
                     <Menu.ItemText>{groupLabel[entry.id]()}</Menu.ItemText>
-                    <ChevronRight class="ml-auto size-4 text-muted" aria-hidden="true" />
+                    <ChevronRight class="ml-auto size-4 opacity-60" aria-hidden="true" />
                   </Menu.TriggerItem>
                   <Portal>
                     <Menu.Positioner>
-                      <Menu.Content>
+                      <Menu.Content class={menuPop}>
                         {#each entry.names as name (name)}{@render toolItem(name)}{/each}
                       </Menu.Content>
                     </Menu.Positioner>
@@ -420,7 +486,50 @@
       </Portal>
     </Menu>
     {#if layoutError || sel.error}<span class="truncate text-xs text-error-500">{layoutError || sel.error}</span>{/if}
-    <div class="ml-auto flex shrink-0 items-center gap-0.5">
+    </div>
+    {#if sel.sessionKey}
+      <div class="flex items-center justify-center gap-2">
+        <Menu onSelect={(d) => openProject(d.value)}>
+          <Menu.Trigger class="{menuBtn} max-w-52" aria-label={m.workspace_project()}>
+            <span class="truncate">{here?.name ?? m.workspace_project()}</span>
+          </Menu.Trigger>
+          <Portal>
+            <Menu.Positioner>
+              <Menu.Content class={menuPop}>
+                {#each projects as project (project.id)}
+                  <Menu.Item value={project.id} class="flex items-center gap-2">
+                    <Menu.ItemText class="min-w-0 flex-1 truncate">{project.name}</Menu.ItemText>
+                    {#if project.id === here?.id}<Check class="size-4 shrink-0" aria-hidden="true" />{/if}
+                  </Menu.Item>
+                {/each}
+              </Menu.Content>
+            </Menu.Positioner>
+          </Portal>
+        </Menu>
+        <Menu onSelect={(d) => openSession(d.value)}>
+          <Menu.Trigger class="{menuBtn} max-w-52" aria-label={m.workspace_session()}>
+            {#if currentSession}<span class="size-2.5 shrink-0 rounded-full" style="background: {currentSession.color}" aria-hidden="true"></span>{/if}
+            <span class="truncate">{currentSession?.name ?? m.workspace_session()}</span>
+          </Menu.Trigger>
+          <Portal>
+            <Menu.Positioner>
+              <Menu.Content class={menuPop}>
+                {#each here?.sessions ?? [] as session (session.key)}
+                  <Menu.Item value={session.key} class="flex items-center gap-2">
+                    <span class="size-2.5 shrink-0 rounded-full" style="background: {session.color}" aria-hidden="true"></span>
+                    <Menu.ItemText class="min-w-0 flex-1 truncate">{session.name}</Menu.ItemText>
+                    {#if session.key === sel.sessionKey}<Check class="size-4 shrink-0" aria-hidden="true" />{/if}
+                  </Menu.Item>
+                {/each}
+              </Menu.Content>
+            </Menu.Positioner>
+          </Portal>
+        </Menu>
+      </div>
+    {:else}
+      <div></div>
+    {/if}
+    <div class="flex shrink-0 items-center justify-end gap-0.5">
       {#if fullscreen.available}
         <button
           type="button"
@@ -511,6 +620,11 @@
 </div>
 
 <style>
+  /* Filled menus: the row under the pointer picks up a wash of the contrasting colour. */
+  :global([data-scope="menu"][data-part="content"].preset-filled [data-part="item"][data-highlighted]) {
+    background: color-mix(in oklab, currentColor 14%, transparent);
+  }
+
   /* dockview in anyfield's colours (light and dark follow our tokens). The tabs are our
      own (DockTab) and look like Skeleton's tabs: no background of their own, the shown
      panel underlined in the accent (fainter in the other groups), a tonal hover. */
