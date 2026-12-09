@@ -20,7 +20,6 @@
   import X from "@lucide/svelte/icons/x";
   import { TreeView, createTreeViewCollection } from "@skeletonlabs/skeleton-svelte";
   import { untrack } from "svelte";
-  import { askConfirm } from "../../dialog.svelte";
   import { formatDateTime, i18n, LOCALE_NAMES, LOCALES, type Locale } from "../../i18n.svelte";
   import InfoDialog from "../InfoDialog.svelte";
   import { changePrefs, chatTheme, DEFAULT_THEME, mode, prefs, THEMES, type Mode, type ThemeName } from "../../settings.svelte";
@@ -56,6 +55,8 @@
   let showInfo = $state(false);
   /** Project id whose name is being edited, or null. */
   let editing = $state<string | null>(null);
+  /** Project id waiting for delete or cancel, in place of the pencil and trash. */
+  let deleting = $state<string | null>(null);
   let draft = $state("");
   let draftInput = $state<HTMLInputElement | null>(null);
   /** Bumped when a fold is refused, so the controlled open list is applied again. */
@@ -154,6 +155,7 @@
 
   function startRename(project: ProjectSummary, e: Event) {
     quiet(e);
+    deleting = null;
     editing = project.id;
     draft = project.name;
   }
@@ -182,18 +184,15 @@
     if (ok) editing = null;
   }
 
-  async function remove(project: ProjectSummary, e: Event) {
+  function startDelete(project: ProjectSummary, e: Event) {
     quiet(e);
-    const ok = await askConfirm({
-      title: m.app_delete_project(),
-      message: m.app_confirm_delete_project({ name: project.name }),
-      confirm: m.app_delete(),
-      danger: true,
-    });
-    if (ok) {
-      if (editing === project.id) editing = null;
-      await run(() => sel.client.deleteProject(project.id).then(() => projectsRes.refresh(true)));
-    }
+    editing = null;
+    deleting = project.id;
+  }
+
+  async function remove(project: ProjectSummary) {
+    const ok = await run(() => sel.client.deleteProject(project.id).then(() => projectsRes.refresh(true)));
+    if (ok) deleting = null;
   }
 </script>
 
@@ -322,6 +321,26 @@
               <X class="size-3.5" aria-hidden="true" />
               {m.common_cancel()}
             </button>
+          {:else if deleting === project.id}
+            <TreeView.BranchText class="min-w-0 flex-1 font-medium">
+              <span class="truncate">{project.name}</span>
+            </TreeView.BranchText>
+            <button
+              type="button"
+              class="btn btn-sm preset-filled-error-500 shrink-0"
+              onclick={(e) => { quiet(e); void remove(project); }}
+            >
+              <Trash2 class="size-3.5" aria-hidden="true" />
+              {m.app_delete()}
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm preset-outlined-surface-300-700 shrink-0"
+              onclick={(e) => { quiet(e); deleting = null; }}
+            >
+              <X class="size-3.5" aria-hidden="true" />
+              {m.common_cancel()}
+            </button>
           {:else}
             <TreeView.BranchText class="min-w-0 flex-1 font-medium">
               <span class="truncate">{project.name}</span>
@@ -342,7 +361,7 @@
               aria-label={m.app_delete()}
               title={m.app_delete()}
               onpointerdown={quiet}
-              onclick={(e) => remove(project, e)}
+              onclick={(e) => startDelete(project, e)}
             >
               <Trash2 class="size-4" aria-hidden="true" />
             </button>

@@ -19,6 +19,7 @@
   import "dockview/dist/styles/dockview.css";
   import { mount, onDestroy, onMount, unmount } from "svelte";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
+  import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Maximize2 from "@lucide/svelte/icons/maximize-2";
   import Minimize2 from "@lucide/svelte/icons/minimize-2";
   import Plus from "@lucide/svelte/icons/plus";
@@ -65,6 +66,40 @@
   // svelte-ignore state_referenced_locally
   const homeSel = new LocalSelection(sel.client);
   const addable = $derived(Object.entries(TOOLS).filter(([, t]) => !t.needsSession || sel.sessionKey));
+  /** Tools that belong together share a submenu. Everything else stays one click away. */
+  const GROUP_AT: Record<string, "files" | "scanner" | "session"> = {
+    file_manager: "files",
+    file_list: "files",
+    file_upload: "files",
+    scanner: "scanner",
+    scanner_config: "scanner",
+    history: "session",
+    state: "session",
+    log_viewer: "session",
+  };
+  const groupLabel = {
+    files: () => m.workspace_group_files(),
+    scanner: () => m.workspace_group_scanner(),
+    session: () => m.workspace_group_session(),
+  };
+  const menuEntries = $derived.by(() => {
+    const names = addable.map(([name]) => name);
+    const out: ({ kind: "tool"; name: string } | { kind: "group"; id: "files" | "scanner" | "session"; names: string[] })[] = [];
+    const seen = new Set<string>();
+    for (const name of names) {
+      const id = GROUP_AT[name];
+      if (!id) {
+        out.push({ kind: "tool", name });
+        continue;
+      }
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const groupNames = names.filter((n) => GROUP_AT[n] === id);
+      if (groupNames.length < 2) out.push({ kind: "tool", name: groupNames[0] });
+      else out.push({ kind: "group", id, names: groupNames });
+    }
+    return out;
+  });
 
   let host = $state<HTMLDivElement>();
   let api = $state.raw<DockviewApi | null>(null);
@@ -339,10 +374,18 @@
   const current = $derived(narrowPanels.find((p) => p.id === tab) ?? narrowPanels[0]);
 </script>
 
+{#snippet toolItem(name: string)}
+  {@const t = TOOLS[name]}
+  <Menu.Item value={name} class="flex items-center gap-2">
+    <t.icon class="size-4 shrink-0" aria-hidden="true" />
+    <Menu.ItemText>{t.label()}</Menu.ItemText>
+  </Menu.Item>
+{/snippet}
+
 <div class="flex h-full min-h-[32rem] flex-col text-sm text-text">
   <div class="flex items-center gap-2 border-b border-border px-2 py-1">
     <!-- Adds a tool as a tab of the active area -->
-    <Menu onSelect={(d) => add(d.value)}>
+    <Menu onSelect={(d) => TOOLS[d.value] && add(d.value)}>
       <Menu.Trigger class="btn btn-sm hover:preset-tonal shrink-0 gap-1">
         <Plus class="size-4" aria-hidden="true" />
         {m.workspace_add_tool()}
@@ -351,11 +394,26 @@
       <Portal>
         <Menu.Positioner>
           <Menu.Content class="max-h-80 overflow-y-auto">
-            {#each addable as [name, t] (name)}
-              <Menu.Item value={name} class="flex items-center gap-2">
-                <t.icon class="size-4 shrink-0" aria-hidden="true" />
-                <Menu.ItemText>{t.label()}</Menu.ItemText>
-              </Menu.Item>
+            {#each menuEntries as entry (entry.kind === "tool" ? entry.name : entry.id)}
+              {#if entry.kind === "tool"}
+                {@render toolItem(entry.name)}
+              {:else}
+                {@const lead = TOOLS[entry.names[0]]}
+                <Menu onSelect={(d) => TOOLS[d.value] && add(d.value)}>
+                  <Menu.TriggerItem value={`group:${entry.id}`} class="flex items-center gap-2">
+                    <lead.icon class="size-4 shrink-0" aria-hidden="true" />
+                    <Menu.ItemText>{groupLabel[entry.id]()}</Menu.ItemText>
+                    <ChevronRight class="ml-auto size-4 text-muted" aria-hidden="true" />
+                  </Menu.TriggerItem>
+                  <Portal>
+                    <Menu.Positioner>
+                      <Menu.Content>
+                        {#each entry.names as name (name)}{@render toolItem(name)}{/each}
+                      </Menu.Content>
+                    </Menu.Positioner>
+                  </Portal>
+                </Menu>
+              {/if}
             {/each}
           </Menu.Content>
         </Menu.Positioner>
@@ -376,13 +434,12 @@
       {/if}
       <button
         type="button"
-        class="btn-icon btn-icon-sm hover:preset-tonal"
-        aria-label={m.workspace_home()}
-        title={m.workspace_home()}
+        class="btn btn-sm hover:preset-tonal gap-1"
         aria-haspopup="dialog"
         onclick={() => (showHome = true)}
       >
         <User class="size-4" aria-hidden="true" />
+        {m.workspace_home()}
       </button>
     </div>
   </div>
