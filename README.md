@@ -323,7 +323,7 @@ Der **Workspace** (`workspace`, `open_workspace`) zeigt mehrere Tools in Panels
 untereinander. Der Nutzer zieht Reiter und Trennlinien, schließt Panels und fügt Tools
 über das Menü „Tool hinzufügen“ hinzu (Icon und Name). Dateien, Scanner und Session
 stehen jeweils in einem Untermenü, die übrigen Tools direkt in der Liste. Rechts in der Leiste öffnet ein
-Nutzer-Knopf Home (`open_home`) als Dialog. In der Mitte wählen zwei Menüs das Projekt
+Nutzer-Knopf Home (`open_home`) als Dialog, daneben Abmelden. In der Mitte wählen zwei Menüs das Projekt
 und die Session (die Session der zuletzt geänderten, wenn ein anderes Projekt gewählt wird).
 Die Menüs nutzen Skeletons gefüllte Vordergrundfarbe.
 Die Anordnung gehört dem angemeldeten Nutzer und dieser Session
