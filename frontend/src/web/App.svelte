@@ -11,7 +11,7 @@
   import SessionEditor from "../lib/components/session/SessionEditor.svelte";
   import FileManager from "../lib/components/files/FileManager.svelte";
   import FeedbackForm from "../lib/components/feedback/FeedbackForm.svelte";
-  import Projects from "../lib/components/projects/Projects.svelte";
+  import Home from "../lib/components/home/Home.svelte";
   import InfoDialog from "../lib/components/InfoDialog.svelte";
   import Workspace from "../lib/components/workspace/Workspace.svelte";
   import { LocalSelection } from "../lib/state/local.svelte";
@@ -270,7 +270,7 @@
   {:else}
     <main class="mx-auto flex w-full max-w-xl flex-col gap-6 p-6">
       {#if phase === "in"}
-        <ToolFrame name="projects"><Projects sel={projectsSel} onlogout={logout} /></ToolFrame>
+        <ToolFrame name="home"><Home sel={projectsSel} onlogout={logout} /></ToolFrame>
       {:else}
         <button
           class="btn preset-outlined-surface-300-700 self-start"

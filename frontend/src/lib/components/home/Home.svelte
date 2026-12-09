@@ -1,19 +1,27 @@
 <script lang="ts">
-  // The logged-in user's projects (list_projects): a tree, projects as branches and
-  // their sessions as leaves, newest first. Branches stay open (no chevron, a click
-  // does not fold them). A session opens through the shell (`navigate` on the
-  // website, the host's link in an MCP App). Logout is the website's: only passed in there.
+  // Home of the logged-in user (open_home): language and theme, then their projects
+  // (list_projects). Projects are branches that stay open; the indicator only shows
+  // that. A session opens when its row is chosen (`navigate` on the website, the
+  // host's link in an MCP App). Logout is the website's: only passed in there.
   import Check from "@lucide/svelte/icons/check";
+  import Languages from "@lucide/svelte/icons/languages";
   import LogOut from "@lucide/svelte/icons/log-out";
+  import MessageSquare from "@lucide/svelte/icons/message-square";
+  import MessageSquareOff from "@lucide/svelte/icons/message-square-off";
+  import Moon from "@lucide/svelte/icons/moon";
+  import Palette from "@lucide/svelte/icons/palette";
   import Pencil from "@lucide/svelte/icons/pencil";
   import Plus from "@lucide/svelte/icons/plus";
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
+  import Sun from "@lucide/svelte/icons/sun";
+  import SunMoon from "@lucide/svelte/icons/sun-moon";
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import X from "@lucide/svelte/icons/x";
   import { TreeView, createTreeViewCollection } from "@skeletonlabs/skeleton-svelte";
   import { untrack } from "svelte";
   import { askConfirm } from "../../dialog.svelte";
-  import { formatDateTime } from "../../i18n.svelte";
+  import { formatDateTime, i18n, LOCALE_NAMES, LOCALES, type Locale } from "../../i18n.svelte";
+  import { changePrefs, chatTheme, chooseTheme, CUSTOM, DEFAULT_THEME, mode, prefs, THEMES, type Mode } from "../../settings.svelte";
   import type { Selection } from "../../state/selection";
   import type { ProjectSummary, SessionSummary } from "../../types";
   import { m } from "../../../paraglide/messages.js";
@@ -111,20 +119,25 @@
     if (e.key === "ArrowLeft" || e.key === "ArrowRight") e.stopPropagation();
   }
 
-  function openSession(event: MouseEvent, key: string, url: string) {
+  function openSession(session: SessionSummary) {
     if (sel.navigate) {
-      event.preventDefault();
-      sel.navigate(key);
+      sel.navigate(session.key);
       return;
     }
     const open = sel.client.openLink;
     if (open) {
-      event.preventDefault();
-      void open(url).catch((e) => {
+      void open(session.web_url).catch((e) => {
         error = e instanceof Error ? e.message : String(e);
       });
+      return;
     }
+    location.assign(session.web_url);
   }
+
+  const modeTitle = $derived(
+    { light: m.settings_mode_light(), dark: m.settings_mode_dark(), auto: m.settings_mode_auto() }[mode()],
+  );
+  const chatTitle = $derived(chatTheme() ? m.settings_chat_theme_on() : m.settings_chat_theme_off());
 
   async function create() {
     const session = await run(() => sel.client.createProject(`${m.app_new_project()} ${formatDateTime(new Date())}`));
@@ -182,6 +195,51 @@
 </script>
 
 <section class="flex flex-col gap-3">
+  <div class="flex flex-wrap items-center gap-2 text-muted">
+    <label class="flex items-center gap-1" title={m.common_language()}>
+      <Languages class="size-4" aria-hidden="true" />
+      <select
+        class="select w-auto py-0.5 text-xs"
+        aria-label={m.common_language()}
+        value={i18n.locale}
+        onchange={(e) => changePrefs({ locale: e.currentTarget.value as Locale })}
+      >
+        {#each LOCALES as l (l)}<option value={l}>{LOCALE_NAMES[l]}</option>{/each}
+      </select>
+    </label>
+    <label class="flex items-center gap-1" title={m.settings_theme()}>
+      <Palette class="size-4" aria-hidden="true" />
+      <select
+        class="select w-auto py-0.5 text-xs"
+        aria-label={m.settings_theme()}
+        value={prefs.settings.theme ?? DEFAULT_THEME}
+        onchange={(e) => chooseTheme(e.currentTarget.value)}
+      >
+        {#each THEMES as t (t)}<option value={t}>{t}</option>{/each}
+        <option value={CUSTOM}>{m.settings_theme_custom()}</option>
+      </select>
+    </label>
+    <button
+      type="button"
+      class="btn-icon btn-icon-sm hover:preset-tonal"
+      aria-label={modeTitle}
+      title={modeTitle}
+      onclick={() => changePrefs({ mode: ({ auto: "light", light: "dark", dark: "auto" } as Record<Mode, Mode>)[mode()] })}
+    >
+      {#if mode() === "light"}<Sun class="size-4" aria-hidden="true" />{:else if mode() === "dark"}<Moon class="size-4" aria-hidden="true" />{:else}<SunMoon class="size-4" aria-hidden="true" />{/if}
+    </button>
+    <button
+      type="button"
+      class="btn-icon btn-icon-sm hover:preset-tonal"
+      aria-label={chatTitle}
+      aria-pressed={chatTheme()}
+      title={chatTitle}
+      onclick={() => changePrefs({ chat_theme: !chatTheme() })}
+    >
+      {#if chatTheme()}<MessageSquare class="size-4" aria-hidden="true" />{:else}<MessageSquareOff class="size-4" aria-hidden="true" />{/if}
+    </button>
+  </div>
+  <hr class="border-border" />
   {#if projects === null}
     {#if projectsError}
       <p class="text-xs text-error-500">{projectsError}</p>
@@ -192,11 +250,15 @@
     <p class="text-sm text-muted">{m.app_no_projects()}</p>
   {:else}
     <TreeView
+      class="home-tree"
       collection={tree}
       expandedValue={expanded}
       onExpandedChange={(d) => stayOpen(d.expandedValue)}
       selectedValue={[]}
-      onSelectionChange={() => {}}
+      onSelectionChange={(d) => {
+        const node = d.selectedNodes[0];
+        if (node?.kind === "session" && node.session) openSession(node.session);
+      }}
       expandOnClick={false}
     >
       <TreeView.Tree class="w-full text-sm">
@@ -232,6 +294,7 @@
       {@const project = node.project}
       <TreeView.Branch>
         <TreeView.BranchControl class="items-center gap-1 py-0.5" onkeydown={keepOpen}>
+          <TreeView.BranchIndicator />
           {#if editing === project.id}
             <input
               class="input min-w-0 flex-1 px-1.5 py-0.5 text-sm"
@@ -277,7 +340,6 @@
           {/if}
         </TreeView.BranchControl>
         <TreeView.BranchContent>
-          <TreeView.BranchIndentGuide />
           {#each node.children ?? [] as child, childIndex (child.id)}
             {@render treeNode(child, [...indexPath, childIndex])}
           {/each}
@@ -285,17 +347,20 @@
       </TreeView.Branch>
     {:else if node.session}
       {@const session = node.session}
-      <TreeView.Item class="py-0.5">
-        <a
-          class="flex min-w-0 flex-1 items-center gap-2 rounded px-1 py-0.5 hover:preset-tonal"
-          href={sel.navigate ? `/s/${session.key}` : session.web_url}
-          onclick={(e) => openSession(e, session.key, session.web_url)}
-        >
-          <span class="size-2.5 shrink-0 rounded-full" style="background: {session.color}" aria-hidden="true"></span>
-          <span class="min-w-0 flex-1 truncate">{session.name}</span>
-          <span class="shrink-0 text-xs text-muted">{formatDateTime(new Date(session.updated_at * 1000))}</span>
-        </a>
+      <TreeView.Item class="cursor-pointer py-0.5">
+        <span class="size-2.5 shrink-0 rounded-full" style="background: {session.color}" aria-hidden="true"></span>
+        <span class="min-w-0 flex-1 truncate">{session.name}</span>
+        <span class="shrink-0 text-xs text-muted">{formatDateTime(new Date(session.updated_at * 1000))}</span>
       </TreeView.Item>
     {/if}
   </TreeView.NodeProvider>
 {/snippet}
+
+<style>
+  /* Skeleton tints a project row on hover and when it is chosen. Projects are not choices. */
+  :global(.home-tree [data-scope="tree-view"][data-part="branch-control"]:hover),
+  :global(.home-tree [data-scope="tree-view"][data-part="branch-control"][data-selected]) {
+    background-color: transparent;
+    color: inherit;
+  }
+</style>
