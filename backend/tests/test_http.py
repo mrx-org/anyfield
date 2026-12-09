@@ -48,9 +48,10 @@ def test_anonymous_can_list_tools(http):
 
 
 def test_management_without_token_gets_oauth_challenge(http):
-    r, _ = call(http, "list_projects")
-    assert r.status_code == 401
-    assert r.headers["www-authenticate"].startswith("Bearer")
+    for tool in ("list_projects", "open_projects"):
+        r, _ = call(http, tool)
+        assert r.status_code == 401
+        assert r.headers["www-authenticate"].startswith("Bearer")
 
 
 def test_invalid_token_is_rejected(http):

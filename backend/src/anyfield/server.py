@@ -189,7 +189,7 @@ def build(
 
     # --- Projects and their sessions, the history -----------------------------
 
-    project_tools.register(mcp, projects, call_log, base_url=base_url, full=full)
+    project_tools.register(mcp, projects, call_log, base_url=base_url, full=full, app_html=html)
     history_tools.register(mcp, projects, full=full, opened=lambda key: opened(key), app_html=html)
 
     # --- Session state (session key only) ------------------------------------
