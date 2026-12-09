@@ -98,6 +98,7 @@
     transport.logout();
     client.forgetUser();
     phase = "out";
+    go("/");
   }
 
   onMount(() => {
