@@ -24,7 +24,7 @@ anyfield mit `resource=https://mcp.anyfield.net/mcp`.
 | Projekte auflisten, anzeigen, anlegen, umbenennen, löschen | Login über WorkOS AuthKit (GitHub oder E-Mail). Der Server verlangt ihn erst, wenn eines dieser Tools aufgerufen wird. |
 | Alle anderen Tools | Ohne Login. Mit Session nur der Session-Key als Tool-Parameter `session_key`: Wer ihn kennt, darf die Session lesen und ändern, ihren Verlauf und die anderen Sessions des Projekts sehen und abzweigen; er lässt sich teilen. |
 
-Web-App: `/` zeigt ohne Anmeldung nur den Knopf „Anmelden“. Liegt schon ein Token (oder die Seite kommt vom Login zurück), steht dort „Anmeldung …“, bis `list_projects` antwortet; danach das Tool `open_home` (Einstellungen und Projekte). `/s/{key}` öffnet die Session ohne Login.
+Web-App: `/` zeigt das Wort anyfield und darunter den Rahmen von `open_home`. Ohne Anmeldung ist darin nur der Knopf „Anmelden“, zentriert. Liegt schon ein Token (oder die Seite kommt vom Login zurück), steht dort „Anmeldung …“, bis `list_projects` antwortet; danach das Tool selbst (Einstellungen und Projekte). `/s/{key}` öffnet die Session ohne Login.
 
 ## Projekte, Sessions, Verlauf
 
