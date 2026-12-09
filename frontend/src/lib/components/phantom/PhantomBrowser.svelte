@@ -172,36 +172,33 @@
 
 </script>
 
-<div class="flex h-full flex-col gap-3 overflow-y-auto p-3 text-sm text-text">
-  <section class="flex flex-col gap-2">
-    <h2 class="text-xs font-semibold uppercase tracking-wide text-muted">{m.phantom_heading()}</h2>
-    {#if sel.state}
-      <div class="flex items-baseline gap-2">
-        <span class="truncate font-medium" title={current?.name}>
-          {current?.name.replace(/\.(json|zip)$/, "")}{#if !phantom}<span
-              class="ml-1 text-xs font-normal text-muted">({m.common_default()})</span>{/if}
-        </span>
+<div class="flex h-full flex-col gap-2 overflow-y-auto p-3 text-sm text-text">
+  {#if sel.state}
+    <div class="flex items-center gap-2">
+      <div class="card min-w-0 flex-1 px-3 py-1.5">
+        <p class="truncate font-medium" title={current?.name}>
+          {current?.name.replace(/\.(json|zip)$/, "")}{#if !phantom}<span class="ml-1 text-xs font-normal text-muted">({m.common_default()})</span>{/if}
+        </p>
+        {#if current}<p class="truncate text-xs text-muted" title={currentCas?.sha256}>{phantomSource(current)}</p>{/if}
       </div>
-      {#if current}<span class="-mt-1 truncate text-xs text-muted" title={currentCas?.sha256}>{phantomSource(current)}</span>{/if}
-      <TissueMenu {sel} />
-    {/if}
-    {#if sel.error}<p class="text-xs text-error-500">{sel.error}</p>{/if}
-  </section>
+      <div class="w-2/5 min-w-0 max-w-44 shrink-0"><TissueMenu {sel} /></div>
+    </div>
+  {/if}
+  {#if sel.error}<p class="text-xs text-error-500">{sel.error}</p>{/if}
 
   <Tabs value={tab} onValueChange={(d) => (tab = d.value as "catalog" | "cas")}>
     <Tabs.List class="text-xs">
-      <Tabs.Trigger value="catalog">{m.phantom_catalog()}</Tabs.Trigger>
+      <Tabs.Trigger value="catalog" class="gap-1">
+        {m.phantom_catalog()}
+        <RefreshButton icon resources={[collectionsRes, ...Object.values(opened)]} />
+      </Tabs.Trigger>
       <Tabs.Trigger value="cas">CAS</Tabs.Trigger>
       <Tabs.Indicator />
     </Tabs.List>
   <Tabs.Content value="catalog">
   <section class="flex flex-col gap-1">
-    <div class="flex items-center gap-2">
-      {#if loadError}<p class="min-w-0 flex-1 text-xs text-error-500">{loadError}</p>{/if}
-      {#if !loaded && !loadError}<p class="min-w-0 flex-1 text-xs text-muted">{m.phantom_loading_catalog()}</p>{/if}
-      <span class="ml-auto"></span>
-      <RefreshButton resources={[collectionsRes, ...Object.values(opened)]} />
-    </div>
+    {#if loadError}<p class="text-xs text-error-500">{loadError}</p>{/if}
+    {#if !loaded && !loadError}<p class="text-xs text-muted">{m.phantom_loading_catalog()}</p>{/if}
     <TreeView
       collection={tree}
       expandedValue={expanded}

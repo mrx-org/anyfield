@@ -78,7 +78,6 @@
   "protocol_required": "required",
   "protocol_bad_ints": "Integers separated by commas",
   "protocol_bad_floats": "Numbers separated by commas",
-  "phantom_heading": "Phantom",
   "phantom_catalog": "Catalog",
   "phantom_loading_catalog": "Loading catalog …",
   "phantom_group_default": "Default of this group: {file}",

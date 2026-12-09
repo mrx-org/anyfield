@@ -78,7 +78,6 @@
   "protocol_required": "obligatorio",
   "protocol_bad_ints": "Números enteros separados por comas",
   "protocol_bad_floats": "Números separados por comas",
-  "phantom_heading": "Fantoma",
   "phantom_catalog": "Catálogo",
   "phantom_loading_catalog": "Cargando catálogo …",
   "phantom_group_default": "Predeterminado de este grupo: {file}",
