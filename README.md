@@ -24,7 +24,7 @@ anyfield mit `resource=https://mcp.anyfield.net/mcp`.
 | Projekte auflisten, anzeigen, anlegen, umbenennen, löschen | Login über WorkOS AuthKit (GitHub oder E-Mail). Der Server verlangt ihn erst, wenn eines dieser Tools aufgerufen wird. |
 | Alle anderen Tools | Ohne Login. Mit Session nur der Session-Key als Tool-Parameter `session_key`: Wer ihn kennt, darf die Session lesen und ändern, ihren Verlauf und die anderen Sessions des Projekts sehen und abzweigen; er lässt sich teilen. |
 
-Web-App: `/` zeigt das Wort anyfield und darunter den Rahmen von `open_home`. Ohne Anmeldung ist darin nur der Knopf „Anmelden“, zentriert. Liegt schon ein Token (oder die Seite kommt vom Login zurück), steht dort „Anmeldung …“, bis `list_projects` antwortet; danach das Tool selbst (Einstellungen und Projekte). `/s/{key}` öffnet die Session ohne Login.
+Web-App: `/` zeigt das Wort anyfield und darunter den Rahmen von `open_home`. Ohne Anmeldung ist darin nur der Knopf „Anmelden“, zentriert. Liegt schon ein Token (oder die Seite kommt vom Login zurück), steht dort „Anmeldung …“, bis `list_projects` antwortet; danach das Tool selbst (Einstellungen und Projekte). `/s/{key}` öffnet die Session ohne Login, ohne Kopfzeile und ohne Rahmen um den Workspace. „anyfield“ im Home geht zurück zu `/`.
 
 ## Projekte, Sessions, Verlauf
 
@@ -323,7 +323,7 @@ Der **Workspace** (`workspace`, `open_workspace`) zeigt mehrere Tools in Panels
 untereinander. Der Nutzer zieht Reiter und Trennlinien, schließt Panels und fügt Tools
 über das Menü „Tool hinzufügen“ hinzu (Icon und Name). Dateien, Scanner und Session
 stehen jeweils in einem Untermenü, die übrigen Tools direkt in der Liste. Rechts in der Leiste öffnet ein
-Nutzer-Knopf Home (`open_home`) als Dialog, daneben Abmelden. In der Mitte wählen zwei Menüs das Projekt
+Nutzer-Knopf Home (`open_home`) als Dialog, daneben Abmelden nur als Icon. In der Mitte wählen zwei Menüs das Projekt
 und die Session (die Session der zuletzt geänderten, wenn ein anderes Projekt gewählt wird).
 Die Menüs sind grau (`bg-surface-200-800`), nicht in der gefüllten Vordergrundfarbe.
 Die Anordnung gehört dem angemeldeten Nutzer und dieser Session
@@ -585,7 +585,7 @@ im Tooltip der Stand; ein Klick lädt am Cache vorbei.
 
 Hängt ein Aufruf länger als 1,5 s, fragt der Client `get_server_status`: antwortet
 anyfield nicht, startet anyfield selbst, sonst sagt die Antwort, ob das Gateway startet
-(Container-Zahl von Modal, wartende Gateway-Aufrufe). Die Kopfzeile zeigt dann „anyfield
+(Container-Zahl von Modal, wartende Gateway-Aufrufe). Eine MCP-App zeigt dann „anyfield
 startet …“ bzw. „Gateway startet …“ (`ServerStatus.svelte`). Jede Seite und App fragt
 beim Öffnen einmal; das weckt ein schlafendes Gateway, bevor es gebraucht wird.
 
