@@ -20,6 +20,7 @@
   import { mount, onDestroy, onMount, unmount } from "svelte";
   import Check from "@lucide/svelte/icons/check";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import LogOut from "@lucide/svelte/icons/log-out";
   import Maximize2 from "@lucide/svelte/icons/maximize-2";
   import Minimize2 from "@lucide/svelte/icons/minimize-2";
   import Plus from "@lucide/svelte/icons/plus";
@@ -529,7 +530,7 @@
     {:else}
       <div></div>
     {/if}
-    <div class="flex shrink-0 items-center justify-end gap-0.5">
+    <div class="flex shrink-0 items-center justify-end gap-1">
       {#if fullscreen.available}
         <button
           type="button"
@@ -550,6 +551,12 @@
         <User class="size-4" aria-hidden="true" />
         {m.workspace_home()}
       </button>
+      {#if onlogout}
+        <button type="button" class="btn btn-sm hover:preset-tonal gap-1" onclick={onlogout}>
+          <LogOut class="size-4" aria-hidden="true" />
+          {m.app_logout()}
+        </button>
+      {/if}
     </div>
   </div>
 
