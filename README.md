@@ -203,8 +203,11 @@ Phantom ist, zeigt sich erst beim Laden der Karten. Wer was listen darf (z. B. k
 die Datei liegt, bei einem Modul der Python-Pfad; `func` die Sequenzfunktion darin, bei
 `.seq` keine) oder eine Datei im CAS `{sha256, type, name, func}`. Gewählt wird sie im
 **Sequenz-Browser** (`sequence_browser`, `open_sequence_browser`) oder mit
-`select_sequence`. Er hat einen Reiter je Quelle (Dateien und ihre Funktionen als Baum,
-mit Suche, schmal horizontal scrollbar) und einen Reiter **CAS** (Dateiliste im Modus
+`select_sequence`. Name und Herkunft der gewählten Sequenz stehen in einem Panel,
+rechts daneben der Knopf **Quellen** (öffnet die Quellen als TOML) und ein Icon, das
+Quellen und die Dateien der offenen Quelle neu lädt. Er hat einen Reiter je Quelle
+(Dateien und ihre Funktionen als Baum, mit Suche und **Aktualisieren** daneben für die
+Dateien dieser Quelle, schmal horizontal scrollbar) und einen Reiter **CAS** (Dateiliste im Modus
 `sequence`: `.seq`, `.py`, `.ipynb`). Im Baum ist jede Datei aufklappbar, darunter ihre
 Sequenzfunktionen. Eine Sequenz mit Protokollen ist selbst nicht wählbar: unter ihr
 steht zuerst ihr Protokoll **Default** (die Sequenz mit ihren Defaults), dann die
@@ -572,8 +575,9 @@ gibt es zwei Caches für Daten des Gateways:
 Frische geht über `_meta`, die Tools selbst bleiben gleich: ein Ergebnis aus dem Cache
 trägt `anyfield/freshness` (`fetched_at`, `stale`), ein Aufruf mit `anyfield/refresh`
 geht am Server-Cache vorbei. Nach einer `stale` Antwort fragt der Client sofort mit
-`refresh` nach. Der Knopf „Aktualisieren“ (`RefreshButton`) in Sequenz-Browser,
-Phantom-Browser und Dateiliste zeigt das: grau und drehend, solange geladen wird,
+`refresh` nach. Der Knopf „Aktualisieren“ (`RefreshButton`) in Sequenz-Browser
+(Icon neben **Quellen** für Quellen und offene Dateien, beschriftet je Quelle für deren
+Dateien), Phantom-Browser und Dateiliste zeigt das: grau und drehend, solange geladen wird,
 im Tooltip der Stand; ein Klick lädt am Cache vorbei.
 
 Hängt ein Aufruf länger als 1,5 s, fragt der Client `get_server_status`: antwortet
