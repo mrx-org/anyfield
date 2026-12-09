@@ -91,7 +91,7 @@ Verlauf), `app` und `instance` (welche anyfield-App, welche Seite), `ms`, `rev`,
 
 ## Feedback
 
-Nutzer:innen (Knopf „Feedback“ auf der Website, MCP App `open_feedback`) und KIs
+Nutzer:innen (Workspace-Panel und MCP App `open_feedback`) und KIs
 (`send_feedback`) schicken dem Team einen Freitext und optional eine Stimmung (1–5).
 Mitgesendet werden der Login (WorkOS-ID und E-Mail, ohne Login `visitor`), der Client
 (wie im Verlauf) und bei einer Session ein Snapshot: Key, Name, Projekt, Zustand, die
@@ -111,7 +111,7 @@ Ohne Login ist jeder `visitor`: Feedback ist dann anonym und nicht begrenzt (MRX
 
 ## Info, Impressum, Lizenzen
 
-Der Info-Knopf im Header der Website öffnet einen Dialog (`InfoDialog.svelte`) mit
+Der Info-Knopf im Home-Tool öffnet einen Dialog (`InfoDialog.svelte`) mit
 Danksagung, Impressum, Nutzungsbedingungen, Datenschutz und den Open-Source-Lizenzen.
 Der Text ist Markdown und bleibt englisch (Rechtstext, wie in v3):
 
@@ -321,7 +321,8 @@ Testserver und die Tests nehmen einen asyncio-Task (`runner.TaskRunner`).
 Der **Workspace** (`workspace`, `open_workspace`) zeigt mehrere Tools in Panels
 ([dockview](https://dockview.dev)): als Reiter gestapelt, nebeneinander oder
 untereinander. Der Nutzer zieht Reiter und Trennlinien, schließt Panels und fügt Tools
-hinzu. Die Anordnung gehört dem angemeldeten Nutzer und dieser Session
+hinzu. Rechts in der Leiste öffnet ein Nutzer-Knopf Home (`open_home`) als Dialog.
+Die Anordnung gehört dem angemeldeten Nutzer und dieser Session
 (`w:<user>:<session>`, `get_layout` / `set_layout`), nicht dem Session-Zustand: Undo,
 Redo und `goto_state` verschieben keine Panels. `null` ist die Standard-Anordnung
 (Phantom- und Sequenz-Browser links, visueller FOV-Planer, rechts FOV-Planer und Protokoll).
@@ -451,8 +452,7 @@ was sich gegenüber dem geladenen Stand geändert hat, als Merge Patch an `patch
 Editor und der Text bleibt. „Reload“ verwirft die Änderungen und lädt den aktuellen
 Zustand; hat sich die Session seit dem Laden geändert, zeigt er ein Warn-Icon.
 „Auto-reload“ zeigt immer den aktuellen Stand, schreibgeschützt; „Update“ und „Reload“
-sind dann aus (pro Ansicht, nicht im Zustand). Auf der Website öffnet „Zustand (JSON)“
-denselben Editor als Modal.
+sind dann aus (pro Ansicht, nicht im Zustand). Im Workspace ist er ein Panel.
 
 Die **Datei-Tools** zeigen die Dateien des Nutzers im Speicher (CAS) des Gateways.
 anyfield hält keine Dateien, die Bytes gehen direkt zwischen Browser und Gateway:
@@ -475,7 +475,7 @@ anyfield hält keine Dateien, die Bytes gehen direkt zwischen Browser und Gatewa
   im Modus `sequence` ihre Sequenz (Knopf gefüllt). Das Gateway löscht eine Datei einen Tag
   nach ihrer letzten Nutzung.
 - `file_manager` (`open_file_manager`): beides untereinander; ein Upload lädt die Liste
-  neu. Auf der Website hinter „Dateien“ in der Kopfzeile.
+  neu. Im Workspace ist er ein Panel.
 
 Ohne Login laufen die Datei-Tools als gemeinsamer `visitor` (siehe MRX-90).
 
