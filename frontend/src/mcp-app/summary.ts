@@ -58,9 +58,10 @@ export function protocolSummary(s: State): string {
   return `Protocol of ${describeSequence(s.sequence)}${set}.`;
 }
 
-/** What the workspace hands back to the chat: its state, with the arrangement. */
-export function workspaceSummary(s: State): string {
-  return `Workspace: ${JSON.stringify(s)}`;
+/** What the workspace hands back to the chat: its state, and the arrangement it was opened with. */
+export function workspaceSummary(s: State, options: Record<string, unknown> = {}): string {
+  const arrangement = "layout" in options ? options.layout : null;
+  return `Workspace: ${JSON.stringify(s)} Arrangement: ${JSON.stringify(arrangement)}.`;
 }
 
 /** What the scanner configuration hands back to the chat: the active configuration

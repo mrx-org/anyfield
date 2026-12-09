@@ -1,10 +1,12 @@
 import { applyPatch, DEFAULT_STATE } from "../state/patch";
-import type { Session, StatePatch, Vec3 } from "../types";
+import type { Layout, Session, StatePatch, Vec3 } from "../types";
 import { ToolCallError, type Transport } from "./transport";
 
 /** In-memory stand-in for the server (tests, offline demos). Mirrors its tool semantics. */
 export class MockTransport implements Transport {
   sessions = new Map<string, Session>();
+  /** Workspace arrangements, per session key (not part of the session). */
+  layouts = new Map<string, Layout | null>();
   calls: Array<{ name: string; args: Record<string, unknown> }> = [];
 
   constructor(initial: Partial<Session> = {}) {
@@ -46,6 +48,13 @@ export class MockTransport implements Transport {
         s.state = applyPatch(s.state, args.patch as StatePatch);
         s.rev += 1;
         return structuredClone(s);
+      case "get_layout":
+        return { saved: true, layout: this.layouts.get(s.key) ?? null };
+      case "set_layout": {
+        const layout = (args.layout as Layout | null) ?? null;
+        this.layouts.set(s.key, layout);
+        return { saved: true, layout };
+      }
       case "move_fov": {
         const [c, d] = [s.state.fov.center_mm, args.delta_mm as Vec3];
         s.state.fov.center_mm = [c[0] + d[0], c[1] + d[1], c[2] + d[2]];

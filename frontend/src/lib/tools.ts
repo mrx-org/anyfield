@@ -1,5 +1,5 @@
 // The tools a workspace panel can show: name (its MCP tool without `open_`, as in
-// the state's `layout`), a label and a Lucide icon for the "add tool" buttons, and
+// the workspace layout), a label and a Lucide icon for the "add tool" buttons, and
 // the component. The
 // backend's list is `layout.TOOLS`. The MCP Apps each import their own component
 // instead: importing this would put every tool (and NiiVue) into every app.

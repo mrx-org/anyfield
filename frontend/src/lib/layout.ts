@@ -1,13 +1,14 @@
-// The workspace layout (state field `layout`) and its translation to and from
-// dockview's serialized grid. Our form has fractions, dockview's pixels; dockview's
-// grid alternates directions (a row holds columns, a column rows), so `normalize`
-// merges a split into a parent split of the same direction, as the server does.
+// The workspace layout (per user and session, not part of the state) and its
+// translation to and from dockview's serialized grid. Our form has fractions,
+// dockview's pixels; dockview's grid alternates directions (a row holds columns,
+// a column rows), so `normalize` merges a split into a parent split of the same
+// direction, as the server does.
 import type { SerializedDockview } from "dockview";
-import type { Layout, LayoutNode, Panel, Split, Stack, StatePatch } from "./types";
+import type { Layout, LayoutNode, Panel, Split, Stack } from "./types";
 
 export const isStack = (n: LayoutNode): n is Stack => "tabs" in n;
 
-/** What `layout: null` stands for: the website's arrangement before there were layouts. */
+/** What a missing layout stands for: the website's arrangement before there were layouts. */
 export const DEFAULT_LAYOUT: Layout = {
   root: {
     split: "row",
@@ -85,17 +86,27 @@ export function sameLayout(a: Layout | null | undefined, b: Layout | null | unde
   return same(a?.root, b?.root);
 }
 
-const SPLIT_KEYS = ["split", "children", "sizes"];
-const STACK_KEYS = ["tabs", "active"];
-
-/** The state patch that makes `layout` the workspace's (null: back to the default). A
- * merge patch merges `root`, so the fields it lacks are removed explicitly (null). */
-export function layoutPatch(layout: Layout | null): StatePatch["layout"] {
-  if (!layout) return null;
-  if (!layout.root) return { root: null };
-  const root: Record<string, unknown> = { ...layout.root };
-  for (const k of [...SPLIT_KEYS, ...STACK_KEYS]) if (!(k in root) || root[k] === undefined) root[k] = null;
-  return { root };
+/** A layout whose panels all have an id (the server gives them; a starting view may not). */
+export function ensureIds(layout: Layout): Layout {
+  const taken = new Set(panelsOf(layout).map((p) => p.id).filter((id) => id));
+  const walk = (n: LayoutNode): LayoutNode => {
+    if (isStack(n)) {
+      return {
+        ...n,
+        tabs: n.tabs.map((p) => {
+          let id = p.id;
+          if (!id) {
+            do id = `p${Math.random().toString(16).slice(2, 8)}`;
+            while (taken.has(id));
+            taken.add(id);
+          }
+          return { ...p, id };
+        }),
+      };
+    }
+    return { ...n, children: n.children.map(walk) };
+  };
+  return { root: layout.root ? walk(layout.root) : (layout.root ?? null) };
 }
 
 /** A new panel id, unique in `layout`. */

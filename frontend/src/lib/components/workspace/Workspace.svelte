@@ -1,10 +1,11 @@
 <script lang="ts">
-  // The workspace: several tools in panels (dockview), arranged as the state's
-  // `layout` says (null: DEFAULT_LAYOUT). Dragging tabs, splitting, resizing and
-  // closing change the layout, sent once the user has let go; a layout changed
-  // elsewhere (by the AI, on another device) is shown here. All panels hang on the
-  // same Selection. Narrow (phone), the panels are tabs one after the other; the
-  // layout stays as it is.
+  // The workspace: several tools in panels (dockview). The arrangement belongs to
+  // the logged-in user and this session (`get_layout` / `set_layout`), not to the
+  // session state, so undo does not move panels. Null: DEFAULT_LAYOUT. Dragging
+  // tabs, splitting, resizing and closing change it, sent once the user has let go;
+  // a layout changed elsewhere (by the AI, on another device) is shown here. Without
+  // a login it stays in this browser. All panels hang on the same Selection. Narrow
+  // (phone), the panels are tabs one after the other; the layout stays as it is.
   import { m } from "../../../paraglide/messages.js";
   import { Tabs } from "@skeletonlabs/skeleton-svelte";
   import {
@@ -22,8 +23,8 @@
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
   import {
     DEFAULT_LAYOUT,
+    ensureIds,
     fromDockview,
-    layoutPatch,
     newPanelId,
     normalize,
     panelsOf,
@@ -33,15 +34,24 @@
   } from "../../layout";
   import { setWorkspace } from "../../client/transport";
   import { RECO_TOOL } from "../../measure";
+  import { activity } from "../../state/activity.svelte";
   import type { Selection } from "../../state/selection";
   import { TOOLS } from "../../tools";
   import type { Layout } from "../../types";
   import DockTab from "./DockTab.svelte";
 
-  let { sel }: { sel: Selection } = $props();
+  let { sel, layout: initial = null }: { sel: Selection; layout?: Layout | null } = $props();
 
-  const layout = $derived<Layout | null>(sel.state ? (sel.state.layout ?? DEFAULT_LAYOUT) : null);
-  const isDefault = $derived(!sel.state?.layout);
+  /** Stored arrangement. Null: the default. Unset until the first read, so dockview
+   * does not flash the default and then swap. */
+  let remote = $state<Layout | null>(null);
+  let ready = $state(false);
+  let layoutError = $state<string | null>(null);
+  /** Bumped on every local save, so a poll that started earlier cannot overwrite it. */
+  let epoch = 0;
+  let writing = false;
+  const layout = $derived<Layout | null>(ready ? (remote ?? DEFAULT_LAYOUT) : null);
+  const isDefault = $derived(ready && remote === null);
   const addable = $derived(Object.entries(TOOLS).filter(([, t]) => !t.needsSession || sel.sessionKey));
 
   let host = $state<HTMLDivElement>();
@@ -52,6 +62,8 @@
   let shown: Layout | null = null;
   let applying = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const POLL_MS = 1000;
+  const HIDDEN_POLL_MS = 5000;
   // svelte-ignore state_referenced_locally
   let fullscreen = $state(sel.client.transport.fullscreen?.() ?? { available: false, active: false });
 
@@ -96,6 +108,84 @@
     }
   }
 
+  function localKey(): string | null {
+    return sel.sessionKey ? `anyfield.layout.${sel.sessionKey}` : null;
+  }
+
+  /** undefined: nothing stored here. null: the user chose the default. */
+  function readLocal(): Layout | null | undefined {
+    const key = localKey();
+    if (!key || typeof localStorage === "undefined") return undefined;
+    const raw = localStorage.getItem(key);
+    if (raw === null) return undefined;
+    if (raw === "null") return null;
+    try {
+      return JSON.parse(raw) as Layout;
+    } catch {
+      return undefined;
+    }
+  }
+
+  function writeLocal(value: Layout | null) {
+    const key = localKey();
+    if (!key || typeof localStorage === "undefined") return;
+    localStorage.setItem(key, value === null ? "null" : JSON.stringify(value));
+  }
+
+  function clearLocal() {
+    const key = localKey();
+    if (key && typeof localStorage !== "undefined") localStorage.removeItem(key);
+  }
+
+  function starting(value: Layout | null): Layout | null {
+    return value ? ensureIds(normalize(value)) : null;
+  }
+
+  async function pull() {
+    if (timer || writing) return;
+    const key = sel.sessionKey;
+    if (!key) return;
+    const seen = epoch;
+    try {
+      const r = await sel.client.getLayout(key);
+      if (timer || writing || seen !== epoch) return;
+      const local = r.saved ? undefined : readLocal();
+      const next = r.saved ? r.layout : local === undefined ? starting(initial ?? null) : local;
+      // A pending send still has the arrangement on screen. Drop it when a newer one arrived,
+      // so it cannot write the old one back over the one just read.
+      if (!sameLayout(remote ?? DEFAULT_LAYOUT, next ?? DEFAULT_LAYOUT) || (remote === null) !== (next === null)) {
+        clearTimeout(timer);
+        timer = undefined;
+        remote = next;
+      }
+      layoutError = null;
+      ready = true;
+    } catch (e) {
+      if (seen !== epoch) return;
+      layoutError = e instanceof Error ? e.message : String(e);
+      if (!ready) {
+        const local = readLocal();
+        remote = local === undefined ? null : local;
+        ready = true;
+      }
+    }
+  }
+
+  // With a session: poll the stored layout. Without: the layout this view was opened with.
+  $effect(() => {
+    const key = sel.sessionKey;
+    if (!key) {
+      remote = starting(initial ?? null);
+      ready = true;
+      return;
+    }
+    ready = false;
+    return activity.poll(
+      () => pull(),
+      () => (typeof document !== "undefined" && document.visibilityState === "hidden" ? HIDDEN_POLL_MS : POLL_MS),
+    );
+  });
+
   onMount(() => {
     const media = matchMedia("(min-width: 768px)");
     wide = media.matches;
@@ -124,7 +214,7 @@
 
   onDestroy(() => clearTimeout(timer));
 
-  // A layout from the state that dockview does not show yet: show it
+  // A layout dockview does not show yet: show it
   $effect(() => {
     const l = layout;
     if (!api || !l || !wide || !host) return;
@@ -143,14 +233,44 @@
   // Dragging a sash fires on every pixel: send when it has settled
   function schedule() {
     clearTimeout(timer);
-    timer = setTimeout(commit, 300);
+    timer = setTimeout(() => {
+      timer = undefined;
+      commit();
+    }, 300);
   }
 
   function commit() {
     if (!api || !layout) return;
     const now = fromDockview(api.toJSON());
     shown = now;
-    if (!sameLayout(now, layout)) sel.patch({ layout: layoutPatch(now) });
+    if (!sameLayout(now, layout)) void save(now);
+  }
+
+  async function save(next: Layout | null) {
+    const mine = ++epoch;
+    remote = next;
+    ready = true;
+    const key = sel.sessionKey;
+    if (!key) {
+      const text = sel.state
+        ? `Workspace: ${JSON.stringify(sel.state)} Arrangement: ${JSON.stringify(next)}.`
+        : `Workspace arrangement: ${JSON.stringify(next)}.`;
+      void sel.client.transport.setChatContext?.(text);
+      return;
+    }
+    writing = true;
+    try {
+      const r = await sel.client.setLayout(key, next);
+      if (mine !== epoch) return;
+      remote = r.saved ? r.layout : next;
+      if (r.saved) clearLocal();
+      else writeLocal(next);
+      layoutError = null;
+    } catch (e) {
+      if (mine === epoch) layoutError = e instanceof Error ? e.message : String(e);
+    } finally {
+      if (mine === epoch) writing = false;
+    }
   }
 
   /** A new panel of `tool`: in dockview a tab of the active group (else of the first),
@@ -169,7 +289,7 @@
       });
     else {
       const panel = { id, tool, ...(Object.keys(options).length ? { options } : {}) };
-      sel.patch({ layout: layoutPatch(withPanel(layout, panel)) });
+      void save(withPanel(layout, panel));
     }
     tab = id;
   }
@@ -213,17 +333,17 @@
         </button>
       {/each}
     </div>
-    {#if !isDefault}
+    {#if ready && !isDefault}
       <button
         type="button"
         class="btn btn-sm hover:preset-tonal text-xs"
         title={m.workspace_default_layout()}
-        onclick={() => sel.patch({ layout: null })}
+        onclick={() => void save(null)}
       >
         <RotateCcw class="size-4" aria-hidden="true" /> {m.common_default()}
       </button>
     {/if}
-    {#if sel.error}<span class="truncate text-xs text-error-500">{sel.error}</span>{/if}
+    {#if layoutError || sel.error}<span class="truncate text-xs text-error-500">{layoutError || sel.error}</span>{/if}
     {#if fullscreen.available}
       <button
         type="button"
@@ -247,7 +367,7 @@
     {/if}
   </div>
 
-  {#if !wide}
+  {#if !wide && ready}
     {#if narrowPanels.length}
       <Tabs value={current?.id ?? ""} onValueChange={(d) => (tab = d.value)}>
         <Tabs.List class="overflow-x-auto px-2 whitespace-nowrap">
