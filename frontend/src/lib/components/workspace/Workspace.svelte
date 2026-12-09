@@ -292,8 +292,8 @@
     if (session) openSession(session.key);
   }
 
-  const menuPop = "preset-filled max-h-80 min-w-40 overflow-y-auto rounded-container p-1 shadow-xl";
-  const menuBtn = "btn btn-sm preset-filled shrink-0 gap-1";
+  const menuPop = "workspace-menu max-h-80 min-w-40 overflow-y-auto rounded-container border border-surface-300-700 bg-surface-200-800 p-1 shadow-md";
+  const menuBtn = "btn btn-sm shrink-0 gap-1 bg-surface-200-800 hover:bg-surface-300-700";
 
   // With a session: poll the stored layout. Without: the layout this view was opened with.
   $effect(() => {
@@ -627,9 +627,9 @@
 </div>
 
 <style>
-  /* Filled menus: the row under the pointer picks up a wash of the contrasting colour. */
-  :global([data-scope="menu"][data-part="content"].preset-filled [data-part="item"][data-highlighted]) {
-    background: color-mix(in oklab, currentColor 14%, transparent);
+  /* The row under the pointer, a little darker than the quiet gray of the menu. */
+  :global([data-scope="menu"][data-part="content"].workspace-menu [data-part="item"][data-highlighted]) {
+    background: color-mix(in oklab, currentColor 8%, transparent);
   }
 
   /* dockview in anyfield's colours (light and dark follow our tokens). The tabs are our
