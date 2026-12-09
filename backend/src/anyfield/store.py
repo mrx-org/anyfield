@@ -72,10 +72,10 @@ class Entries:
         await self._put(f"n:{project_id}:{h}", None)
 
     async def get_settings(self, user: str):
-        from .settings import UserSettings
+        from .settings import parse_settings
 
         raw = await self._get(f"u:{user}")
-        return None if raw is None else UserSettings.model_validate_json(raw)
+        return None if raw is None else parse_settings(raw)
 
     async def put_settings(self, user: str, settings) -> None:
         await self._put(f"u:{user}", settings.model_dump_json())

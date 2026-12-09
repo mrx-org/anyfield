@@ -76,7 +76,6 @@ TOOLS: dict[str, type[BaseModel]] = {
     "history": _HistoryOptions,
     "log_viewer": _NoOptions,
     "feedback": _NoOptions,
-    "theme_editor": _NoOptions,
 }
 
 

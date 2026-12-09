@@ -418,7 +418,7 @@ def build(
         app_html=html,
     )
 
-    user_settings.register(mcp, store, opened=opened, app_html=html)
+    user_settings.register(mcp, store)
 
     @mcp.tool(annotations={"readOnlyHint": True})
     async def get_server_status() -> dict[str, Any]:

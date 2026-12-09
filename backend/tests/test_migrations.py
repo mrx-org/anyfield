@@ -179,6 +179,31 @@ V3 = {
 }
 
 
+def test_v4_drops_the_theme_editor():
+    layout = {
+        "root": {
+            "split": "row",
+            "sizes": [0.5, 0.5],
+            "children": [
+                {"tabs": [{"id": "a", "tool": "phantom_browser"}], "active": 0},
+                {
+                    "tabs": [
+                        {"id": "b", "tool": "theme_editor"},
+                        {"id": "c", "tool": "feedback"},
+                    ],
+                    "active": 0,
+                },
+            ],
+        }
+    }
+    only = {"root": {"tabs": [{"id": "t", "tool": "theme_editor"}], "active": 0}}
+    s = migrate({**V3, "version": 4, "state": {**V3["state"], "layout": layout}})
+    tabs = [t["tool"] for child in s["state"]["layout"]["root"]["children"] for t in child["tabs"]]
+    assert tabs == ["phantom_browser", "feedback"]
+    assert s["state"]["layout"]["root"]["children"][1]["active"] == 0
+    assert migrate({**V3, "version": 4, "state": {**V3["state"], "layout": only}})["state"]["layout"] is None
+
+
 def test_v3_phantom_preview_is_the_nifti_viewer():
     s = migrate(V3)
     assert "_extra" not in s

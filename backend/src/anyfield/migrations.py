@@ -32,7 +32,7 @@ from typing import Any
 
 log = logging.getLogger(__name__)
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 MARKER = "meta:schema_version"
 EXTRA = "_extra"
 
@@ -125,11 +125,71 @@ def _v3_to_v4(s: Raw) -> Raw:
     return {**s, "state": _v3_state_to_v4(dict(s.get("state") or {}))}
 
 
-STEPS: dict[int, Callable[[Raw], Raw]] = {0: _v0_to_v1, 1: _v1_to_v2, 2: _v2_to_v3, 3: _v3_to_v4}
+def _without_theme_editor(node: Any) -> Any:
+    """Drop workspace panels of the removed theme editor. An area with nothing left
+    goes away; a split with one child left becomes that child."""
+    if not isinstance(node, dict):
+        return node
+    if "tabs" in node:
+        tabs = [
+            t for t in node.get("tabs") or [] if not (isinstance(t, dict) and t.get("tool") == "theme_editor")
+        ]
+        if not tabs:
+            return None
+        active = node.get("active", 0)
+        if not isinstance(active, int) or not 0 <= active < len(tabs):
+            active = 0
+        return {**node, "tabs": tabs, "active": active}
+    if "children" in node:
+        old = node.get("children") or []
+        sizes = node.get("sizes")
+        children = []
+        kept_sizes: list[float] = []
+        for i, child in enumerate(old):
+            kept = _without_theme_editor(child)
+            if kept is None:
+                continue
+            children.append(kept)
+            if isinstance(sizes, list) and i < len(sizes) and isinstance(sizes[i], int | float):
+                kept_sizes.append(float(sizes[i]))
+        if not children:
+            return None
+        if len(children) == 1:
+            return children[0]
+        out = {**node, "children": children}
+        if len(kept_sizes) == len(children) and sum(kept_sizes) > 0:
+            total = sum(kept_sizes)
+            out["sizes"] = [s / total for s in kept_sizes]
+        else:
+            out.pop("sizes", None)
+        return out
+    return node
+
+
+def _v4_state_to_v5(state: Raw) -> Raw:
+    """The custom theme editor is gone: its workspace panels are removed."""
+    layout = state.get("layout")
+    if not isinstance(layout, dict):
+        return state
+    root = _without_theme_editor(layout.get("root"))
+    return {**state, "layout": None if root is None else {**layout, "root": root}}
+
+
+def _v4_to_v5(s: Raw) -> Raw:
+    return {**s, "state": _v4_state_to_v5(dict(s.get("state") or {}))}
+
+
+STEPS: dict[int, Callable[[Raw], Raw]] = {
+    0: _v0_to_v1,
+    1: _v1_to_v2,
+    2: _v2_to_v3,
+    3: _v3_to_v4,
+    4: _v4_to_v5,
+}
 
 # Steps that change the state alone, for the nodes of a project's history (which exist
 # from version 3 on): a node keeps its hash and is migrated each time it is read.
-STATE_STEPS: dict[int, Callable[[Raw], Raw]] = {3: _v3_state_to_v4}
+STATE_STEPS: dict[int, Callable[[Raw], Raw]] = {3: _v3_state_to_v4, 4: _v4_state_to_v5}
 
 
 def migrate(s: Raw) -> Raw:
