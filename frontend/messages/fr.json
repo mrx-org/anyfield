@@ -79,6 +79,7 @@
   "protocol_bad_ints": "Entiers séparés par des virgules",
   "protocol_bad_floats": "Nombres séparés par des virgules",
   "phantom_catalog": "Catalogue",
+  "phantom_search": "TODO",
   "phantom_loading_catalog": "Chargement du catalogue …",
   "phantom_group_default": "Par défaut de ce groupe : {file}",
   "phantom_preparing": "Préparation du fantôme …",

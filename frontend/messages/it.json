@@ -79,6 +79,7 @@
   "protocol_bad_ints": "Numeri interi separati da virgole",
   "protocol_bad_floats": "Numeri separati da virgole",
   "phantom_catalog": "Catalogo",
+  "phantom_search": "TODO",
   "phantom_loading_catalog": "Caricamento del catalogo …",
   "phantom_group_default": "Predefinito di questo gruppo: {file}",
   "phantom_preparing": "Preparazione del fantoccio …",

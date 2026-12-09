@@ -188,15 +188,16 @@
 
   <Tabs value={tab} onValueChange={(d) => (tab = d.value as "catalog" | "cas")}>
     <Tabs.List class="text-xs">
-      <Tabs.Trigger value="catalog" class="gap-1">
-        {m.phantom_catalog()}
-        <RefreshButton icon resources={[collectionsRes, ...Object.values(opened)]} />
-      </Tabs.Trigger>
+      <Tabs.Trigger value="catalog">{m.phantom_catalog()}</Tabs.Trigger>
       <Tabs.Trigger value="cas">CAS</Tabs.Trigger>
       <Tabs.Indicator />
     </Tabs.List>
   <Tabs.Content value="catalog">
   <section class="flex flex-col gap-1">
+    <div class="flex items-center gap-2">
+      <input class="input min-w-0 flex-1 text-xs" type="search" placeholder={m.phantom_search()} aria-label={m.phantom_search()} disabled />
+      <RefreshButton resources={[collectionsRes, ...Object.values(opened)]} />
+    </div>
     {#if loadError}<p class="text-xs text-error-500">{loadError}</p>{/if}
     {#if !loaded && !loadError}<p class="text-xs text-muted">{m.phantom_loading_catalog()}</p>{/if}
     <TreeView

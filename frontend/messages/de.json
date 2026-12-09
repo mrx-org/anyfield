@@ -79,6 +79,7 @@
   "protocol_bad_ints": "Ganze Zahlen, durch Kommas getrennt",
   "protocol_bad_floats": "Zahlen, durch Kommas getrennt",
   "phantom_catalog": "Katalog",
+  "phantom_search": "TODO",
   "phantom_loading_catalog": "Lade Katalog …",
   "phantom_group_default": "Standard dieser Gruppe: {file}",
   "phantom_preparing": "Phantom wird vorbereitet …",
