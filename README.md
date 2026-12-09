@@ -191,7 +191,7 @@ ein Login und keine Session: Sprache, Farbschema, Hell/Dunkel und die Projekte d
 angemeldeten Nutzers, jede Session mit `web_url`. Dieselbe Ansicht hängt die Website
 auf `/` ein. Sie ist kein Workspace-Panel.
 
-Der Phantom-Browser hat zwei Reiter: **Katalog** (bifti-Registry) und **CAS**, die
+Der Phantom-Browser hat zwei Reiter: **Katalog** (bifti-Registry, das Aktualisieren-Icon sitzt im Reiter) und **CAS**, die
 Dateiliste (`file_list`, siehe Datei-Tools) fest im Modus BIfTI, ohne Download; ein Klick
 wählt das Phantom. Ein geteiltes CAS-Phantom, das nicht in den eigenen Dateien liegt,
 steht dort nicht (MRX-90). Die KI findet BIfTIs mit `list_user_files(mode="bifti")`. Ob ein Zip ein
