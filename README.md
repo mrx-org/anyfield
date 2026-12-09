@@ -325,7 +325,7 @@ untereinander. Der Nutzer zieht Reiter und Trennlinien, schließt Panels und fü
 stehen jeweils in einem Untermenü, die übrigen Tools direkt in der Liste. Rechts in der Leiste öffnet ein
 Nutzer-Knopf Home (`open_home`) als Dialog, daneben Abmelden. In der Mitte wählen zwei Menüs das Projekt
 und die Session (die Session der zuletzt geänderten, wenn ein anderes Projekt gewählt wird).
-Die Menüs nutzen Skeletons gefüllte Vordergrundfarbe.
+Die Menüs sind grau (`bg-surface-200-800`), nicht in der gefüllten Vordergrundfarbe.
 Die Anordnung gehört dem angemeldeten Nutzer und dieser Session
 (`w:<user>:<session>`, `get_layout` / `set_layout`), nicht dem Session-Zustand: Undo,
 Redo und `goto_state` verschieben keine Panels. `null` ist die Standard-Anordnung
