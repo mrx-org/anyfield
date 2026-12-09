@@ -321,7 +321,8 @@ Testserver und die Tests nehmen einen asyncio-Task (`runner.TaskRunner`).
 Der **Workspace** (`workspace`, `open_workspace`) zeigt mehrere Tools in Panels
 ([dockview](https://dockview.dev)): als Reiter gestapelt, nebeneinander oder
 untereinander. Der Nutzer zieht Reiter und Trennlinien, schließt Panels und fügt Tools
-über das Menü „Tool hinzufügen“ hinzu (Icon und Name). Rechts in der Leiste öffnet ein
+über das Menü „Tool hinzufügen“ hinzu (Icon und Name). Dateien, Scanner und Session
+stehen jeweils in einem Untermenü, die übrigen Tools direkt in der Liste. Rechts in der Leiste öffnet ein
 Nutzer-Knopf Home (`open_home`) als Dialog.
 Die Anordnung gehört dem angemeldeten Nutzer und dieser Session
 (`w:<user>:<session>`, `get_layout` / `set_layout`), nicht dem Session-Zustand: Undo,
