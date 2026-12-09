@@ -268,21 +268,26 @@
       </ToolFrame>
     </main>
   {:else}
-    <main class="mx-auto flex w-full max-w-xl flex-col gap-6 p-6">
-      {#if phase === "in"}
-        <ToolFrame name="home"><Home sel={projectsSel} onlogout={logout} /></ToolFrame>
-      {:else}
-        <button
-          class="btn preset-outlined-surface-300-700 self-start"
-          onclick={login}
-          disabled={phase === "checking"}
-          aria-busy={phase === "checking"}
-        >
-          {#if phase === "checking"}<LoaderCircle class="size-4 animate-spin" aria-hidden="true" />{/if}
-          {phase === "checking" ? m.app_logging_in() : m.app_login()}
-        </button>
-      {/if}
-      {#if error}<p class="text-sm text-red-400">{error}</p>{/if}
+    <main class="mx-auto flex w-full max-w-xl flex-col items-center gap-2 p-6">
+      <h1 class="font-dongle text-center text-8xl leading-none text-text">anyfield</h1>
+      <ToolFrame name="home" class="w-full">
+        {#if phase === "in"}
+          <Home sel={projectsSel} onlogout={logout} />
+        {:else}
+          <div class="flex min-h-36 items-center justify-center p-6">
+            <button
+              class="btn preset-outlined-surface-300-700"
+              onclick={login}
+              disabled={phase === "checking"}
+              aria-busy={phase === "checking"}
+            >
+              {#if phase === "checking"}<LoaderCircle class="size-4 animate-spin" aria-hidden="true" />{/if}
+              {phase === "checking" ? m.app_logging_in() : m.app_login()}
+            </button>
+          </div>
+        {/if}
+        {#if error}<p class="px-2 pb-2 text-center text-sm text-red-400">{error}</p>{/if}
+      </ToolFrame>
     </main>
   {/if}
 </div>
