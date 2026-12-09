@@ -330,9 +330,6 @@ class State(BaseModel):
     sequence: Sequence | None = Field(
         default=None, description="Chosen sequence (select_sequence); null: none yet"
     )
-    layout: Layout | None = Field(
-        default=None, description="Tools in the workspace and their arrangement; null: the default"
-    )
     scanner: Scanner = Field(default_factory=Scanner)  # how measurements run (run_measurement)
     measurements: list[Measurement] = Field(
         default_factory=list, description="Measurements of this session, oldest first (run_measurement)"

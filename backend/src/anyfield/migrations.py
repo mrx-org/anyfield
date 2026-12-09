@@ -32,7 +32,7 @@ from typing import Any
 
 log = logging.getLogger(__name__)
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 MARKER = "meta:schema_version"
 EXTRA = "_extra"
 
@@ -179,17 +179,29 @@ def _v4_to_v5(s: Raw) -> Raw:
     return {**s, "state": _v4_state_to_v5(dict(s.get("state") or {}))}
 
 
+def _v5_state_to_v6(state: Raw) -> Raw:
+    """The workspace arrangement is no longer part of the session (it is kept per user)."""
+    state = dict(state)
+    state.pop("layout", None)
+    return state
+
+
+def _v5_to_v6(s: Raw) -> Raw:
+    return {**s, "state": _v5_state_to_v6(dict(s.get("state") or {}))}
+
+
 STEPS: dict[int, Callable[[Raw], Raw]] = {
     0: _v0_to_v1,
     1: _v1_to_v2,
     2: _v2_to_v3,
     3: _v3_to_v4,
     4: _v4_to_v5,
+    5: _v5_to_v6,
 }
 
 # Steps that change the state alone, for the nodes of a project's history (which exist
 # from version 3 on): a node keeps its hash and is migrated each time it is read.
-STATE_STEPS: dict[int, Callable[[Raw], Raw]] = {3: _v3_state_to_v4, 4: _v4_state_to_v5}
+STATE_STEPS: dict[int, Callable[[Raw], Raw]] = {3: _v3_state_to_v4, 4: _v4_state_to_v5, 5: _v5_state_to_v6}
 
 
 def migrate(s: Raw) -> Raw:

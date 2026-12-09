@@ -31,13 +31,13 @@ def node_hash(parent: str | None, state: dict[str, Any], change: list[str], acto
 
 def changed_keys(old: dict[str, Any], new: dict[str, Any]) -> list[str]:
     """What differs, as dotted keys one level deep (`fov.center_mm`, `view.property`);
-    the phantom, sequence and layout count as one key each."""
+    the phantom and the sequence count as one key each."""
     out: list[str] = []
     for k in sorted(set(old) | set(new)):
         a, b = old.get(k), new.get(k)
         if a == b:
             continue
-        if isinstance(a, dict) and isinstance(b, dict) and k not in ("phantom", "sequence", "layout"):
+        if isinstance(a, dict) and isinstance(b, dict) and k not in ("phantom", "sequence"):
             out.extend(f"{k}.{sub}" for sub in sorted(set(a) | set(b)) if a.get(sub) != b.get(sub))
         else:
             out.append(k)

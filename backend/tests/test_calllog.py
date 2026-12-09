@@ -170,7 +170,8 @@ async def test_the_log_viewer_app_and_panel(c):
     s = await call(c, "open_log_viewer", session_key=c.key)
     assert s["key"] == c.key
     layout = {"root": {"tabs": [{"tool": "log_viewer"}], "active": 0}}
-    await call(c, "patch_state", session_key=c.key, patch={"layout": layout})
+    saved = await call(c, "set_layout", session_key=c.key, layout=layout)
+    assert saved["layout"]["root"]["tabs"][0]["tool"] == "log_viewer"
 
 
 # --- The store underneath ----------------------------------------------------

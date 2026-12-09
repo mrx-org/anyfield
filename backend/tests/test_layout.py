@@ -1,4 +1,4 @@
-"""Workspace layout (state field `layout`): checked and normalized on every change."""
+"""Workspace layout (per user and session, `get_layout` / `set_layout`): checked and normalized."""
 
 import pytest
 from fastmcp import Client
@@ -17,8 +17,10 @@ async def client(as_user):
 
 
 async def patch(c, layout):
-    r = await c.call_tool("patch_state", {"session_key": c.key, "patch": {"layout": layout}})
-    return r.structured_content["state"]["layout"]
+    r = await c.call_tool("set_layout", {"session_key": c.key, "layout": layout})
+    body = r.structured_content
+    assert body["saved"] is True
+    return body["layout"]
 
 
 def stack(*tools, **extra):
@@ -26,8 +28,10 @@ def stack(*tools, **extra):
 
 
 async def test_default_is_null(client):
-    r = await client.call_tool("get_state", {"session_key": client.key})
-    assert r.structured_content["state"]["layout"] is None
+    r = await client.call_tool("get_layout", {"session_key": client.key})
+    assert r.structured_content == {"saved": True, "layout": None}
+    state = (await client.call_tool("get_state", {"session_key": client.key})).structured_content
+    assert "layout" not in state["state"]
 
 
 async def test_ids_sizes_and_options_are_normalized(client):
@@ -117,17 +121,23 @@ async def test_too_many_panels(client):
 async def test_open_workspace(client):
     tool = next(t for t in await client.list_tools() if t.name == "open_workspace")
     assert tool.meta["ui"]["resourceUri"] == "ui://anyfield/workspace.html"
-    assert "phantom_browser" in tool.description
+    assert "phantom_browser" in tool.description and "set_layout" in tool.description
     r = (
         await client.call_tool("open_workspace", {"layout": {"root": stack("fov_viewer")}})
     ).structured_content
-    assert r["key"] is None and r["state"]["layout"]["root"]["tabs"][0]["tool"] == "fov_viewer"
+    assert r["key"] is None and "layout" not in r["state"]
+    assert r["layout"]["root"]["tabs"][0]["tool"] == "fov_viewer"
     with pytest.raises(ToolError, match="Unknown tool"):
         await client.call_tool("open_workspace", {"layout": {"root": stack("nope")}})
-    with pytest.raises(ToolError, match="patch_state"):
-        await client.call_tool("open_workspace", {"session_key": client.key, "layout": {"root": None}})
-    r = (await client.call_tool("open_workspace", {"session_key": client.key})).structured_content
-    assert r["key"] == client.key
+    opened = (
+        await client.call_tool(
+            "open_workspace", {"session_key": client.key, "layout": {"root": stack("fov_planner")}}
+        )
+    ).structured_content
+    assert opened["key"] == client.key and opened["saved"] is True
+    assert opened["layout"]["root"]["tabs"][0]["tool"] == "fov_planner"
+    stored = (await client.call_tool("get_layout", {"session_key": client.key})).structured_content
+    assert stored["layout"]["root"]["tabs"][0]["tool"] == "fov_planner"
 
 
 async def test_nifti_viewer_options(client):
@@ -137,3 +147,45 @@ async def test_nifti_viewer_options(client):
         client, {"root": stack(panel, {"id": "f", "tool": "nifti_viewer", "options": {"grid": "fov"}})}
     )
     assert r["root"]["tabs"][0] == panel and r["root"]["tabs"][1]["options"] == {"grid": "fov"}
+
+
+async def test_set_layout_does_not_touch_the_session(client):
+    before = (await client.call_tool("get_state", {"session_key": client.key})).structured_content
+    await patch(client, {"root": stack("fov_viewer")})
+    after = (await client.call_tool("get_state", {"session_key": client.key})).structured_content
+    assert after["rev"] == before["rev"] and after["head"] == before["head"]
+    await client.call_tool("patch_state", {"session_key": client.key, "patch": {"matrix": [64, 64, 1]}})
+    await client.call_tool("undo", {"session_key": client.key})
+    kept = (await client.call_tool("get_layout", {"session_key": client.key})).structured_content
+    assert kept["layout"]["root"]["tabs"][0]["tool"] == "fov_viewer"
+    with pytest.raises(ToolError, match="set_layout"):
+        await client.call_tool(
+            "patch_state", {"session_key": client.key, "patch": {"layout": {"root": None}}}
+        )
+
+
+async def test_each_user_has_their_own_layout(client, as_user):
+    await patch(client, {"root": stack("fov_viewer")})
+    as_user("bob")
+    assert (await client.call_tool("get_layout", {"session_key": client.key})).structured_content[
+        "layout"
+    ] is None
+    await patch(client, {"root": stack("fov_planner")})
+    as_user("alice")
+    alice = (await client.call_tool("get_layout", {"session_key": client.key})).structured_content
+    assert alice["layout"]["root"]["tabs"][0]["tool"] == "fov_viewer"
+
+
+async def test_without_a_login_nothing_is_stored(client, as_user):
+    as_user(None)
+    r = (
+        await client.call_tool(
+            "set_layout", {"session_key": client.key, "layout": {"root": stack("fov_viewer")}}
+        )
+    ).structured_content
+    assert r["saved"] is False and "warning" in r
+    assert r["layout"]["root"]["tabs"][0]["tool"] == "fov_viewer"
+    as_user("alice")
+    assert (await client.call_tool("get_layout", {"session_key": client.key})).structured_content[
+        "layout"
+    ] is None

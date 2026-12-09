@@ -1,4 +1,4 @@
-"""The workspace layout (state field `layout`): which tools the workspace shows and
+"""The workspace layout (kept per user per session, not in the session state): which tools it shows and
 how they are arranged. A tree of splits (row: side by side, column: one above the
 other, sizes as fractions) and stacks of tabs, each tab a panel showing one tool
 with its display options. No pixels: the same layout fits every screen.

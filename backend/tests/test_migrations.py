@@ -5,6 +5,8 @@ import pytest
 from anyfield.migrations import (
     MARKER,
     SCHEMA_VERSION,
+    _v3_state_to_v4,
+    _v4_state_to_v5,
     migrate,
     migrate_json,
     migrate_modal_store,
@@ -59,13 +61,16 @@ V2 = {
 def test_v2_session_becomes_a_project_with_one_session():
     s = migrate(V2)
     extra = s.pop("_extra")
+    assert "layout" not in s["state"]
     session = Session.model_validate(s)
     assert session.key == "k" and session.project == "k" and session.name == "default" and session.rev == 7
-    assert session.state.layout.root.tabs[0].tool == "state"  # the JSON editor was renamed
+    # The JSON editor was renamed in the v3 snapshot the step still writes (the node)
+    raw = extra[f"n:k:{session.head}"]
+    assert raw["state"]["layout"]["root"]["tabs"][0]["tool"] == "state"
+    node = Node.model_validate_json(migrate_node_json(json.dumps(raw)))
     project = Project.model_validate(extra["p:k"])
     assert project.name == "Kopf" and project.owner == "alice"
     assert project.leaves == [session.head] and project.sessions["k"].head == session.head
-    node = Node.model_validate(extra[f"n:k:{session.head}"])
     assert node.parent is None and node.state == session.state
 
 
@@ -197,20 +202,30 @@ def test_v4_drops_the_theme_editor():
         }
     }
     only = {"root": {"tabs": [{"id": "t", "tool": "theme_editor"}], "active": 0}}
-    s = migrate({**V3, "version": 4, "state": {**V3["state"], "layout": layout}})
-    tabs = [t["tool"] for child in s["state"]["layout"]["root"]["children"] for t in child["tabs"]]
+    stepped = _v4_state_to_v5({**V3["state"], "layout": layout})
+    tabs = [t["tool"] for child in stepped["layout"]["root"]["children"] for t in child["tabs"]]
     assert tabs == ["phantom_browser", "feedback"]
-    assert s["state"]["layout"]["root"]["children"][1]["active"] == 0
-    assert migrate({**V3, "version": 4, "state": {**V3["state"], "layout": only}})["state"]["layout"] is None
+    assert stepped["layout"]["root"]["children"][1]["active"] == 0
+    assert _v4_state_to_v5({**V3["state"], "layout": only})["layout"] is None
+    # The current schema drops the arrangement altogether
+    assert "layout" not in migrate({**V3, "version": 4, "state": {**V3["state"], "layout": layout}})["state"]
 
 
 def test_v3_phantom_preview_is_the_nifti_viewer():
+    stepped = _v3_state_to_v4(V3["state"])
+    tabs = [c["tabs"][0] for c in stepped["layout"]["root"]["children"]]
+    assert [t["tool"] for t in tabs] == ["phantom_browser", "nifti_viewer"] and tabs[1]["id"] == "b"
     s = migrate(V3)
-    assert "_extra" not in s
-    session = Session.model_validate(s)
-    tabs = [c.tabs[0] for c in session.state.layout.root.children]
-    assert [t.tool for t in tabs] == ["phantom_browser", "nifti_viewer"] and tabs[1].id == "b"
-    assert migrate({**V3, "state": {**V3["state"], "layout": None}})["state"]["layout"] is None
+    assert "_extra" not in s and "layout" not in s["state"]
+    Session.model_validate(s)
+    assert "layout" not in migrate({**V3, "state": {**V3["state"], "layout": None}})["state"]
+
+
+def test_v6_drops_the_layout():
+    v5 = {**V3, "version": 5}
+    s = migrate(v5)
+    assert s["version"] == SCHEMA_VERSION and "layout" not in s["state"]
+    Session.model_validate(s)
 
 
 async def test_old_nodes_are_migrated_when_read():
@@ -226,7 +241,10 @@ async def test_old_nodes_are_migrated_when_read():
     store = MemoryStore()
     store.entries["n:p:h"] = json.dumps(node)
     n = await store.get_node("p", "h")
-    assert n.hash == "h" and n.state.layout.root.children[1].tabs[0].tool == "nifti_viewer"
-    assert json.loads(store.entries["n:p:h"])["version"] == 3  # immutable: not written back
+    stored = json.loads(store.entries["n:p:h"])
+    stepped = _v3_state_to_v4(stored["state"])
+    assert n.hash == "h" and "layout" not in n.state.model_dump()
+    assert stepped["layout"]["root"]["children"][1]["tabs"][0]["tool"] == "nifti_viewer"
+    assert stored["version"] == 3  # immutable: not written back
     current = json.dumps({**node, "version": SCHEMA_VERSION})
     assert migrate_node_json(current) == current
