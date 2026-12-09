@@ -443,7 +443,7 @@
 
 {#snippet toolItem(name: string)}
   {@const t = TOOLS[name]}
-  <Menu.Item value={name} class="flex items-center gap-2">
+  <Menu.Item value={name} class="flex w-full items-center justify-start gap-2 text-left">
     <t.icon class="size-4 shrink-0" aria-hidden="true" />
     <Menu.ItemText>{t.label()}</Menu.ItemText>
   </Menu.Item>
@@ -460,21 +460,21 @@
       </Menu.Trigger>
       <Portal>
         <Menu.Positioner>
-          <Menu.Content class={menuPop}>
+          <Menu.Content class="{menuPop} workspace-menu-tools">
             {#each menuEntries as entry (entry.kind === "tool" ? entry.name : entry.id)}
               {#if entry.kind === "tool"}
                 {@render toolItem(entry.name)}
               {:else}
                 {@const lead = TOOLS[entry.names[0]]}
                 <Menu onSelect={(d) => TOOLS[d.value] && add(d.value)}>
-                  <Menu.TriggerItem value={`group:${entry.id}`} class="flex items-center gap-2">
+                  <Menu.TriggerItem value={`group:${entry.id}`} class="flex w-full items-center justify-start gap-2 text-left">
                     <lead.icon class="size-4 shrink-0" aria-hidden="true" />
                     <Menu.ItemText>{groupLabel[entry.id]()}</Menu.ItemText>
                     <ChevronRight class="ml-auto size-4 opacity-60" aria-hidden="true" />
                   </Menu.TriggerItem>
                   <Portal>
                     <Menu.Positioner>
-                      <Menu.Content class={menuPop}>
+                      <Menu.Content class="{menuPop} workspace-menu-tools">
                         {#each entry.names as name (name)}{@render toolItem(name)}{/each}
                       </Menu.Content>
                     </Menu.Positioner>
@@ -627,6 +627,10 @@
 </div>
 
 <style>
+  /* Zag spaces a menu row apart. In this list the icon and the name stay together on the left. */
+  :global(.workspace-menu-tools [data-part="item"]) {
+    justify-content: flex-start;
+  }
   /* The row under the pointer, a little darker than the quiet gray of the menu. */
   :global([data-scope="menu"][data-part="content"].workspace-menu [data-part="item"][data-highlighted]) {
     background: color-mix(in oklab, currentColor 8%, transparent);
