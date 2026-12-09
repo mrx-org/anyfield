@@ -30,9 +30,7 @@ from pydantic import BaseModel
 from starlette.routing import Route
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-LOGIN_TOOLS = frozenset(
-    {"list_projects", "open_projects", "create_project", "rename_project", "delete_project"}
-)
+LOGIN_TOOLS = frozenset({"list_projects", "open_home", "create_project", "rename_project", "delete_project"})
 
 
 class User(BaseModel):

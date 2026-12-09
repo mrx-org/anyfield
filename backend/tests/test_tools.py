@@ -32,7 +32,7 @@ async def test_management_needs_login(client, as_user):
     with pytest.raises(ToolError, match="Login required"):
         await client.call_tool("list_projects", {})
     with pytest.raises(ToolError, match="Login required"):
-        await client.call_tool("open_projects", {})
+        await client.call_tool("open_home", {})
 
 
 async def test_only_owner_renames_and_deletes_projects(client, as_user):
@@ -79,14 +79,14 @@ async def test_fov_validation_and_conflicts(client, as_user):
         await client.call_tool("move_fov", {"session_key": key, "delta_mm": [1, 0, 0], "expected_rev": 7})
 
 
-async def test_projects_is_an_app(client, as_user):
+async def test_home_is_an_app(client, as_user):
     tools = {t.name: t for t in await client.list_tools()}
-    assert tools["open_projects"].meta["ui"]["resourceUri"] == "ui://anyfield/projects.html"
+    assert tools["open_home"].meta["ui"]["resourceUri"] == "ui://anyfield/home.html"
     resources = {str(r.uri) for r in await client.list_resources()}
-    assert "ui://anyfield/projects.html" in resources
+    assert "ui://anyfield/home.html" in resources
     as_user("alice")
     s = await call(client, "create_project", name="Kopf")
-    r = await call(client, "open_projects")
+    r = await call(client, "open_home")
     assert r["projects"][0]["name"] == "Kopf"
     assert r["projects"][0]["sessions"][0]["key"] == s["key"]
     assert r["projects"][0]["sessions"][0]["web_url"].endswith(f"/s/{s['key']}")

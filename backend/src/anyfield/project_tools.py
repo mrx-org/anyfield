@@ -18,7 +18,7 @@ from .models import Project, Session
 from .projects import Projects, project_summary, session_view
 
 ProjectId = Annotated[str, Field(description="Project id (list_projects)")]
-PROJECTS_APP_URI = "ui://anyfield/projects.html"
+HOME_APP_URI = "ui://anyfield/home.html"
 
 
 def register(
@@ -66,15 +66,16 @@ def register(
         project = await projects.delete_owned(project_id, user.id, lambda p: call_log.delete(p.id))
         return f"Deleted project '{project.name}'."
 
-    @mcp.tool(app=AppConfig(resource_uri=PROJECTS_APP_URI), annotations={"readOnlyHint": True})
-    async def open_projects() -> dict[str, Any]:
-        """Show the logged-in user's projects, each with its sessions (most recently
-        changed first). A project without a session gets one (`default`). Returns
-        that list (`projects`); each session's `web_url` opens it."""
+    @mcp.tool(app=AppConfig(resource_uri=HOME_APP_URI), annotations={"readOnlyHint": True})
+    async def open_home() -> dict[str, Any]:
+        """Show the logged-in user's home: their settings and their projects, each
+        with its sessions (most recently changed first). A project without a session
+        gets one (`default`). Returns that list (`projects`); each session's
+        `web_url` opens it."""
         user = require_user()
         return {"projects": [summary(p) for p in await projects.owned_projects(user.id)]}
 
-    app_html(PROJECTS_APP_URI, "Projects", "projects-app.html")
+    app_html(HOME_APP_URI, "Home", "home-app.html")
 
     # --- Sessions of a project (session key only) -----------------------------
 
