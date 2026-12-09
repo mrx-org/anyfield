@@ -7,7 +7,7 @@
   // a login it stays in this browser. All panels hang on the same Selection. Narrow
   // (phone), the panels are tabs one after the other; the layout stays as it is.
   import { m } from "../../../paraglide/messages.js";
-  import { Tabs } from "@skeletonlabs/skeleton-svelte";
+  import { Dialog, Portal, Tabs } from "@skeletonlabs/skeleton-svelte";
   import {
     createDockview,
     type DockviewApi,
@@ -20,7 +20,8 @@
   import { mount, onDestroy, onMount, unmount } from "svelte";
   import Maximize2 from "@lucide/svelte/icons/maximize-2";
   import Minimize2 from "@lucide/svelte/icons/minimize-2";
-  import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
+  import User from "@lucide/svelte/icons/user";
+  import X from "@lucide/svelte/icons/x";
   import {
     DEFAULT_LAYOUT,
     ensureIds,
@@ -34,13 +35,19 @@
   } from "../../layout";
   import { setWorkspace } from "../../client/transport";
   import { RECO_TOOL } from "../../measure";
+  import Home from "../home/Home.svelte";
   import { activity } from "../../state/activity.svelte";
+  import { LocalSelection } from "../../state/local.svelte";
   import type { Selection } from "../../state/selection";
   import { TOOLS } from "../../tools";
   import type { Layout } from "../../types";
   import DockTab from "./DockTab.svelte";
 
-  let { sel, layout: initial = null }: { sel: Selection; layout?: Layout | null } = $props();
+  let {
+    sel,
+    layout: initial = null,
+    onlogout,
+  }: { sel: Selection; layout?: Layout | null; onlogout?: () => void } = $props();
 
   /** Stored arrangement. Null: the default. Unset until the first read, so dockview
    * does not flash the default and then swap. */
@@ -51,7 +58,10 @@
   let epoch = 0;
   let writing = false;
   const layout = $derived<Layout | null>(ready ? (remote ?? DEFAULT_LAYOUT) : null);
-  const isDefault = $derived(ready && remote === null);
+  let showHome = $state(false);
+  // Home lists projects on its own selection. Opening one uses the workspace's navigate.
+  // svelte-ignore state_referenced_locally
+  const homeSel = new LocalSelection(sel.client);
   const addable = $derived(Object.entries(TOOLS).filter(([, t]) => !t.needsSession || sel.sessionKey));
 
   let host = $state<HTMLDivElement>();
@@ -170,6 +180,16 @@
       }
     }
   }
+
+  $effect(() => {
+    const go = sel.navigate;
+    homeSel.navigate = go
+      ? (key) => {
+          showHome = false;
+          go(key);
+        }
+      : null;
+  });
 
   // With a session: poll the stored layout. Without: the layout this view was opened with.
   $effect(() => {
@@ -333,29 +353,61 @@
         </button>
       {/each}
     </div>
-    {#if ready && !isDefault}
-      <button
-        type="button"
-        class="btn btn-sm hover:preset-tonal text-xs"
-        title={m.workspace_default_layout()}
-        onclick={() => void save(null)}
-      >
-        <RotateCcw class="size-4" aria-hidden="true" /> {m.common_default()}
-      </button>
-    {/if}
     {#if layoutError || sel.error}<span class="truncate text-xs text-error-500">{layoutError || sel.error}</span>{/if}
-    {#if fullscreen.available}
+    <div class="ml-auto flex shrink-0 items-center gap-0.5">
+      {#if fullscreen.available}
+        <button
+          type="button"
+          class="btn-icon btn-icon-sm hover:preset-tonal"
+          aria-label={fullscreen.active ? m.workspace_exit_fullscreen() : m.workspace_fullscreen()}
+          title={fullscreen.active ? m.workspace_exit_fullscreen() : m.workspace_fullscreen()}
+          onclick={toggleFullscreen}
+        >
+          {#if fullscreen.active}<Minimize2 class="size-4" aria-hidden="true" />{:else}<Maximize2 class="size-4" aria-hidden="true" />{/if}
+        </button>
+      {/if}
       <button
         type="button"
-        class="btn-icon btn-icon-sm hover:preset-tonal ml-auto shrink-0"
-        aria-label={fullscreen.active ? m.workspace_exit_fullscreen() : m.workspace_fullscreen()}
-        title={fullscreen.active ? m.workspace_exit_fullscreen() : m.workspace_fullscreen()}
-        onclick={toggleFullscreen}
+        class="btn-icon btn-icon-sm hover:preset-tonal"
+        aria-label={m.workspace_home()}
+        title={m.workspace_home()}
+        aria-haspopup="dialog"
+        onclick={() => (showHome = true)}
       >
-        {#if fullscreen.active}<Minimize2 class="size-4" aria-hidden="true" />{:else}<Maximize2 class="size-4" aria-hidden="true" />{/if}
+        <User class="size-4" aria-hidden="true" />
       </button>
-    {/if}
+    </div>
   </div>
+
+  <!-- Home (open_home): settings and projects, over the workspace -->
+  <Dialog open={showHome} onOpenChange={(e) => (showHome = e.open)}>
+    <Portal>
+      <Dialog.Backdrop class="fixed inset-0 z-[var(--z-popup)] bg-surface-50/50 backdrop-blur-sm dark:bg-surface-950/50" />
+      <Dialog.Positioner class="fixed inset-0 z-[var(--z-popup)] flex items-center justify-center p-4">
+        <Dialog.Content class="card flex max-h-[85vh] w-full max-w-xl flex-col gap-2 overflow-hidden border border-border bg-bg p-3 shadow-overlay">
+          <header class="flex items-center">
+            <Dialog.Title class="text-sm font-semibold">{m.workspace_home()}</Dialog.Title>
+            <Dialog.CloseTrigger class="btn-icon btn-icon-sm hover:preset-tonal ml-auto" aria-label={m.common_close()}>
+              <X class="size-4" aria-hidden="true" />
+            </Dialog.CloseTrigger>
+          </header>
+          {#if showHome}
+            <div class="min-h-0 overflow-auto">
+              <Home
+                sel={homeSel}
+                onlogout={onlogout
+                  ? () => {
+                      showHome = false;
+                      onlogout();
+                    }
+                  : undefined}
+              />
+            </div>
+          {/if}
+        </Dialog.Content>
+      </Dialog.Positioner>
+    </Portal>
+  </Dialog>
 
   <!-- dockview stays mounted while narrow (hidden), so its panels need not be rebuilt -->
   <div class="relative min-h-0 flex-1 {wide ? '' : 'hidden'}">
