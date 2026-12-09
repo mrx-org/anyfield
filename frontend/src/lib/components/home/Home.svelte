@@ -199,7 +199,7 @@
 
 <section class="flex flex-col gap-3">
   <div class="flex items-center gap-2">
-    <span class="font-dongle rounded-full bg-surface-200-800 px-4 py-0.5 text-3xl leading-none text-text">anyfield</span>
+    <span class="pl-2 font-semibold text-text">anyfield</span>
     <div class="ml-auto flex flex-wrap items-center justify-end gap-2 text-muted">
     <label class="flex items-center gap-1" title={m.common_language()}>
       <Languages class="size-4" aria-hidden="true" />
