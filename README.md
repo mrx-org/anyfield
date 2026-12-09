@@ -133,7 +133,7 @@ Der Text ist Markdown und bleibt englisch (Rechtstext, wie in v3):
 | Dateien | `list_user_files`, `create_file_upload_url`, `open_file_upload`, `open_file_list`, `open_file_manager` |
 | FOV-Planer | `set_fov`, `move_fov`, `rotate_fov`, `open_fov_planner`, `open_fov_viewer` |
 | Phantom (BIfTI) | `list_phantom_collections`, `list_phantoms`, `list_phantom_tissues`, `select_phantom`, `set_phantom_property`, `get_phantom_maps`, `get_phantom_zip`, `open_phantom_browser`, `open_nifti_viewer` |
-| Einstellungen | `get_user_settings`, `set_user_settings` (pro Nutzer, siehe unten), `open_theme_editor` (auch Workspace-Panel `theme_editor`) |
+| Einstellungen | `get_user_settings`, `set_user_settings` (pro Nutzer, siehe unten) |
 | Log | `get_session_log`, `log_event`, `open_log_viewer` (siehe oben) |
 | Feedback | `send_feedback`, `open_feedback` (auch Workspace-Panel `feedback`; siehe oben) |
 | Workspace | `open_workspace` (Anordnung im Zustandsfeld `layout`, geändert mit `patch_state`) |
@@ -609,22 +609,8 @@ liest sie. Ohne Login (der geteilte `visitor`) speichert der Server nichts und s
 (`saved: false`, `warning`). Die Website hält die Einstellungen zusätzlich im Browser
 (`localStorage`), also auch ohne Login. Nicht gesetzt (`null`): Sprache des Chats bzw.
 Browsers, sonst Englisch; Hell/Dunkel des Chats bzw. Systems; Chat-Farben an. Umschalten:
-in der Leiste des Workspace (Sprache, Farbschema, Hell/Dunkel/Auto, Chat-Farben).
+im Tool `open_home` (Sprache, Farbschema, Hell/Dunkel/Auto, Chat-Farben).
 Frontend: `src/lib/settings.svelte.ts`. Nicht im Session-Zustand.
-
-**Eigenes Theme** (`theme: "custom"`, Feld `custom_theme`): ein eingebautes Theme als
-Basis (`base`), davon einzelne Werte geändert, `null` heißt wie die Basis. Pro Palette
-(primary … surface) eine Grundfarbe `#rrggbb`; ihre 11 Stufen (50–950) rechnet
-`src/lib/customtheme.ts` in OKLCH aus (die Grundfarbe ist die 500, Chroma nimmt zu den
-Enden ab, Textfarbe je Stufe nach Helligkeit). Dazu Schrift (Systemschriften, eine MCP App
-darf keine Webfonts laden), `text_scaling`, `spacing` (Skeletons `--spacing`: alle Paddings
-und Lücken skalieren mit, gut für eine dichte Oberfläche), Ecken, Rahmenbreite und der
-Schatten über allem, was schwebt (Utility `shadow-overlay` in `app.css`). Light und Dark
-teilen sich die Paletten, wie bei Skeleton. Gesetzt werden die Werte als CSS-Variablen
-inline auf `<html>`. Bearbeitet wird es im Theme-Editor (`open_theme_editor`, Panel
-`theme_editor`): live auf der ganzen Seite, gespeichert kurz nach der letzten Änderung,
-Download und Upload als `theme.json` (dieselbe Form; in einer MCP App lädt der Chat herunter,
-`downloadFile`). Backend: `settings.CustomTheme` prüft dieselben Grenzen.
 
 Rückfragen (Umbenennen, Löschen bestätigen) laufen über einen eigenen Dialog
 (`askConfirm`, `askText` in `src/lib/dialog.svelte.ts`, angezeigt von
