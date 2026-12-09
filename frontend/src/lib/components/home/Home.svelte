@@ -4,6 +4,7 @@
   // that. A session opens when its row is chosen (`navigate` on the website, the
   // host's link in an MCP App). Logout is the website's: only passed in there.
   import Check from "@lucide/svelte/icons/check";
+  import Info from "@lucide/svelte/icons/info";
   import Languages from "@lucide/svelte/icons/languages";
   import LogOut from "@lucide/svelte/icons/log-out";
   import MessageSquare from "@lucide/svelte/icons/message-square";
@@ -21,7 +22,8 @@
   import { untrack } from "svelte";
   import { askConfirm } from "../../dialog.svelte";
   import { formatDateTime, i18n, LOCALE_NAMES, LOCALES, type Locale } from "../../i18n.svelte";
-  import { changePrefs, chatTheme, chooseTheme, CUSTOM, DEFAULT_THEME, mode, prefs, THEMES, type Mode } from "../../settings.svelte";
+  import InfoDialog from "../InfoDialog.svelte";
+  import { changePrefs, chatTheme, DEFAULT_THEME, mode, prefs, THEMES, type Mode, type ThemeName } from "../../settings.svelte";
   import type { Selection } from "../../state/selection";
   import type { ProjectSummary, SessionSummary } from "../../types";
   import { m } from "../../../paraglide/messages.js";
@@ -51,6 +53,7 @@
   });
   const projectsError = $derived(projects === null ? projectsRes.error : null);
   let error = $state<string | null>(null);
+  let showInfo = $state(false);
   /** Project id whose name is being edited, or null. */
   let editing = $state<string | null>(null);
   let draft = $state("");
@@ -195,7 +198,9 @@
 </script>
 
 <section class="flex flex-col gap-3">
-  <div class="flex flex-wrap items-center gap-2 text-muted">
+  <div class="flex items-center gap-2">
+    <span class="font-semibold text-text">anyfield</span>
+    <div class="ml-auto flex flex-wrap items-center justify-end gap-2 text-muted">
     <label class="flex items-center gap-1" title={m.common_language()}>
       <Languages class="size-4" aria-hidden="true" />
       <select
@@ -213,10 +218,9 @@
         class="select w-auto py-0.5 text-xs"
         aria-label={m.settings_theme()}
         value={prefs.settings.theme ?? DEFAULT_THEME}
-        onchange={(e) => chooseTheme(e.currentTarget.value)}
+        onchange={(e) => changePrefs({ theme: e.currentTarget.value as ThemeName })}
       >
         {#each THEMES as t (t)}<option value={t}>{t}</option>{/each}
-        <option value={CUSTOM}>{m.settings_theme_custom()}</option>
       </select>
     </label>
     <button
@@ -238,7 +242,12 @@
     >
       {#if chatTheme()}<MessageSquare class="size-4" aria-hidden="true" />{:else}<MessageSquareOff class="size-4" aria-hidden="true" />{/if}
     </button>
+    <button type="button" class="btn-icon btn-icon-sm hover:preset-tonal" onclick={() => (showInfo = true)} aria-haspopup="dialog" aria-label={m.info_title()} title={m.info_title()}>
+      <Info class="size-4" aria-hidden="true" />
+    </button>
+    </div>
   </div>
+  <InfoDialog bind:open={showInfo} />
   <hr class="border-border" />
   {#if projects === null}
     {#if projectsError}
