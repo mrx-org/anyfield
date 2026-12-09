@@ -19,7 +19,6 @@
   "app_delete": "Supprimer",
   "app_new_name": "Nouveau nom",
   "workspace_add_tool": "Ajouter un outil",
-  "workspace_add": "Ajouter {label}",
   "workspace_home": "Accueil",
   "workspace_fullscreen": "Plein écran",
   "workspace_exit_fullscreen": "Quitter le plein écran",

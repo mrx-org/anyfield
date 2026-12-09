@@ -7,7 +7,7 @@
   // a login it stays in this browser. All panels hang on the same Selection. Narrow
   // (phone), the panels are tabs one after the other; the layout stays as it is.
   import { m } from "../../../paraglide/messages.js";
-  import { Dialog, Portal, Tabs } from "@skeletonlabs/skeleton-svelte";
+  import { Dialog, Menu, Portal, Tabs } from "@skeletonlabs/skeleton-svelte";
   import {
     createDockview,
     type DockviewApi,
@@ -18,8 +18,10 @@
   } from "dockview";
   import "dockview/dist/styles/dockview.css";
   import { mount, onDestroy, onMount, unmount } from "svelte";
+  import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import Maximize2 from "@lucide/svelte/icons/maximize-2";
   import Minimize2 from "@lucide/svelte/icons/minimize-2";
+  import Plus from "@lucide/svelte/icons/plus";
   import User from "@lucide/svelte/icons/user";
   import X from "@lucide/svelte/icons/x";
   import {
@@ -339,20 +341,26 @@
 
 <div class="flex h-full min-h-[32rem] flex-col text-sm text-text">
   <div class="flex items-center gap-2 border-b border-border px-2 py-1">
-    <!-- One button per tool: adds it as a tab of the active area -->
-    <div class="flex min-w-0 items-center gap-0.5 overflow-x-auto" role="toolbar" aria-label={m.workspace_add_tool()}>
-      {#each addable as [name, t] (name)}
-        <button
-          type="button"
-          class="btn-icon btn-icon-sm hover:preset-tonal shrink-0"
-          aria-label={m.workspace_add({ label: t.label() })}
-          title="{m.workspace_add({ label: t.label() })} ({name})"
-          onclick={() => add(name)}
-        >
-          <t.icon class="size-4" aria-hidden="true" />
-        </button>
-      {/each}
-    </div>
+    <!-- Adds a tool as a tab of the active area -->
+    <Menu onSelect={(d) => add(d.value)}>
+      <Menu.Trigger class="btn btn-sm hover:preset-tonal shrink-0 gap-1">
+        <Plus class="size-4" aria-hidden="true" />
+        {m.workspace_add_tool()}
+        <ChevronDown class="size-4 text-muted" aria-hidden="true" />
+      </Menu.Trigger>
+      <Portal>
+        <Menu.Positioner>
+          <Menu.Content class="max-h-80 overflow-y-auto">
+            {#each addable as [name, t] (name)}
+              <Menu.Item value={name} class="flex items-center gap-2">
+                <t.icon class="size-4 shrink-0" aria-hidden="true" />
+                <Menu.ItemText>{t.label()}</Menu.ItemText>
+              </Menu.Item>
+            {/each}
+          </Menu.Content>
+        </Menu.Positioner>
+      </Portal>
+    </Menu>
     {#if layoutError || sel.error}<span class="truncate text-xs text-error-500">{layoutError || sel.error}</span>{/if}
     <div class="ml-auto flex shrink-0 items-center gap-0.5">
       {#if fullscreen.available}
