@@ -11,7 +11,6 @@
   import ToolFrame from "../lib/components/ToolFrame.svelte";
   import Dialogs from "../lib/components/Dialogs.svelte";
   import Paused from "../lib/components/Paused.svelte";
-  import ServerStatus from "../lib/components/ServerStatus.svelte";
   import Toaster from "../lib/components/Toaster.svelte";
   import { SessionStore } from "../lib/state/session.svelte";
   import { bindSession, reportUncaughtErrors } from "../lib/events";
@@ -131,31 +130,17 @@
 <!-- Messages read the locale when called: a new language renders everything anew -->
 {#key i18n.locale}
 <div class="flex h-full flex-col">
-  <header class="flex items-center gap-3 border-b border-border bg-panel px-4 py-2 text-sm">
-    <button class="btn btn-sm px-1 font-semibold hover:preset-tonal" onclick={() => go("/")}>anyfield</button>
-    {#if store && sessionKey}
-      <span class="text-muted">/</span>
-      <span class="truncate">{store.server?.project.name ?? "…"}</span>
-      <span class="text-muted">/</span>
-      {#if store.server}<span class="size-2.5 shrink-0 rounded-full" style="background: {store.server.color}" aria-hidden="true"></span>{/if}
-      <span class="truncate">{store.server?.name ?? "…"}</span>
-    {/if}
-    <div class="ml-auto"><ServerStatus {client} /></div>
-  </header>
-
   {#if sessionKey && store}
-    <!-- The workspace: the session's tools in panels. Home opens from its user button. -->
-    <main class="min-h-0 flex-1 p-1">
-      <ToolFrame name="workspace" class="h-full">
-        {#key store}<Workspace sel={store} onlogout={logout} />{/key}
-      </ToolFrame>
+    <!-- The workspace fills the page. Home, from its user button, is the way back to `/`. -->
+    <main class="min-h-0 flex-1">
+      {#key store}<Workspace sel={store} onlogout={logout} onhome={() => go("/")} />{/key}
     </main>
   {:else}
     <main class="mx-auto flex w-full max-w-xl flex-col items-center gap-2 p-6">
       <h1 class="font-dongle text-center text-8xl leading-none text-text">anyfield</h1>
       <ToolFrame name="home" class="w-full">
         {#if phase === "in"}
-          <Home sel={projectsSel} onlogout={logout} />
+          <Home sel={projectsSel} onlogout={logout} onhome={() => go("/")} />
         {:else}
           <div class="flex min-h-36 items-center justify-center p-6">
             <button

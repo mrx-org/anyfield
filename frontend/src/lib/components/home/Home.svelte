@@ -38,7 +38,7 @@
     children?: Node[];
   }
 
-  let { sel, onlogout }: { sel: Selection; onlogout?: () => void } = $props();
+  let { sel, onlogout, onhome }: { sel: Selection; onlogout?: () => void; onhome?: () => void } = $props();
 
   const projectsRes = $derived(sel.client.projects());
   const projects = $derived(projectsRes.data ?? null);
@@ -198,7 +198,11 @@
 
 <section class="flex flex-col gap-3">
   <div class="flex items-center gap-2">
-    <span class="pl-2 font-semibold text-text">anyfield</span>
+    {#if onhome}
+      <button type="button" class="rounded-base pl-2 text-left font-semibold text-text hover:preset-tonal" onclick={onhome}>anyfield</button>
+    {:else}
+      <span class="pl-2 font-semibold text-text">anyfield</span>
+    {/if}
     <div class="ml-auto flex flex-wrap items-center justify-end gap-2 text-muted">
     <label class="flex items-center gap-1" title={m.common_language()}>
       <Languages class="size-4" aria-hidden="true" />

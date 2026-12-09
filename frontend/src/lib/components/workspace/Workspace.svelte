@@ -52,7 +52,8 @@
     sel,
     layout: initial = null,
     onlogout,
-  }: { sel: Selection; layout?: Layout | null; onlogout?: () => void } = $props();
+    onhome,
+  }: { sel: Selection; layout?: Layout | null; onlogout?: () => void; onhome?: () => void } = $props();
 
   /** Stored arrangement. Null: the default. Unset until the first read, so dockview
    * does not flash the default and then swap. */
@@ -552,9 +553,8 @@
         {m.workspace_home()}
       </button>
       {#if onlogout}
-        <button type="button" class="btn btn-sm hover:preset-tonal gap-1" onclick={onlogout}>
+        <button type="button" class="btn-icon btn-icon-sm hover:preset-tonal" aria-label={m.app_logout()} title={m.app_logout()} onclick={onlogout}>
           <LogOut class="size-4" aria-hidden="true" />
-          {m.app_logout()}
         </button>
       {/if}
     </div>
@@ -576,6 +576,7 @@
             <div class="min-h-0 overflow-auto">
               <Home
                 sel={homeSel}
+                {onhome}
                 onlogout={onlogout
                   ? () => {
                       showHome = false;
