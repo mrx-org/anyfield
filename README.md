@@ -21,10 +21,10 @@ anyfield mit `resource=https://mcp.anyfield.net/mcp`.
 
 | Was | Wie |
 | -- | -- |
-| Projekte auflisten, anlegen, umbenennen, löschen | Login über WorkOS AuthKit (GitHub oder E-Mail). Der Server verlangt ihn erst, wenn eines dieser Tools aufgerufen wird. |
+| Projekte auflisten, anzeigen, anlegen, umbenennen, löschen | Login über WorkOS AuthKit (GitHub oder E-Mail). Der Server verlangt ihn erst, wenn eines dieser Tools aufgerufen wird. |
 | Alle anderen Tools | Ohne Login. Mit Session nur der Session-Key als Tool-Parameter `session_key`: Wer ihn kennt, darf die Session lesen und ändern, ihren Verlauf und die anderen Sessions des Projekts sehen und abzweigen; er lässt sich teilen. |
 
-Web-App: `/` (eigene Projekte mit ihren Sessions), `/s/{key}` (eine Session im Workspace).
+Web-App: `/` zeigt ohne Anmeldung nur den Knopf „Anmelden“. Liegt schon ein Token (oder die Seite kommt vom Login zurück), steht dort „Anmeldung …“, bis `list_projects` antwortet; danach das Tool `open_projects`. `/s/{key}` öffnet die Session ohne Login.
 
 ## Projekte, Sessions, Verlauf
 
@@ -127,7 +127,7 @@ Der Text ist Markdown und bleibt englisch (Rechtstext, wie in v3):
 
 | Tool | Tools |
 | -- | -- |
-| Projekte (Login) | `list_projects`, `create_project`, `rename_project`, `delete_project` |
+| Projekte (Login) | `list_projects`, `open_projects`, `create_project`, `rename_project`, `delete_project` |
 | Sessions, Verlauf | `list_sessions`, `create_session` (abzweigen), `rename_session`, `delete_session`, `get_history`, `undo`, `redo`, `goto_state`, `open_history` |
 | Zustand | `get_state` (`at`: ein früherer Zustand), `patch_state` (JSON Merge Patch), `open_state` (JSON-Editor) |
 | Dateien | `list_user_files`, `create_file_upload_url`, `open_file_upload`, `open_file_list`, `open_file_manager` |
@@ -187,7 +187,9 @@ bei einer Reco Hintergrund und Schädel ab.
 arbeitet es auf der Session; ohne wählt der Nutzer lokal, jede Änderung geht als
 Kontext an das Modell (`updateModelContext`), „In den Chat“ schickt die Auswahl als
 Nachricht. `select_phantom` geht auch ohne Session (prüft nur die Wahl). Die Website
-zeigt unter `/s/{key}` den Workspace der Session (siehe unten).
+zeigt unter `/s/{key}` den Workspace der Session (siehe unten). `open_projects` braucht
+ein Login und keine Session: die Projekte des angemeldeten Nutzers, jede Session mit
+`web_url`. Dieselbe Ansicht hängt die Website auf `/` ein. Sie ist kein Workspace-Panel.
 
 Der Phantom-Browser hat zwei Reiter: **Katalog** (bifti-Registry) und **CAS**, die
 Dateiliste (`file_list`, siehe Datei-Tools) fest im Modus BIfTI, ohne Download; ein Klick
