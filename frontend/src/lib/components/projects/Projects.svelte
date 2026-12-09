@@ -11,6 +11,7 @@
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import X from "@lucide/svelte/icons/x";
   import { TreeView, createTreeViewCollection } from "@skeletonlabs/skeleton-svelte";
+  import { untrack } from "svelte";
   import { askConfirm } from "../../dialog.svelte";
   import { formatDateTime } from "../../i18n.svelte";
   import type { Selection } from "../../state/selection";
@@ -32,6 +33,14 @@
 
   const projectsRes = $derived(sel.client.projects());
   const projects = $derived(projectsRes.data ?? null);
+  // Shown at once from the cache, then loaded again. A new project opens its own
+  // page; the browser's back button returns here, so this view must ask again.
+  $effect(() => {
+    const listed = projectsRes;
+    untrack(() => {
+      if (!listed.refreshing) void listed.refresh(false);
+    });
+  });
   const projectsError = $derived(projects === null ? projectsRes.error : null);
   let error = $state<string | null>(null);
   /** Project id whose name is being edited, or null. */
@@ -120,6 +129,8 @@
   async function create() {
     const session = await run(() => sel.client.createProject(`${m.app_new_project()} ${formatDateTime(new Date())}`));
     if (!session) return;
+    // Past a list load that started before this project existed
+    void projectsRes.refresh(true);
     if (sel.navigate) sel.navigate(session.key);
     else if (sel.client.openLink) await sel.client.openLink(session.web_url);
     else location.assign(session.web_url);
