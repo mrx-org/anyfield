@@ -136,7 +136,7 @@ Der Text ist Markdown und bleibt englisch (Rechtstext, wie in v3):
 | Einstellungen | `get_user_settings`, `set_user_settings` (pro Nutzer, siehe unten) |
 | Log | `get_session_log`, `log_event`, `open_log_viewer` (siehe oben) |
 | Feedback | `send_feedback`, `open_feedback` (auch Workspace-Panel `feedback`; siehe oben) |
-| Workspace | `open_workspace` (Anordnung im Zustandsfeld `layout`, geändert mit `patch_state`) |
+| Workspace | `open_workspace`, `get_layout`, `set_layout` (Anordnung pro Nutzer und Session, nicht im Zustand) |
 | Messen | `run_measurement`, `get_measurement`, `list_measurements`, `cancel_measurement`, `apply_measurement_protocol`, `open_scanner`, `open_scanner_config` (siehe unten) |
 | Sequenz | `list_sequence_sources`, `get_default_sequence_sources`, `list_sequences`, `get_sequence_params`, `get_sequence_code`, `select_sequence`, `open_sequence_browser`, `open_protocol` (alles vom Gateway, siehe unten) |
 
@@ -150,7 +150,6 @@ Der Session-Zustand ist ein kleines JSON nur mit der Auswahl, keine Daten:
   "fov": { "center_mm": [0, 0, 10], "rotation_deg": [0, 0, 20], "size_mm": [220, 220, 60] },
   "matrix": [128, 128, 1],
   "sequence": { "source": "anyseq", "type": "py", "url": "https://…/gre_seq.py", "name": "gre_seq.py", "func": "seq_gre", "params": { "TE": 0.005 } },
-  "layout": null,
   "scanner": {
     "config": { "name": "Simulation", "mode": "simulate" },
     "configs": { "Dry-Run": { "mode": "dry_run" }, "Simulation": { "mode": "simulate" } }
@@ -322,9 +321,12 @@ Testserver und die Tests nehmen einen asyncio-Task (`runner.TaskRunner`).
 Der **Workspace** (`workspace`, `open_workspace`) zeigt mehrere Tools in Panels
 ([dockview](https://dockview.dev)): als Reiter gestapelt, nebeneinander oder
 untereinander. Der Nutzer zieht Reiter und Trennlinien, schließt Panels und fügt Tools
-hinzu; die Anordnung steht im Zustand unter `layout` (`null`: die Standard-Anordnung,
-Phantom- und Sequenz-Browser links, visueller FOV-Planer, rechts FOV-Planer und Protokoll). Die KI setzt sie
-mit `patch_state`, etwa um ein Ergebnis mit passenden Tools zu zeigen:
+hinzu. Die Anordnung gehört dem angemeldeten Nutzer und dieser Session
+(`w:<user>:<session>`, `get_layout` / `set_layout`), nicht dem Session-Zustand: Undo,
+Redo und `goto_state` verschieben keine Panels. `null` ist die Standard-Anordnung
+(Phantom- und Sequenz-Browser links, visueller FOV-Planer, rechts FOV-Planer und Protokoll).
+Die KI setzt sie mit `set_layout` oder übergibt sie an `open_workspace` (dann wird sie
+gespeichert und der Workspace geöffnet), etwa um ein Ergebnis mit passenden Tools zu zeigen:
 
 ```json
 "layout": { "root": { "split": "row", "sizes": [0.3, 0.7], "children": [
@@ -338,11 +340,16 @@ Ein Knoten ist ein Split (`split`: `row` nebeneinander, `column` untereinander;
 ist ein Tool (Name ohne `open_`) mit den Optionen seines `open_*`-Tools; alle Panels
 hängen an derselben Auswahl. Der Server prüft Tools und Optionen, vergibt fehlende `id`s,
 normiert `sizes` und fasst einen Split in einem Split derselben Richtung zusammen
-(`layout.py`). `{"root": null}` ist ein leerer Workspace. Die Seite schickt das Layout,
-wenn das Ziehen fertig ist; ein anderswo geändertes Layout baut die Panels neu auf. Schmal
-(Handy) zeigt der Workspace die Panels als Reiter, ohne das Layout zu ändern. Im Chat
-bietet er Vollbild an, wo der Host es kann. Die Workspace-App enthält alle Tools und ist
-die größte App (etwa 1,2 MB gzip); die einzelnen Apps importieren nur ihr Tool.
+(`layout.py`). `{"root": null}` ist ein leerer Workspace, `null` die Standard-Anordnung.
+Ohne Anmeldung speichert der Server nichts (`saved: false`); die Website behält die
+Anordnung dann nur in diesem Browser. Ohne Session ist ein mitgegebenes Layout nur die
+Startansicht (sie kommt neben dem Zustand zurück) und wird nicht gespeichert. Zwei Leute
+mit demselben Session-Link haben jeder ihre eigene Anordnung. Die Seite schickt das Layout,
+wenn das Ziehen fertig ist, und fragt es regelmäßig neu ab; ein anderswo geändertes Layout
+baut die Panels neu auf. Schmal (Handy) zeigt der Workspace die Panels als Reiter, ohne das
+Layout zu ändern. Im Chat bietet er Vollbild an, wo der Host es kann. Die Workspace-App
+enthält alle Tools und ist die größte App (etwa 1,2 MB gzip); die einzelnen Apps importieren
+nur ihr Tool.
 
 Ein Tool öffnet ein anderes über `Transport.openTool(tool, options)` (bzw.
 `client.openTool`): Im Workspace (Website, Workspace-App) kommt ein Panel dieses Tools
@@ -657,6 +664,11 @@ v3 → v4: Im Layout heißt `phantom_preview` jetzt `nifti_viewer`. Der Schritt 
 Zustand und steht darum auch in `STATE_STEPS`: Die Knoten des Verlaufs (`n:…`, unveränderlich,
 über ihren Hash adressiert) werden nicht umgeschrieben, sondern beim Lesen migriert
 (`migrate_node_json`, Undo, Redo, `goto_state`).
+
+v5 → v6: `layout` entfällt aus dem Zustand. Die Anordnung liegt pro Nutzer und Session
+unter `w:<user>:<session>`. Alte Layouts im Zustand werden verworfen (danach gilt die
+Standard-Anordnung), weil sie keinem einzelnen Nutzer gehörten. Der Schritt steht auch
+in `STATE_STEPS`, damit Verlaufsknoten das Feld beim Lesen verlieren.
 
 Beim Start jedes Containers (`modal_app.web`) schreibt `migrate_modal_store` alle
 Sessions in Dict und Volume auf die aktuelle Version um. Ein Marker im Dict
