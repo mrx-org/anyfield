@@ -362,11 +362,6 @@ mit denselben Optionen nach vorn, sonst wird es als Reiter im aktiven Bereich ei
 Eine einzelne MCP App ohne Workspace bittet stattdessen die KI im Chat darum („Open the
 <tool> tool: call open_<tool> with {…}“, mit dem Session-Key).
 
-Tools lassen sich verschachteln: Der Phantom-Browser enthält den NIfTI-Viewer mit dem
-Phantom (`open_nifti_viewer`) zum Aufklappen. Zugeklappt (Standard, pro Gerät) wird sie nicht
-gerendert und lädt keine Karten; so lässt sich das Phantom einer Session z. B. vom Handy
-aus wechseln, ohne es dort zu laden.
-
 Der **NIfTI-Viewer** (`nifti_viewer`, `open_nifti_viewer`, bis Schema 3 „Phantom-Vorschau“
 `phantom_preview`) ist derselbe Viewer wie der visuelle FOV-Planer, ohne FOV-Box und mit
 einer Auswahl statt des festen Phantoms: Sein Titel ist ein Dropdown mit dem Phantom der
@@ -401,8 +396,8 @@ Exchange bei AuthKit), ohne Login als `visitor`. Die Karten (PD, T1, T2, T2′, 
 B1±; über die Gewebe kombiniert) sind NIfTIs unter `<gateway>/files/<hash>`, die Browser
 und MCP Apps ohne Login laden. Mit `fov` und `matrix` liefert `get_phantom_maps` die
 Karten auf dem geplanten Scan-Raster (Reslicing); das FOV wird dafür aus dem
-Scanner-Rahmen der Karten in den RAS+-Rahmen des Phantoms zurückgedreht. Der FOV-Planer
-zeigt so die Vorschau im FOV.
+Scanner-Rahmen der Karten in den RAS+-Rahmen des Phantoms zurückgedreht. Der NIfTI-Viewer
+mit `grid: "fov"` zeigt das Phantom so.
 
 `get_phantom_zip` liefert das Phantom selbst als bifti-`.zip` mit allen Geweben, auf
 seinem `reslice_to`-Raster, falls es eines hat (`bifti_get_phantom` mit `reslice: true`,
@@ -416,23 +411,21 @@ Kanalmittels; im NIfTI-Kopf als Fenster das 2./98. Perzentil, wo Gewebe ist (der
 nimmt sein eigenes, siehe oben). Das Ergebnis geht als NIfTI im
 Speicher (Scanner-Rahmen, wie die Karten) an den Viewer. Ein Gewebe-Klick braucht so
 keinen Gateway-Aufruf. Wo kein Worker startet (Sandbox), rechnet die Seite selbst.
-NIfTI-Viewer und visueller FOV-Planer nutzen das; die Vorschau auf dem FOV-Raster
-(FOV-Planer) lässt weiter das Gateway reslicen (`get_phantom_maps` mit `fov`).
+NIfTI-Viewer und visueller FOV-Planer nutzen das. Auf dem geplanten Scan-Raster
+(`grid: "fov"`) resliced weiter das Gateway (`get_phantom_maps` mit `fov`).
 
 Den bifti-Leser liefert das npm-Paket `@mrx-org/bifti` (Quelle: `typescript/` in
 bifti-phantoms).
 
 FOV-Planung sind zwei Tools: der **FOV-Planer** (`fov_planner`) mit Slidern für Position,
-Rotation, Größe und Matrix (eine Affine mit Raster) und oben, zum Aufklappen, der
-Phantom-Vorschau auf diesem Raster („Vorschau - Resampled“, der NIfTI-Viewer mit `grid: "fov"`); und der **visuelle
+Rotation, Größe und Matrix (eine Affine mit Raster) und der **visuelle
 FOV-Planer** (`fov_viewer`, `open_fov_viewer`), das Phantom mit der FOV-Box, breit im
 2×2-Raster oder einer Ebene. Beide nutzen denselben Viewer-Baustein wie der NIfTI-Viewer:
 den Viewer-Kern `VolumeViewer` (NiiVue, ein Volumen aus einer URL oder im Speicher,
 Ansicht, Histogramm mit Fensterung, FOV-Box). Über dem Bild wählt ein Dropdown die
 Ansicht: 2×2 (Standard) oder eine Ebene. Unter 480 px Breite ist 2×2 darin gesperrt und
 eine Ebene zu sehen (wird es wieder breit, kommt 2×2 zurück). Als Panel füllt die Ansicht
-die Höhe, NiiVue passt das Bild ein (kein Scrollen); aufgeklappt in einem anderen Tool
-(Phantom-Browser, FOV-Planer) ist sie quadratisch. NiiVue hält Drag-Events auf seinem
+die Höhe, NiiVue passt das Bild ein (kein Scrollen). NiiVue hält Drag-Events auf seinem
 Canvas an; damit ein Tab auch über dem Bild auf die Ablagezonen des Workspace fällt, lässt
 der Canvas den Zeiger durch, solange gezogen wird.
 
