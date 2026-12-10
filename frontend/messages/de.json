@@ -255,7 +255,7 @@
   "feedback_mood_3": "Geht so",
   "feedback_mood_4": "Gut",
   "feedback_mood_5": "Super",
-  "feedback_privacy": "Mitgesendet werden dein Login (oder „visitor“), von wo du sendest und, bei offener Session, ihr Zustand, ihre letzten Schritte und Fehler. Wird nur zur Verbesserung von anyfield genutzt; hier lässt es sich nicht wieder abrufen.",
+  "feedback_privacy": "Mitgesendet werden dein Login, von wo du sendest und, bei offener Session, ihr Zustand, ihre letzten Schritte und Fehler. Wird nur zur Verbesserung von anyfield genutzt; hier lässt es sich nicht wieder abrufen.",
   "feedback_send": "Senden",
   "feedback_thanks": "Danke für dein Feedback!",
   "feedback_another": "Weiteres Feedback senden",

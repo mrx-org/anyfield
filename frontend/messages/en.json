@@ -255,7 +255,7 @@
   "feedback_mood_3": "Okay",
   "feedback_mood_4": "Good",
   "feedback_mood_5": "Great",
-  "feedback_privacy": "Sent along: your login (or “visitor”), where you send this from and, with an open session, its state, its last steps and errors. Used only to improve anyfield; you cannot read it back here.",
+  "feedback_privacy": "Sent along: your login, where you send this from and, with an open session, its state, its last steps and errors. Used only to improve anyfield; you cannot read it back here.",
   "feedback_send": "Send",
   "feedback_thanks": "Thank you for your feedback!",
   "feedback_another": "Send more feedback",

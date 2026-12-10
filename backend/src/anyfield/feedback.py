@@ -5,7 +5,7 @@ Each feedback is one JSON file, written once and never changed or read by anyfie
 `<root>/<YYYY-MM>/<time>-<id>.json` on the state Volume (`/state/feedback`). Nobody
 sees feedback in anyfield, not even their own; the team fetches the files from the
 Volume (`modal volume get anyfield-state feedback`). Who sent it is the login (user
-id, email), else `visitor` - all users without a login share that name.
+id, email).
 
 The snapshot: the session (key, name, project), its state, the last steps of its
 history (what changed, by whom, when; no states) and its last errors from the call
@@ -29,7 +29,7 @@ from fastmcp.apps.config import AppConfig
 from pydantic import Field
 
 from .args import OptionalSessionKey
-from .auth import current_user
+from .auth import require_user
 from .calllog import CallLog, matches
 from .models import Project, Session
 from .projects import Projects, current_actor
@@ -171,11 +171,11 @@ def register(
         sender neither) can read it back in anyfield. An AI may send what the user asks
         it to, or its own observations about anyfield's tools.
 
-        Sent along: the login (or `visitor`), the client (as in the history) and, with a
+        Sent along: the login, the client (as in the history) and, with a
         session, its name and state, its last steps (what changed, no states) and its
         last errors. Returns the feedback's `id`."""
-        user = current_user()
-        who = {"id": user.id, "login": user.login} if user else {"id": "visitor", "login": None}
+        user = require_user()
+        who = {"id": user.id, "login": user.login}
         snap = None
         if session_key:
             session = await projects.session(session_key)

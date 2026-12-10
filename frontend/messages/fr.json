@@ -255,7 +255,7 @@
   "feedback_mood_3": "Moyen",
   "feedback_mood_4": "Bien",
   "feedback_mood_5": "Super",
-  "feedback_privacy": "Envoyés aussi : ton identifiant (ou « visitor »), d’où tu envoies et, avec une session ouverte, son état, ses dernières étapes et erreurs. Utilisé uniquement pour améliorer anyfield ; impossible de le relire ici.",
+  "feedback_privacy": "Envoyés aussi : ton identifiant, d’où tu envoies et, avec une session ouverte, son état, ses dernières étapes et erreurs. Utilisé uniquement pour améliorer anyfield ; impossible de le relire ici.",
   "feedback_send": "Envoyer",
   "feedback_thanks": "Merci pour ton retour !",
   "feedback_another": "Envoyer un autre retour",

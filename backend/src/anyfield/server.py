@@ -37,7 +37,7 @@ from . import fov as fov_ops
 from . import layout as layout_ops
 from . import settings as user_settings
 from .args import ExpectedRev, OptionalSessionKey, SessionKey, Vec3Arg
-from .auth import AuthProvider, current_user, make_login_on_demand
+from .auth import AuthProvider, current_user
 from .cache import FreshnessMiddleware
 from .calllog import KV, CallLog, CallLogMiddleware, MemoryKV
 from .file_tools import UserFiles
@@ -536,10 +536,8 @@ def app_html(mcp: FastMCP, uri: str, name: str, file: str, base_url: str, static
 
 
 def http_app(mcp: FastMCP):
-    """ASGI app: `/mcp` (login on demand), OAuth routes, web app."""
+    """ASGI app: `/mcp` (a login for every request), OAuth routes, web app."""
     app = mcp.http_app(path="/mcp", stateless_http=True, middleware=_middleware())
-    if mcp.auth is not None:
-        make_login_on_demand(app, "/mcp")
     static_dir = getattr(mcp, "_anyfield_static_dir", None)
     if static_dir and (static_dir / "assets").exists():
         app.routes.append(Mount("/assets", ImmutableFiles(directory=static_dir / "assets")))

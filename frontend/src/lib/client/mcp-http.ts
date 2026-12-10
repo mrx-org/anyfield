@@ -30,11 +30,13 @@ export class LoginRedirect extends Error {
 }
 
 /**
- * Web app: MCP over HTTP to `/mcp`. Session tools go out without a token.
- * The first call of a login tool gets a 401; the SDK then runs the OAuth flow
- * (dynamic client registration at AuthKit, PKCE) and the page goes to the
- * login and back. Access tokens live 5 min: `offline_access` gets a refresh
- * token, so the SDK renews them instead of sending the user to log in again.
+ * Web app: MCP over HTTP to `/mcp`, which needs a login for every request.
+ * Without a token the first request gets a 401; the SDK then runs the OAuth
+ * flow (dynamic client registration at AuthKit, PKCE) and the page goes to the
+ * login and back (`ensureLogin`). Access tokens live 5 min: `offline_access`
+ * gets a refresh token, so the SDK renews them instead of sending the user to
+ * log in again. The local test server runs without OAuth: there every call
+ * passes without a token.
  */
 export class McpHttpTransport implements Transport {
   private client: Client | null = null;
@@ -60,8 +62,8 @@ export class McpHttpTransport implements Transport {
   }
 
   async callToolMeta(name: string, args: Record<string, unknown>, meta: Record<string, unknown> = {}): Promise<ToolAnswer> {
-    const client = await this.connect();
     try {
+      const client = await this.connect();
       // Who calls, for the history and the log (the server forgets `initialize` between requests)
       const result = (await client.callTool({
         name,
@@ -69,6 +71,17 @@ export class McpHttpTransport implements Transport {
         _meta: { ...callMeta("anyfield-web", this.context), ...meta },
       })) as Parameters<typeof unwrapResult>[1];
       return { value: unwrapResult(name, result), meta: resultMeta(result) };
+    } catch (e) {
+      if (e instanceof UnauthorizedError) throw new LoginRedirect();
+      throw e;
+    }
+  }
+
+  /** Connect, logging in first if needed: then the browser leaves for the login
+   * (`LoginRedirect`) and comes back to this page. */
+  async ensureLogin(): Promise<void> {
+    try {
+      await this.connect();
     } catch (e) {
       if (e instanceof UnauthorizedError) throw new LoginRedirect();
       throw e;

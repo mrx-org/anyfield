@@ -29,11 +29,11 @@ async def call(c, tool, **args):
 
 
 async def test_feedback_without_session(fb_client, box, as_user):
-    as_user(None)
+    as_user("alice")
     r = await call(fb_client, "send_feedback", text="Mehr Phantome bitte", mood=4)
     assert r == {"id": box.entries[0]["id"], "received": True}
     e = box.entries[0]
-    assert (e["text"], e["mood"], e["user"]) == ("Mehr Phantome bitte", 4, {"id": "visitor", "login": None})
+    assert (e["text"], e["mood"], e["user"]) == ("Mehr Phantome bitte", 4, {"id": "alice", "login": "alice"})
     assert e["actor"] and "snapshot" not in e
 
 
@@ -65,7 +65,8 @@ async def test_feedback_is_checked(fb_client, box):
     assert box.entries == []
 
 
-async def test_long_context_is_cut(fb_client, box):
+async def test_long_context_is_cut(fb_client, box, as_user):
+    as_user("alice")
     await call(fb_client, "send_feedback", text="x", context={"a": "y" * 10000})
     c = box.entries[0]["context"]
     assert isinstance(c, str) and len(c) == feedback.MAX_CONTEXT + 1

@@ -1,4 +1,4 @@
-"""Login on demand on /mcp: only session management asks for a token."""
+"""A login for every request to /mcp; the pages stay open."""
 
 import json
 
@@ -41,17 +41,20 @@ def call(http, tool, token=None, **args):
     return rpc(http, "tools/call", {"name": tool, "arguments": args}, token)
 
 
-def test_anonymous_can_list_tools(http):
-    r, msg = rpc(http, "tools/list")
-    assert r.status_code == 200
-    assert "list_projects" in {t["name"] for t in msg["result"]["tools"]}
-
-
-def test_management_without_token_gets_oauth_challenge(http):
-    for tool in ("list_projects", "open_home"):
-        r, _ = call(http, tool)
+def test_without_token_everything_gets_the_oauth_challenge(http):
+    for r, _ in (
+        rpc(http, "tools/list"),
+        call(http, "list_projects"),
+        call(http, "get_state", session_key="x"),
+    ):
         assert r.status_code == 401
         assert r.headers["www-authenticate"].startswith("Bearer")
+
+
+def test_with_token_tools_are_listed(http):
+    r, msg = rpc(http, "tools/list", token=TOKEN)
+    assert r.status_code == 200
+    assert "list_projects" in {t["name"] for t in msg["result"]["tools"]}
 
 
 def test_invalid_token_is_rejected(http):
@@ -59,10 +62,12 @@ def test_invalid_token_is_rejected(http):
     assert r.status_code == 401
 
 
-def test_key_tools_work_anonymously(http):
+def test_a_session_needs_its_key_and_a_login(http):
     _, created = call(http, "create_project", token=TOKEN, name="geteilt")
     key = created["result"]["structuredContent"]["key"]
-    r, moved = call(http, "move_fov", session_key=key, delta_mm=[0, 0, 5])
+    r, _ = call(http, "move_fov", session_key=key, delta_mm=[0, 0, 5])
+    assert r.status_code == 401
+    r, moved = call(http, "move_fov", token=TOKEN, session_key=key, delta_mm=[0, 0, 5])
     assert r.status_code == 200 and not moved["result"].get("isError")
     assert moved["result"]["structuredContent"]["fov"]["center_mm"] == [0, 0, 5]
     _, listed = call(http, "list_projects", token=TOKEN)
@@ -104,7 +109,7 @@ def test_authkit_provider_wiring():
         r, _ = call(c, "create_project")
         assert r.status_code == 401 and "resource_metadata" in r.headers["www-authenticate"]
         r, _ = rpc(c, "tools/list")
-        assert r.status_code == 200
+        assert r.status_code == 401
 
 
 def test_alias_host_redirects_pages_to_base_url():
