@@ -21,10 +21,11 @@ anyfield mit `resource=https://mcp.anyfield.net/mcp`.
 
 | Was | Wie |
 | -- | -- |
-| Projekte auflisten, anzeigen, anlegen, umbenennen, löschen | Login über WorkOS AuthKit (GitHub oder E-Mail). Der Server verlangt ihn erst, wenn eines dieser Tools aufgerufen wird. |
-| Alle anderen Tools | Ohne Login. Mit Session nur der Session-Key als Tool-Parameter `session_key`: Wer ihn kennt, darf die Session lesen und ändern, ihren Verlauf und die anderen Sessions des Projekts sehen und abzweigen; er lässt sich teilen. |
+| Alles unter `/mcp` | Login über WorkOS AuthKit (GitHub oder E-Mail), für jede Anfrage. Ohne gültigen Token antwortet der Server mit 401, und der MCP-Client (Claude, die Website) startet OAuth. |
+| Projekte auflisten, anzeigen, anlegen, umbenennen, löschen | Nur die eigenen. |
+| Alle anderen Tools | Mit Session der Session-Key als Tool-Parameter `session_key`: Wer ihn kennt und angemeldet ist, darf die Session lesen und ändern, ihren Verlauf und die anderen Sessions des Projekts sehen und abzweigen; er lässt sich teilen. |
 
-Web-App: `/` zeigt das Wort anyfield und darunter den Rahmen von `open_home`. Ohne Anmeldung ist darin nur der Knopf „Anmelden“, zentriert. Liegt schon ein Token (oder die Seite kommt vom Login zurück), steht dort „Anmeldung …“, bis `list_projects` antwortet; danach das Tool selbst (Einstellungen und Projekte). `/s/{key}` öffnet die Session ohne Login, ohne Kopfzeile und ohne Rahmen um den Workspace. „anyfield“ im Home geht zurück zu `/`.
+Web-App: `/` zeigt das Wort anyfield und darunter den Rahmen von `open_home`. Ohne Anmeldung sind darin nur der Knopf „Anmelden“ und daneben der Info-Knopf (Impressum, Datenschutz, Lizenzen; ohne Login erreichbar, der Text liegt im Frontend). Liegt schon ein Token (oder die Seite kommt vom Login zurück), steht dort „Anmeldung …“, bis `list_projects` antwortet; danach das Tool selbst (Einstellungen und Projekte). `/s/{key}` öffnet die Session ohne Kopfzeile und ohne Rahmen um den Workspace; ohne Token schickt die Seite den Browser erst zu WorkOS und kommt danach auf denselben Link zurück. Die Seiten selbst (`/`, `/s/{key}`, `/assets`) sind ohne Login abrufbar, sie enthalten keine Daten. „anyfield“ im Home geht zurück zu `/`.
 
 ## Projekte, Sessions, Verlauf
 
@@ -93,7 +94,7 @@ Verlauf), `app` und `instance` (welche anyfield-App, welche Seite), `ms`, `rev`,
 
 Nutzer:innen (Workspace-Panel und MCP App `open_feedback`) und KIs
 (`send_feedback`) schicken dem Team einen Freitext und optional eine Stimmung (1–5).
-Mitgesendet werden der Login (WorkOS-ID und E-Mail, ohne Login `visitor`), der Client
+Mitgesendet werden der Login (WorkOS-ID und E-Mail), der Client
 (wie im Verlauf) und bei einer Session ein Snapshot: Key, Name, Projekt, Zustand, die
 letzten 10 Schritte des Verlaufs (nur geänderte Keys, Akteur, Zeit) und die letzten
 5 Fehler aus dem Log (ohne Stack), gekürzt auf 20 000 Zeichen. Ohne Session schickt die
@@ -106,8 +107,6 @@ kein Tool zum Lesen, auch nicht für die eigenen Einträge. Abholen:
 ```sh
 modal volume get anyfield-state feedback ./feedback
 ```
-
-Ohne Login ist jeder `visitor`: Feedback ist dann anonym und nicht begrenzt (MRX-90).
 
 ## Info, Impressum, Lizenzen
 
@@ -348,8 +347,7 @@ ist ein Tool (Name ohne `open_`) mit den Optionen seines `open_*`-Tools; alle Pa
 hängen an derselben Auswahl. Der Server prüft Tools und Optionen, vergibt fehlende `id`s,
 normiert `sizes` und fasst einen Split in einem Split derselben Richtung zusammen
 (`layout.py`). `{"root": null}` ist ein leerer Workspace, `null` die Standard-Anordnung.
-Ohne Anmeldung speichert der Server nichts (`saved: false`); die Website behält die
-Anordnung dann nur in diesem Browser. Ohne Session ist ein mitgegebenes Layout nur die
+Ohne Session ist ein mitgegebenes Layout nur die
 Startansicht (sie kommt neben dem Zustand zurück) und wird nicht gespeichert. Zwei Leute
 mit demselben Session-Link haben jeder ihre eigene Anordnung. Die Seite schickt das Layout,
 wenn das Ziehen fertig ist, und fragt es regelmäßig neu ab; ein anderswo geändertes Layout
@@ -394,7 +392,7 @@ Query-Parameter zu Tool-Argumenten, z. B.
 anyfield hält keine Phantomdaten. Katalog und Karten liefern die bifti-Tools des
 MRX-Gateways (`bifti_list_collections`, `bifti_list_phantoms`,
 `bifti_get_property_maps`). Gateway-Aufrufe laufen mit Login als der Nutzer (Token
-Exchange bei AuthKit); ohne Login gibt es keine Gateway-Aufrufe. Die Karten (PD, T1, T2, T2′, ADC, dB0,
+Exchange bei AuthKit). Die Karten (PD, T1, T2, T2′, ADC, dB0,
 B1±; über die Gewebe kombiniert) sind NIfTIs unter `<gateway>/files/<hash>`, die Browser
 und MCP Apps ohne Login laden. Mit `fov` und `matrix` liefert `get_phantom_maps` die
 Karten auf dem geplanten Scan-Raster (Reslicing); das FOV wird dafür aus dem
@@ -495,7 +493,7 @@ die Dateien nach `tmp` zurück (`files_remove_project`). Beim ersten Zugriff auf
 je Container gleicht anyfield den Ordner im Hintergrund mit allen Zuständen ab (auch für
 Projekte von vor den Ordnern). Ein Fehler des Gateways hält keine Änderung auf; was das CAS
 nicht mehr hat, bleibt draußen. Mitarbeiter einer geteilten Session verlinken in ihre
-eigenen Projekt-Ordner. Ohne Login gibt es keine Dateien am Gateway.
+eigenen Projekt-Ordner.
 
 ## Aufbau
 
@@ -631,9 +629,8 @@ Standard `cerberus`), Hell/Dunkel (`light`, `dark`, `auto`) und `chat_theme`: ob
 im Chat die Farben des Chats übernehmen, wo er welche schickt (sonst gilt das Farbschema,
 mit eigenem Hintergrund). Sie gelten auf der Website und in jeder MCP App; die KI ändert
 sie mit `set_user_settings` (z. B. auf die Sprache des Gesprächs), `get_user_settings`
-liest sie. Ohne Login speichert der Server nichts und sagt das
-(`saved: false`, `warning`). Die Website hält die Einstellungen zusätzlich im Browser
-(`localStorage`), also auch ohne Login. Nicht gesetzt (`null`): Sprache des Chats bzw.
+liest sie. Die Website hält die Einstellungen zusätzlich im Browser (`localStorage`):
+so gelten sie schon auf der Login-Seite, die des Nutzers kommen nach der Anmeldung dazu. Nicht gesetzt (`null`): Sprache des Chats bzw.
 Browsers, sonst Englisch; Hell/Dunkel des Chats bzw. Systems; Chat-Farben an. Umschalten:
 im Tool `open_home` (Sprache, Farbschema, Hell/Dunkel/Auto, Chat-Farben).
 Frontend: `src/lib/settings.svelte.ts`. Nicht im Session-Zustand.
