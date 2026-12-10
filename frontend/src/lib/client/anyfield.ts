@@ -1,7 +1,7 @@
 import { phantomArgs, phantomKey } from "../phantom";
 import { isCasSequence, sequenceArgs } from "../sequence";
 import type { FileMode } from "../files";
-import type { AppliedProtocol, CasSequenceFunctions, ExportedProtocol, MeasurementList, MeasurementResult, State, FovChange, History, Layout, LogEntry, LogEvent, PhantomChoice, PhantomCollection, PhantomMaps, PhantomTree, PhantomZip, ProjectSummary, ScanGrid, SeqSource, SequenceChoice, SequenceCode, SequenceListing, SequenceParams, SequenceSources, SequenceSourcesText, Session, SessionLog, SessionLogQuery, StatePatch, Vec3, FileAction, FolderListing } from "../types";
+import type { AppliedProtocol, CasSequenceFunctions, MeasurementList, MeasurementResult, State, FovChange, History, Layout, LogEntry, LogEvent, PhantomChoice, PhantomCollection, PhantomMaps, PhantomTree, PhantomZip, ProjectSummary, ScanGrid, SeqSource, SequenceChoice, SequenceCode, SequenceListing, SequenceParams, SequenceSources, SequenceSourcesText, Session, SessionLog, SessionLogQuery, StatePatch, Vec3, FileAction, FolderListing } from "../types";
 import type { UserSettings } from "../settings.svelte";
 import { DAY, Resource, type Loaded, type Policy } from "../state/resource.svelte";
 import { ServerStatus, type StatusAnswer } from "../state/status.svelte";
@@ -253,13 +253,6 @@ export class AnyfieldClient {
     this.resource<SequenceCode>("get_sequence_code", { source, name, pinned }, PINNED, {
       key: `get_sequence_code:${JSON.stringify([pinned, name])}`,
     }).value();
-  /** The sequence with its parameters as a protocol script, stored in the CAS
-   * (export_protocol). With a session: the session's sequence and choices. */
-  exportProtocol = (sessionKey: string | null, s: SequenceChoice) =>
-    this.call<ExportedProtocol>(
-      "export_protocol",
-      sessionKey ? { session_key: sessionKey } : { ...sequenceArgs(s), params: s.params ?? {} },
-    );
   /** The functions of a .py or .ipynb file in the CAS. */
   listCasSequenceFunctions = (sha256: string) =>
     this.resource<CasSequenceFunctions>("list_sequences", { sha256 }, PINNED).value();
