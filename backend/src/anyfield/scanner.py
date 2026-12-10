@@ -9,7 +9,7 @@ from typing import Any
 from fastmcp.exceptions import ToolError
 from pydantic import TypeAdapter
 
-from .models import CasSequence, PhantomChoice, Scanner, ScannerSettings, State
+from .models import PhantomChoice, Scanner, ScannerSettings, State
 from .phantoms import DEFAULT_PHANTOM
 from .sequences import seq_args
 
@@ -42,20 +42,19 @@ def check_runnable(mode: str) -> None:
     raise ToolError(f"Mode {mode!r} is planned but cannot run yet. Use 'dry_run', 'simulate' or 'measure'.")
 
 
-def measure_args(
-    state: State, mode: str, name: str | None = None, token: str | None = None
-) -> dict[str, Any]:
-    """The arguments of the gateway's `measure` pipeline for a state. Mode measure needs
-    the scanner `token` (the gateway's argument `scanner`)."""
+def measure_args(state: State, mode: str, token: str | None = None) -> dict[str, Any]:
+    """The arguments of the gateway's `measure` pipeline for a state: the sequence as
+    seq_build takes it. Mode measure needs the scanner `token` (the gateway's argument
+    `scanner`)."""
     seq = state.sequence
     if seq is None:
         raise ToolError("No sequence chosen: choose one first (select_sequence).")
-    # A .seq in the CAS is built already; any other as seq_build takes it
-    sequence: dict[str, Any] = (
-        {"sha256": seq.sha256} if isinstance(seq, CasSequence) and seq.type == "seq" else seq_args(seq)
-    )
-    if seq.func is not None:
-        sequence["func"] = seq.func
+    if seq.func is None:
+        raise ToolError(
+            f"{seq.name!r} is a .seq file: the gateway measures only a sequence it builds. "
+            "Choose a .py/.ipynb file or a sequence of a source."
+        )
+    sequence: dict[str, Any] = {**seq_args(seq), "func": seq.func}
     if seq.params:
         sequence["params"] = seq.params
     args: dict[str, Any] = {
@@ -63,7 +62,6 @@ def measure_args(
         "sequence": sequence,
         "fov": state.fov.model_dump(mode="json"),
         "matrix": list(state.matrix),
-        "anyfield": mask(protocol_state(state)),
     }
     if mode == "simulate":
         phantom = state.phantom or DEFAULT_PHANTOM
@@ -80,8 +78,6 @@ def measure_args(
                 "The scanner configuration has no token: set the scanner's token in it (open_scanner_config)."
             )
         args["scanner"] = token
-    if name:
-        args["name"] = name
     return args
 
 
@@ -137,14 +133,6 @@ def sequence_grid(
     if two_d and _count(_first(values, MATRIX_KEYS[2])) is None:
         out_matrix[2] = 1
     return {**fov, "size_mm": size}, out_matrix
-
-
-def protocol_state(state: State) -> dict[str, Any]:
-    """What of a state goes into the protocol (the gateway's `anyfield` argument): the
-    choices that make the measurement, not the workspace or earlier measurements."""
-    d = state.model_dump(mode="json", include={"phantom", "tissues", "fov", "matrix", "sequence"})
-    d["scanner"] = {"config": state.scanner.config.model_dump(mode="json")}
-    return d
 
 
 def gateway_secrets(tool: str, args: dict[str, Any]) -> list[str]:

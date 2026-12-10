@@ -29,7 +29,7 @@ def file(name, mime="application/octet-stream"):
 
 
 def output(mode):
-    out = {"mode": mode, "warnings": ["w1"], "seq": file("gre.seq"), "protocol": file("prot_gre.py")}
+    out = {"mode": mode, "warnings": ["w1"], "seq": file("gre.seq")}
     if mode == "simulate":
         out |= {
             "phantom": file("phantom.zip"),
@@ -207,18 +207,17 @@ async def test_measurement_runs_on_the_sequence_grid(as_user, gateway):
 
 async def test_simulation_start_poll_end(c, gateway):
     head = (await call(c, "get_state", session_key=c.key))["head"]
-    r = await call(c, "run_measurement", session_key=c.key, name="t1")
+    r = await call(c, "run_measurement", session_key=c.key)
     MeasurementResult.model_validate(r)
     m = r["measurement"]
     assert m["status"] == "running" and m["mode"] == "simulate" and m["config"] == "Simulation"
     assert m["node"] == head and m["ended_at"] is None
     # The pipeline's arguments: the session's choices
     args = gateway.calls[0]
-    assert args["mode"] == "simulate" and args["name"] == "t1"
+    assert args["mode"] == "simulate" and "name" not in args and "anyfield" not in args
     assert args["sequence"] == {"source": {"type": "cas", "path": SEQ_HASH}, "func": "seq_gre"}
     assert args["phantom"] == {"collection": "endres-brainweb-002", "file_name": "subj04-3T-1mm.json"}
     assert args["matrix"] == [128, 128, 1] and args["fov"]["size_mm"] == [200.0, 200.0, 100.0]
-    assert args["anyfield"]["sequence"]["func"] == "seq_gre" and "measurements" not in args["anyfield"]
 
     # Start: one write
     s = await call(c, "get_state", session_key=c.key)
@@ -238,7 +237,6 @@ async def test_simulation_start_poll_end(c, gateway):
     assert raw.structured_content["rev"] == rev + 1
     assert set(done["files"]) == {
         "seq",
-        "protocol",
         "phantom",
         "signal",
         "reco_npy",
@@ -247,7 +245,7 @@ async def test_simulation_start_poll_end(c, gateway):
     }
     assert done["warnings"] == ["w1"]
     links = [b for b in raw.content if isinstance(b, ResourceLink)]
-    assert len(links) == 7 and {str(link.uri) for link in links} == {f["url"] for f in done["files"].values()}
+    assert len(links) == 6 and {str(link.uri) for link in links} == {f["url"] for f in done["files"].values()}
 
     s = await call(c, "get_state", session_key=c.key)
     assert s["rev"] == rev + 1 and s["state"]["measurements"][0]["status"] == "done"
@@ -291,9 +289,9 @@ async def test_dry_run_is_one_write(c, gateway):
     raw = await c.call_tool("run_measurement", {"session_key": c.key, "config": "Dry-Run"})
     m = raw.structured_content["measurement"]
     assert m["status"] == "done" and m["mode"] == "dry_run" and m["config"] == "Dry-Run"
-    assert set(m["files"]) == {"seq", "protocol"}
+    assert set(m["files"]) == {"seq"}
     assert "phantom" not in gateway.calls[0]
-    assert len([b for b in raw.content if isinstance(b, ResourceLink)]) == 2
+    assert len([b for b in raw.content if isinstance(b, ResourceLink)]) == 1
     s = await call(c, "get_state", session_key=c.key)
     assert s["rev"] == rev + 1 and s["state"]["measurements"][0]["status"] == "done"
 
@@ -385,11 +383,18 @@ async def test_the_token_is_masked_in_the_log(c, gateway, log_kv):
     assert secret not in str(new_entry("x", None, {}, "a", context=st, snapshot={"state": st}))
 
 
-def test_protocol_state_has_no_token():
+def test_measure_args_have_no_token_but_for_measure():
     st = State.model_validate(
         {"sequence": SEQUENCE, "scanner": {"config": {"name": "S", "mode": "measure", "token": "t0k"}}}
     )
     assert "t0k" not in str(scanner.measure_args(st, "dry_run"))
+    assert scanner.measure_args(st, "measure", "t0k")["scanner"] == "t0k"
+
+
+def test_a_seq_file_cannot_be_measured():
+    st = State.model_validate({"sequence": {"sha256": SEQ_HASH, "type": "seq", "name": "my.seq"}})
+    with pytest.raises(ToolError, match="is a .seq file"):
+        scanner.measure_args(st, "dry_run")
 
 
 def test_files_of_skips_what_is_no_file():
@@ -493,17 +498,16 @@ def job(status, message=None, **extra):
 async def test_scan_job_start_poll_end(c, gateway):
     await use_scanner(c)
     head = (await call(c, "get_state", session_key=c.key))["head"]
-    raw = await c.call_tool("run_measurement", {"session_key": c.key, "name": "t1"})
+    raw = await c.call_tool("run_measurement", {"session_key": c.key})
     r = MeasurementResult.model_validate(raw.structured_content)
     m = r.measurement
-    # Started: running, with its job and the files seq and protocol
+    # Started: running, with its job and the file seq
     assert m.status == "running" and m.mode == "measure" and m.job == "job1" and m.node == head
-    assert set(m.files) == {"seq", "protocol"} and m.warnings == ["w1"]
+    assert set(m.files) == {"seq"} and m.warnings == ["w1"]
     assert r.progress is not None and r.progress.status == "queued"
-    # The gateway got the token as `scanner`, no phantom; the protocol state is masked
+    # The gateway got the token as `scanner`, no phantom
     args = gateway.calls[0]
     assert args["mode"] == "measure" and args["scanner"] == TOKEN and "phantom" not in args
-    assert args["anyfield"]["scanner"]["config"]["token"] == scanner.MASK
     s = await call(c, "get_state", session_key=c.key)
     rev = s["rev"]
     assert s["state"]["measurements"][0]["job"] == "job1"
@@ -537,7 +541,6 @@ async def test_scan_job_start_poll_end(c, gateway):
     assert done["measurement"]["status"] == "done" and done["rev"] == rev + 1 and done["progress"] is None
     assert set(done["measurement"]["files"]) == {
         "seq",
-        "protocol",
         "signal",
         "kspace",
         "reco_npy",
@@ -566,7 +569,7 @@ async def test_scan_job_ends_without_images(c, gateway, status, error):
     gateway.job_result = job(status, **({"error": error} if error else {}))
     r = (await call(c, "get_measurement", measurement_id=m["id"]))["measurement"]
     want = "cancelled" if status == "cancelled" else "failed"
-    assert r["status"] == want and set(r["files"]) == {"seq", "protocol"}
+    assert r["status"] == want and set(r["files"]) == {"seq"}
     if status == "failed":
         assert r["error"] == "scanner offline"
     if status == "expired":

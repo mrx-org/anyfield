@@ -79,7 +79,6 @@ def register(
                 "the active one (`scanner.config`), e.g. 'Dry-Run'"
             ),
         ] = None,
-        name: Annotated[str | None, Field(description="Name of the protocol (file prot_<name>.py)")] = None,
         state: Annotated[
             dict[str, Any] | None,
             Field(
@@ -89,15 +88,15 @@ def register(
         ] = None,
     ) -> ToolResult:
         """Measure: run the scanner configuration on the chosen phantom, FOV, matrix and
-        sequence through the MRX gateway. Modes: 'dry_run' (build the sequence and its
-        protocol; ends within this call), 'simulate' (rapisim simulation and
+        sequence through the MRX gateway. Modes: 'dry_run' (build the sequence; ends within
+        this call), 'simulate' (rapisim simulation and
         reconstruction; runs in the background: poll get_measurement until it is no
         longer 'running'), 'measure' (at a real scanner, with the configuration's scanner
         token: queues a scan job, `job`; poll get_measurement, whose `progress` says where
         the job is: queued, measuring, ...). 'mrzero' and 'seq_check' cannot run yet.
         With a session the measurement goes into its state (`measurements`, with `node`:
         the measured state in the history, its protocol) when it starts and when it ends.
-        Results are files in the gateway's CAS (seq, protocol, phantom, signal, reco_*),
+        Results are files in the gateway's CAS (seq, phantom, signal, reco_*),
         returned as links."""
         meta_instance = instance()
         if session_key is not None:
@@ -111,7 +110,6 @@ def register(
                     node=s.head,
                     instance=meta_instance,
                     config=config,
-                    name=name,
                 )
             )
         try:
@@ -119,9 +117,7 @@ def register(
         except ValidationError as e:
             raise ToolError(str(e)) from e
         return result(
-            await measurements.start(
-                st, session_key=None, node=None, instance=meta_instance, config=config, name=name
-            )
+            await measurements.start(st, session_key=None, node=None, instance=meta_instance, config=config)
         )
 
     # Not read-only: the first poll that sees a measurement's end writes it into its
@@ -187,7 +183,7 @@ def register(
     ) -> dict[str, Any]:
         """Show the scanner: run a measurement (run_measurement) with a preset of the
         saved configurations, follow the measurements (newest first, status, cancel),
-        download their results (.seq, protocol .py, image .nii.gz) and take a
+        download their results (.seq, image .nii.gz) and take a
         measurement's protocol over (apply_measurement_protocol). With a session it
         measures the session's state; without one `state`. In clients without MCP Apps
         this returns the state and the web link."""

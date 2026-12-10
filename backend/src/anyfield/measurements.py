@@ -14,8 +14,8 @@ one write, already ended. Without a session only the record exists; the app
 instance that started it finds it with `list_measurements`.
 
 A simulation runs as a job of the runner (runner.py). A measurement at a scanner
-(mode `measure`) is a scan job at the gateway: `measure` builds the sequence and its
-protocol and queues the job (the start, with `job` and the files seq and protocol),
+(mode `measure`) is a scan job at the gateway: `measure` builds the sequence and
+queues the job (the start, with `job` and the file seq),
 and a poll asks the gateway `measure_result` (at most every POLL_S per measurement,
 within the request; the record keeps when it last asked). Where the job is between
 (queued, measuring, ...) is the poll's `progress`, not written to the state. The
@@ -233,7 +233,6 @@ class Measurements:
         node: str | None,
         instance: str | None,
         config: str | None = None,
-        name: str | None = None,
     ) -> Polled:
         """Run the active configuration (or the saved one named `config`) on `state`.
         Returns the measurement, with a session its revision after the write, and
@@ -252,7 +251,7 @@ class Measurements:
             mode, config_name, settings = saved.mode, config, saved.model_dump()
         check_runnable(mode)
         token = settings.get("token") if mode == "measure" else None
-        args = measure_args(state, mode, name, token)
+        args = measure_args(state, mode, token)
         note = await self.use_sequence_grid(state, args)
         m = Measurement(
             id=new_id(),

@@ -276,7 +276,7 @@ export interface Measurement {
    */
   error: string | null;
   /**
-   * Results by role: seq, protocol, phantom, signal, kspace, reco_npy, reco_magnitude, reco_phase
+   * Results by role: seq, phantom, signal, kspace, reco_npy, reco_magnitude, reco_phase (protocol: a protocol script, in measurements from before it was dropped)
    */
   files: {
     [k: string]: FileRef;
@@ -339,7 +339,7 @@ export interface Scanner {
   };
 }
 /**
- * Build the sequence and export its protocol, nothing else (no phantom, no image).
+ * Build the sequence, nothing else (no phantom, no image).
  */
 export interface DryRunSettings {
   mode: "dry_run";

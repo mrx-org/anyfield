@@ -271,16 +271,17 @@ Sequenz wie `seq_build` sie nimmt (`source`, bei `folder`/`module` `file`, `func
 Einstellungen), `scanner.configs` die gespeicherten (Name → Einstellungen; Standard
 „Dry-Run“ und „Simulation“, aktiv „Simulation“). Ausgewählt ist ein Eintrag, wenn
 `configs[config.name]` dieselben Einstellungen hat wie `config` (`scanner.selected`),
-sonst ist `config` eine ungespeicherte Änderung. `mode`: `dry_run` (Sequenz bauen,
-Protokoll exportieren), `simulate` (rapisim, Rekonstruktion), `mrzero` und `seq_check`
+sonst ist `config` eine ungespeicherte Änderung. `mode`: `dry_run` (Sequenz bauen),
+`simulate` (rapisim, Rekonstruktion), `mrzero` und `seq_check`
 (vorgesehen, nicht ausführbar), `measure` (am Scanner: `token` ist der Scanner-Token des
 Gateways, `scanner` nur ein angezeigter Name). `run_measurement` ruft die Pipeline
-`measure` des Gateways mit Phantom, Geweben, FOV, Matrix und Sequenz des Zustands (`scanner.measure_args`; `anyfield` ist
-der Zustand fürs Protokoll, ohne Token). Mit `session_key` steht die Messung in
+`measure` des Gateways mit Phantom, Geweben, FOV, Matrix und Sequenz des Zustands
+(`scanner.measure_args`; eine CAS-`.seq` lässt sich noch nicht messen, das Gateway misst
+nur, was es selbst baut). Mit `session_key` steht die Messung in
 `measurements` (`id`, `mode`, `config`, `status` running/done/failed/cancelled,
 `started_at`, `ended_at`, `node`: der gemessene Zustand im Verlauf, er ist das
-Protokoll; `files`: Ergebnisse im CAS nach Rolle `seq`, `protocol`, `phantom`, `signal`,
-`reco_npy`, `reco_magnitude`, `reco_phase`; `warnings`; `error`). Geschrieben wird
+Protokoll; `files`: Ergebnisse im CAS nach Rolle `seq`, `phantom`, `signal`,
+`reco_npy`, `reco_magnitude`, `reco_phase`, bei älteren Messungen auch `protocol`; `warnings`; `error`). Geschrieben wird
 zweimal, jeweils als eigener Knoten (nie zusammengefasst): beim Start (`running`) und
 beim Ende. Dazwischen pollt die UI `get_measurement` bzw. `list_measurements` (alle paar
 Sekunden), ohne dass etwas geschrieben wird; der Poll, der das Ende sieht, schreibt es,
@@ -292,8 +293,8 @@ Datensatz; `run_measurement` nimmt dann `state` (wie `get_state`), und
 Ergebnisse kommen zusätzlich als Resource-Links (CAS-URLs des Gateways) in den Chat.
 
 **Am Scanner** (`measure`): `run_measurement` ruft `measure` mit `mode: "measure"` und dem
-Token als Gateway-Argument `scanner`; das baut Sequenz und Protokoll und reiht einen
-Scan-Job ein (Start: `running` mit `job`, `seq`, `protocol`). Kein Hintergrund-Job: der
+Token als Gateway-Argument `scanner`; das baut die Sequenz und reiht einen
+Scan-Job ein (Start: `running` mit `job` und `seq`). Kein Hintergrund-Job: der
 Poll (`get_measurement`, `list_measurements`) fragt das Gateway selbst (`measure_result`
 mit `wait: 0`, FOV und Matrix aus dem Datensatz), je Messung höchstens alle 2,5 s
 (`POLL_S`, Zeitstempel im Datensatz). Den Zwischenstand (queued, measuring, …) liefern
@@ -324,7 +325,7 @@ gespeicherten; Zahnrad: Scanner-Konfiguration über `openTool`) und listet die M
 neueste zuerst, mit Icon des Modus und Status; solange eine läuft, pollt er alle 2 s
 `list_measurements` (über `activity.poll`). Je Messung: Abbrechen (laufend), „Protokoll
 übernehmen“ (`apply_measurement_protocol`), Sequenzansicht (kommt später) und die Downloads
-`.seq`, `.py` und `.nii.gz` (was da ist). „Bild anzeigen“ setzt die Magnitude-Rekonstruktion
+`.seq`, `.py` (Protokoll, nur ältere Messungen) und `.nii.gz` (was da ist). „Bild anzeigen“ setzt die Magnitude-Rekonstruktion
 vorn in die Liste der geöffneten NIfTIs (`niftis`) und holt einen NIfTI-Viewer nach vorn
 (`RECO_TOOL` in `src/lib/measure.ts`, über `openTool`): im Workspace einen vorhandenen,
 nur ohne einen neuen; in einer einzelnen MCP App als Bitte in den Chat. Wird eine Messung

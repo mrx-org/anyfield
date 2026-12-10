@@ -172,7 +172,7 @@ class View(BaseModel):
 
 
 class DryRunSettings(BaseModel):
-    """Build the sequence and export its protocol, nothing else (no phantom, no image)."""
+    """Build the sequence, nothing else (no phantom, no image)."""
 
     model_config = STRICT
 
@@ -311,7 +311,8 @@ class Measurement(BaseModel):
     )
     files: dict[str, FileRef] = Field(
         default_factory=dict,
-        description="Results by role: seq, protocol, phantom, signal, kspace, reco_npy, reco_magnitude, reco_phase",
+        description="Results by role: seq, phantom, signal, kspace, reco_npy, reco_magnitude, reco_phase "
+        "(protocol: a protocol script, in measurements from before it was dropped)",
     )
     warnings: list[str] = Field(default_factory=list)
     error: str | None = Field(default=None, description="Why it failed")
