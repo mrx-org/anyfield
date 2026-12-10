@@ -48,6 +48,7 @@
   import { TOOLS } from "../../tools";
   import type { Layout, ProjectSummary } from "../../types";
   import DockTab from "./DockTab.svelte";
+  import NotificationBell from "./NotificationBell.svelte";
 
   let {
     sel,
@@ -517,6 +518,7 @@
           {#if fullscreen.active}<Minimize2 class="size-4" aria-hidden="true" />{:else}<Maximize2 class="size-4" aria-hidden="true" />{/if}
         </button>
       {/if}
+      <NotificationBell />
       <button
         type="button"
         class="btn btn-sm hover:preset-tonal gap-1"
