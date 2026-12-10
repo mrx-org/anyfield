@@ -33,8 +33,8 @@ def main() -> None:
         auth = authkit_auth(base_url)
     else:
         os.environ.setdefault("ANYFIELD_DEV_USER", "dev")
-    # Phantom catalog and maps only with MRX_VISITOR_KEY: the real gateway, as
-    # `visitor` (or exchanged with the WorkOS env)
+    # Phantom catalog and maps only with MRX_GATEWAY_KEY (a personal API key)
+    # or the WorkOS env: the real gateway, as you
     gateway = GatewayClient.from_env()
     mcp = build(MemoryStore(), base_url, auth=auth, static_dir=args.static, gateway=gateway)
     uvicorn.run(http_app(mcp), port=args.port)

@@ -117,5 +117,5 @@ async def job(gateway_url: str, token: str, args: dict[str, Any]) -> Outcome:
     caller's gateway token."""
     from .gateway import GatewayClient
 
-    client = GatewayClient(gateway_url, token)
+    client = GatewayClient(gateway_url)
     return await run(lambda name, a: client.call_tool_with(token, name, a), args)

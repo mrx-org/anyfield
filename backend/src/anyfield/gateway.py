@@ -3,9 +3,10 @@
 A logged-in user's token has anyfield as audience and must not be passed on.
 It is exchanged at AuthKit for a gateway token of the same user (RFC 8693,
 `act.sub` = anyfield's client id) and cached until shortly before it expires.
-Without a login - a shared session, the in-memory test server - the call goes
-out as `visitor`, with the visitor key. See `docs/security.md` in the
-mcp-gateway, section "anyfield".
+Without a login there is no gateway call: the gateway knows no anonymous user.
+Only the local test server may set a personal API key (`MRX_GATEWAY_KEY`) that
+every call goes out with. See `docs/security.md` in the mcp-gateway, section
+"anyfield".
 """
 
 from __future__ import annotations
@@ -36,7 +37,7 @@ class GatewayClient:
     def __init__(
         self,
         url: str,
-        visitor_key: str,
+        api_key: str | None = None,
         *,
         authkit_domain: str | None = None,
         client_id: str | None = None,
@@ -44,7 +45,7 @@ class GatewayClient:
         http: httpx.AsyncClient | None = None,
     ) -> None:
         self.url = url.rstrip("/")
-        self.visitor_key = visitor_key
+        self.api_key = api_key
         self.authkit_domain = authkit_domain.rstrip("/") if authkit_domain else None
         self.client_id = client_id
         self.client_secret = client_secret
@@ -54,25 +55,32 @@ class GatewayClient:
 
     @classmethod
     def from_env(cls) -> GatewayClient | None:
-        """From the Modal secrets `mrx-visitor` and `workos-anyfield`; `None`
-        without a visitor key. Without the WorkOS client, every call goes out
-        as `visitor`."""
-        visitor = os.environ.get("MRX_VISITOR_KEY")
-        if not visitor:
-            return None
-        return cls(
+        """From the Modal secret `workos-anyfield` (token exchange) or, on the
+        local test server, a personal API key in `MRX_GATEWAY_KEY`; `None`
+        with neither."""
+        api_key = os.environ.get("MRX_GATEWAY_KEY") or None
+        client = cls(
             os.environ.get("MRX_GATEWAY_URL", GATEWAY_URL),
-            visitor,
+            api_key,
             authkit_domain=os.environ.get("WORKOS_AUTHKIT_DOMAIN"),
             client_id=os.environ.get("WORKOS_CLIENT_ID"),
             client_secret=os.environ.get("WORKOS_CLIENT_SECRET"),
         )
+        return client if api_key or client.exchanges else None
+
+    @property
+    def exchanges(self) -> bool:
+        """Whether a user's token can be exchanged (the WorkOS client is set)."""
+        return bool(self.authkit_domain and self.client_id and self.client_secret)
 
     async def token(self, user_token: str | None = None) -> str:
         """The bearer token for the gateway: the exchanged token of the user
-        whose token this is, the visitor key without one."""
-        if user_token is None or not (self.authkit_domain and self.client_id and self.client_secret):
-            return self.visitor_key
+        whose token this is, else the API key. Without either, a `ToolError`:
+        the gateway needs a login."""
+        if user_token is None or not self.exchanges:
+            if self.api_key:
+                return self.api_key
+            raise ToolError("Log in to anyfield to use the MRX gateway (phantoms, sequences, files).")
         key = hashlib.sha256(user_token.encode()).hexdigest()
         now = time.monotonic()
         cached = self._tokens.get(key)
