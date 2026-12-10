@@ -17,6 +17,13 @@
 
   let text = $state("");
   let mood = $state<number | null>(null);
+  // The mood before the current click. Today the item's onclick runs before zag's (which
+  // sets `mood`); compared with `mood` itself, a swap of that order would clear every new
+  // star at once. The effect runs after the click, so `before` is right in either order.
+  let before: number | null = null;
+  $effect(() => {
+    before = mood;
+  });
   let sending = $state(false);
   let sent = $state(false);
 
@@ -73,7 +80,7 @@
               index={n}
               class="cursor-pointer text-muted data-highlighted:text-warning-500"
               onclick={() => {
-                if (mood === n) mood = null;
+                if (before === n) mood = null;
               }}
             />
           {/each}
