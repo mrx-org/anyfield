@@ -137,7 +137,7 @@ Der Text ist Markdown und bleibt englisch (Rechtstext, wie in v3):
 | Feedback | `send_feedback`, `open_feedback` (auch Workspace-Panel `feedback`; siehe oben) |
 | Workspace | `open_workspace`, `get_layout`, `set_layout` (Anordnung pro Nutzer und Session, nicht im Zustand) |
 | Messen | `run_measurement`, `get_measurement`, `list_measurements`, `cancel_measurement`, `apply_measurement_protocol`, `open_scanner`, `open_scanner_config` (siehe unten) |
-| Sequenz | `list_sequence_sources`, `get_default_sequence_sources`, `get_sequence_sources`, `save_sequence_sources`, `list_sequences`, `get_sequence_params`, `get_sequence_code`, `select_sequence`, `open_sequence_browser`, `open_protocol` (alles vom Gateway, siehe unten) |
+| Sequenz | `list_sequence_sources`, `get_default_sequence_sources`, `get_sequence_sources`, `save_sequence_sources`, `list_sequences`, `get_sequence_params`, `get_sequence_code`, `select_sequence`, `open_sequence_browser`, `open_protocol`, `export_protocol` (alles vom Gateway, siehe unten) |
 
 Der Session-Zustand ist ein kleines JSON nur mit der Auswahl, keine Daten:
 
@@ -250,6 +250,19 @@ Defaults. Gewählt wird im Sequenz-Browser. Mit Session ist es die Sequenz der S
 ohne gibt die KI die Sequenz wie bei `select_sequence` an (`source`, `name`, `func`, optional
 `pinned`, oder `sha256`). Bauen kommt später mit dem Simulationstool.
 
+Ein **Protokoll-Skript** (`export_protocol`, `protocol.py`) ist eine Sequenz mit ihren
+Parametern als eigenständige `.py` im Format von v3: PEP-723-Block (`uv run prot_x.py`
+schreibt `prot_x.seq`), Installations-Guard für Colab/Jupyter, `_anyfield_json` (Sequenz,
+Parameter und, mit Session, Phantom, Gewebe, FOV, Matrix und Scanner-Konfiguration ohne
+Token), der Code der Sequenz (eingebettet ohne eigenen Kopf und `__main__`; bei einer
+Modul-Quelle importiert) und `def prot_<name>()` mit den gewählten Werten als Defaults.
+Ein ganzes Notebook liest seine Parameter nach der `parameters`-Zelle aus
+`__mrx_params__`. anyfield schreibt es selbst aus `seq_get_code` und `seq_describe`
+(Python, Abhängigkeiten); tool-pulseqlib hat `export_protocol` nicht mehr. Es landet in den
+eigenen Dateien (tmp) und lässt sich wie ein Upload per `sha256` wählen. Jede Messung
+bekommt so ihr Protokoll-Skript (Rolle `protocol`); misslingt es, läuft sie mit einer
+Warnung trotzdem.
+
 Quellen, Dateien und Parameter kommen von den Sequenz-Tools des Gateways
 (`seq_get_default_sources`, `seq_list_sources` mit dem Hash der `sources.toml`,
 `seq_list_sequences`, `seq_describe` und `seq_get_code` mit einem Quellobjekt; `seq_build`
@@ -281,7 +294,7 @@ nur, was es selbst baut). Mit `session_key` steht die Messung in
 `measurements` (`id`, `mode`, `config`, `status` running/done/failed/cancelled,
 `started_at`, `ended_at`, `node`: der gemessene Zustand im Verlauf, er ist das
 Protokoll; `files`: Ergebnisse im CAS nach Rolle `seq`, `phantom`, `signal`,
-`reco_npy`, `reco_magnitude`, `reco_phase`, bei älteren Messungen auch `protocol`; `warnings`; `error`). Geschrieben wird
+`reco_npy`, `reco_magnitude`, `reco_phase` und `protocol`, das Protokoll-Skript, siehe oben; `warnings`; `error`). Geschrieben wird
 zweimal, jeweils als eigener Knoten (nie zusammengefasst): beim Start (`running`) und
 beim Ende. Dazwischen pollt die UI `get_measurement` bzw. `list_measurements` (alle paar
 Sekunden), ohne dass etwas geschrieben wird; der Poll, der das Ende sieht, schreibt es,
@@ -325,7 +338,7 @@ gespeicherten; Zahnrad: Scanner-Konfiguration über `openTool`) und listet die M
 neueste zuerst, mit Icon des Modus und Status; solange eine läuft, pollt er alle 2 s
 `list_measurements` (über `activity.poll`). Je Messung: Abbrechen (laufend), „Protokoll
 übernehmen“ (`apply_measurement_protocol`), Sequenzansicht (kommt später) und die Downloads
-`.seq`, `.py` (Protokoll, nur ältere Messungen) und `.nii.gz` (was da ist). „Bild anzeigen“ setzt die Magnitude-Rekonstruktion
+`.seq`, `.py` (Protokoll-Skript) und `.nii.gz` (was da ist). „Bild anzeigen“ setzt die Magnitude-Rekonstruktion
 vorn in die Liste der geöffneten NIfTIs (`niftis`) und holt einen NIfTI-Viewer nach vorn
 (`RECO_TOOL` in `src/lib/measure.ts`, über `openTool`): im Workspace einen vorhandenen,
 nur ohne einen neuen; in einer einzelnen MCP App als Bitte in den Chat. Wird eine Messung

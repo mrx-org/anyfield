@@ -77,9 +77,38 @@ class FakeMeasure:
         return out
 
 
+GRE_PY = "import pypulseq as pp\n\n\ndef seq_gre(n: int = 64):\n    return pp.Sequence()\n"
+
+
+class FakeSeqTools:
+    """The gateway's sequence tools a measurement's protocol script needs; the scripts
+    it stores are in `stored`."""
+
+    def __init__(self):
+        self.stored = {}
+
+    async def __call__(self, tool, args):
+        if tool == "seq_describe":
+            return {
+                "params": [{"name": "n", "type": "int", "default": 64}],
+                "python": "3.12",
+                "dependencies": ["numpy", "pypulseq==1.5.0"],
+            }
+        if tool == "seq_get_code":
+            return {"files": [{"file": "gre.py", "type": "py", "text": GRE_PY}]}
+        assert tool == "files_upload", tool
+        self.stored[args["name"]] = args["content"]
+        return {"sha256": "c" * 64}
+
+
 @pytest.fixture
 def gateway():
     return FakeMeasure()
+
+
+@pytest.fixture
+def seq_tools():
+    return FakeSeqTools()
 
 
 @pytest.fixture(autouse=True)
@@ -94,7 +123,7 @@ def log_kv():
 
 
 @pytest.fixture
-async def c(as_user, gateway, log_kv):
+async def c(as_user, gateway, seq_tools, log_kv):
     as_user("alice")
     measure_kv = MemoryKV()
     mcp = build(
@@ -103,6 +132,7 @@ async def c(as_user, gateway, log_kv):
         measure_call=gateway,
         measure_kv=measure_kv,
         call_log=CallLog(log_kv),
+        sequences=SequenceCatalog(seq_tools),
     )
     async with Client(mcp) as client:
         client.measure_kv = measure_kv
@@ -237,6 +267,7 @@ async def test_simulation_start_poll_end(c, gateway):
     assert raw.structured_content["rev"] == rev + 1
     assert set(done["files"]) == {
         "seq",
+        "protocol",
         "phantom",
         "signal",
         "reco_npy",
@@ -245,7 +276,7 @@ async def test_simulation_start_poll_end(c, gateway):
     }
     assert done["warnings"] == ["w1"]
     links = [b for b in raw.content if isinstance(b, ResourceLink)]
-    assert len(links) == 6 and {str(link.uri) for link in links} == {f["url"] for f in done["files"].values()}
+    assert len(links) == 7 and {str(link.uri) for link in links} == {f["url"] for f in done["files"].values()}
 
     s = await call(c, "get_state", session_key=c.key)
     assert s["rev"] == rev + 1 and s["state"]["measurements"][0]["status"] == "done"
@@ -289,9 +320,9 @@ async def test_dry_run_is_one_write(c, gateway):
     raw = await c.call_tool("run_measurement", {"session_key": c.key, "config": "Dry-Run"})
     m = raw.structured_content["measurement"]
     assert m["status"] == "done" and m["mode"] == "dry_run" and m["config"] == "Dry-Run"
-    assert set(m["files"]) == {"seq"}
+    assert set(m["files"]) == {"seq", "protocol"}
     assert "phantom" not in gateway.calls[0]
-    assert len([b for b in raw.content if isinstance(b, ResourceLink)]) == 1
+    assert len([b for b in raw.content if isinstance(b, ResourceLink)]) == 2
     s = await call(c, "get_state", session_key=c.key)
     assert s["rev"] == rev + 1 and s["state"]["measurements"][0]["status"] == "done"
 
@@ -503,7 +534,7 @@ async def test_scan_job_start_poll_end(c, gateway):
     m = r.measurement
     # Started: running, with its job and the file seq
     assert m.status == "running" and m.mode == "measure" and m.job == "job1" and m.node == head
-    assert set(m.files) == {"seq"} and m.warnings == ["w1"]
+    assert set(m.files) == {"seq", "protocol"} and m.warnings == ["w1"]
     assert r.progress is not None and r.progress.status == "queued"
     # The gateway got the token as `scanner`, no phantom
     args = gateway.calls[0]
@@ -541,6 +572,7 @@ async def test_scan_job_start_poll_end(c, gateway):
     assert done["measurement"]["status"] == "done" and done["rev"] == rev + 1 and done["progress"] is None
     assert set(done["measurement"]["files"]) == {
         "seq",
+        "protocol",
         "signal",
         "kspace",
         "reco_npy",
@@ -569,7 +601,7 @@ async def test_scan_job_ends_without_images(c, gateway, status, error):
     gateway.job_result = job(status, **({"error": error} if error else {}))
     r = (await call(c, "get_measurement", measurement_id=m["id"]))["measurement"]
     want = "cancelled" if status == "cancelled" else "failed"
-    assert r["status"] == want and set(r["files"]) == {"seq"}
+    assert r["status"] == want and set(r["files"]) == {"seq", "protocol"}
     if status == "failed":
         assert r["error"] == "scanner offline"
     if status == "expired":
@@ -680,3 +712,28 @@ async def test_traced_gateway_calls_mask_the_scanner_token():
         calllog._current.set(None)
     assert entry["gateway"][0]["args"]["scanner"] == scanner.MASK and TOKEN not in str(entry)
     assert entry["gateway"][1]["args"] == {"job": "job1"}
+
+
+async def test_a_measurement_starts_with_its_protocol_script(c, seq_tools):
+    await call(c, "patch_state", session_key=c.key, patch={"sequence": {"params": {"n": 32}}})
+    m = (await call(c, "run_measurement", session_key=c.key, config="Dry-Run"))["measurement"]
+    got = m["files"]["protocol"]
+    assert (got["sha256"], got["file_name"], got["mime"]) == ("c" * 64, "prot_gre.py", "text/x-python")
+    assert got["url"].endswith("/files/" + "c" * 64)
+    script = seq_tools.stored["prot_gre.py"]
+    assert '"pypulseq==1.5.0",' in script and "def prot_gre(\n    n=32,\n):" in script
+    assert "def seq_gre(n: int = 64):" in script and "_anyfield_base_callable = seq_gre" in script
+    meta = script.split("_anyfield_json = r'''", 1)[1].split("'''", 1)[0]
+    assert '"seq_origin": "cas:' + SEQ_HASH + '"' in meta and '"matrix": [128, 128, 1]' in meta
+    assert '"name": "Dry-Run"' in meta
+    compile(script, "prot_gre.py", "exec")
+
+
+async def test_a_measurement_without_its_protocol_script_still_runs(c, seq_tools):
+    async def broken(tool, args):
+        raise ToolError(f"MRX gateway, {tool}: down")
+
+    seq_tools.__class__ = type("Broken", (FakeSeqTools,), {"__call__": lambda self, t, a: broken(t, a)})
+    m = (await call(c, "run_measurement", session_key=c.key, config="Dry-Run"))["measurement"]
+    assert m["status"] == "done" and "protocol" not in m["files"]
+    assert any(w.startswith("No protocol script:") for w in m["warnings"])

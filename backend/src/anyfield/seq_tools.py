@@ -1,8 +1,8 @@
 """Sequence tools: the sequence sources of a session (a sources.toml in the CAS, to
 read and replace), browse their sequences and the caller's sequence files in the CAS
-and choose a sequence (sequence browser), show its protocol (protocol). With a
-session the choice is stored in its state (`sequence`, `sources`); without one it
-goes back to the chat.
+and choose a sequence (sequence browser), show its protocol (protocol) and export it
+as a protocol script (export_protocol). With a session the choice is stored in its
+state (`sequence`, `sources`); without one it goes back to the chat.
 
 The sources, their sequences and the parameters of a sequence come from the MRX
 gateway's sequence tools (sequences.py)."""
@@ -24,6 +24,7 @@ from .args import OptionalSessionKey
 from .file_tools import UserFiles
 from .models import CasSequence, SeqSource, Sequence, Session, SourceSequence, SourcesFile, State
 from .phantom_tools import Ctx
+from .scanner import protocol_context
 from .sequences import DocFormat, SequenceCatalog, SequenceError
 
 DocFormatArg = Annotated[
@@ -343,6 +344,71 @@ def register(
             return await ctx.opened(session_key)
         choice = await resolve(catalog, files, where, None, sources, source, pinned, name, func, sha256)
         return {"key": None, "state": State(sequence=choice).model_dump()}
+
+    @mcp.tool
+    async def export_protocol(
+        session_key: OptionalSessionKey = None,
+        source: SourceArg = None,
+        name: SeqNameArg = None,
+        func: FuncArg = None,
+        sha256: SeqSha256Arg = None,
+        pinned: PinnedArg = None,
+        sources: SourcesArg = None,
+        params: Annotated[
+            dict[str, Any] | None,
+            Field(
+                description="Parameter values (name -> JSON value, see get_sequence_params); default: "
+                "the session's sequence's, else all defaults"
+            ),
+        ] = None,
+        protocol_name: Annotated[
+            str | None,
+            Field(
+                description="Name of the protocol, e.g. 'flair': the script's function becomes "
+                "prot_flair and the file prot_flair.py. Default: from the function (seq_gre -> prot_gre)"
+            ),
+        ] = None,
+    ) -> dict[str, Any]:
+        """Export a sequence with its parameters as a standalone protocol script (.py),
+        as anyfield v3 saved protocols; nothing is built or run. With a session and no
+        sequence named: the session's sequence and its parameters, with the session's
+        phantom, tissues, FOV, matrix and scanner configuration (token masked) in the
+        script's `_anyfield_json` block. Otherwise the sequence named as for
+        select_sequence. The script has a PEP 723 block (`uv run prot_x.py` writes
+        prot_x.seq), a Colab/Jupyter install guard, the `_anyfield_json` block, the
+        sequence's code (inlined; imported for a module source) and `def prot_<name>()`
+        with the chosen values as defaults. Stored in the user's files (tmp) and
+        returned: `sha256`, `url` (download, no login), `file_name`, `prot_func`,
+        `warnings`, `script` (its text). The hash works like an upload: select_sequence
+        takes it as `sha256` with `func` = `prot_func`. A .seq file has no code: no protocol."""
+        named = any(v is not None for v in (source, name, func, sha256, pinned))
+        context: dict[str, Any] = {}
+        if named:
+            choice = await resolve(
+                catalog, files, where, session_key, sources, source, pinned, name, func, sha256
+            )
+        elif session_key is not None:
+            state = (await load(session_key)).state
+            if state.sequence is None:
+                raise ToolError(
+                    "The session has no sequence: choose one first (select_sequence) or name one."
+                )
+            choice = state.sequence
+            context = protocol_context(state)
+        else:
+            raise ToolError("Name a sequence (as for select_sequence) or give a session_key.")
+        if params is not None:
+            choice = choice.model_copy(update={"params": params})
+        context = {**context, "sequence": choice.model_dump(mode="json")}
+        prot, sha = await guard(catalog.protocol(choice, context, protocol_name))
+        return {
+            "sha256": sha,
+            "url": files.download_url(sha),
+            "file_name": prot.file_name,
+            "prot_func": prot.name,
+            "warnings": prot.warnings,
+            "script": prot.text,
+        }
 
     app_html(mcp, SEQUENCE_APP_URI, "Sequence browser", "sequence-browser-app.html", ctx.base_url, static_dir)
     app_html(mcp, PROTOCOL_APP_URI, "Protocol", "protocol-app.html", ctx.base_url, static_dir)

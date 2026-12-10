@@ -44,10 +44,22 @@ from .calllog import KV, CallLog, CallLogMiddleware, MemoryKV
 from .file_tools import UserFiles
 from .gateway import GATEWAY_URL, GatewayClient
 from .measurements import Measurements
-from .models import Layout, PhantomChoice, Project, Session, SourcesFile, State, Vec3, merge_patch
+from .models import (
+    FileRef,
+    Layout,
+    PhantomChoice,
+    Project,
+    Sequence,
+    Session,
+    SourcesFile,
+    State,
+    Vec3,
+    merge_patch,
+)
 from .phantoms import PROPERTY_KEYS, Catalog, PhantomMaps
 from .project_files import ProjectFiles
 from .projects import Projects, current_actor, session_view
+from .protocol import PY_MIME
 from .runner import Call, Runner, TaskRunner
 from .sequences import SequenceCatalog, read_cas
 from .status import GatewayStatus
@@ -464,6 +476,11 @@ def build(
         static_dir=static_dir,
     )
 
+    async def measurement_protocol(seq: Sequence, context: dict[str, Any]) -> FileRef:
+        """A measurement's protocol script, stored in the CAS (protocol.py)."""
+        prot, sha = await sequences.protocol(seq, context)
+        return FileRef(sha256=sha, url=files.download_url(sha), file_name=prot.file_name, mime=PY_MIME)
+
     seq_tools.register(
         mcp,
         phantom_tools.Ctx(base_url=base_url, change=change, public=public, opened=opened),
@@ -476,7 +493,13 @@ def build(
     measure_tools.register(
         mcp,
         Measurements(
-            measure_kv or MemoryKV(), measure_runner, measure_call, projects, change, sequences.params
+            measure_kv or MemoryKV(),
+            measure_runner,
+            measure_call,
+            projects,
+            change,
+            sequences.params,
+            measurement_protocol,
         ),
         opened=opened,
         full=full,

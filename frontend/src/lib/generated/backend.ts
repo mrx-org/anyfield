@@ -276,7 +276,7 @@ export interface Measurement {
    */
   error: string | null;
   /**
-   * Results by role: seq, phantom, signal, kspace, reco_npy, reco_magnitude, reco_phase (protocol: a protocol script, in measurements from before it was dropped)
+   * Results by role: seq, protocol (the protocol script, export_protocol), phantom, signal, kspace, reco_npy, reco_magnitude, reco_phase
    */
   files: {
     [k: string]: FileRef;

@@ -96,8 +96,8 @@ def register(
         the job is: queued, measuring, ...). 'mrzero' and 'seq_check' cannot run yet.
         With a session the measurement goes into its state (`measurements`, with `node`:
         the measured state in the history, its protocol) when it starts and when it ends.
-        Results are files in the gateway's CAS (seq, phantom, signal, reco_*),
-        returned as links."""
+        Results are files in the gateway's CAS (seq, protocol: the protocol script as
+        export_protocol writes it, phantom, signal, reco_*), returned as links."""
         meta_instance = instance()
         if session_key is not None:
             if state is not None:

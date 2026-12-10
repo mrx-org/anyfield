@@ -22,6 +22,11 @@ within the request; the record keeps when it last asked). Where the job is betwe
 scanner token goes only to the gateway's `measure` (as its argument `scanner`): it
 is masked in the log and never stored in a record or a measurement.
 
+Every measurement starts with its protocol script (file `protocol`, protocol.py):
+the sequence with its parameters and the measured choices as a standalone `.py`,
+written by anyfield and stored in the CAS. Without it the measurement still runs,
+with a warning.
+
 The measured state is the history node `node` (the session's head at the start):
 it is the measurement's protocol. `apply_protocol` puts it onto the current state
 as a new change (the choices and the configuration it ran with, named
@@ -43,7 +48,7 @@ from .calllog import KV
 from .models import FileRef, Measurement, ScannerConfig, Sequence, Session, State
 from .projects import Projects
 from .runner import Call, Outcome, Runner, run
-from .scanner import SECRET_KEYS, check_runnable, mask_text, measure_args, sequence_grid
+from .scanner import SECRET_KEYS, check_runnable, mask_text, measure_args, protocol_context, sequence_grid
 
 # Measurements kept in a session's state (the oldest ended ones go first)
 MAX_IN_STATE = 50
@@ -66,6 +71,8 @@ _CONFIG = TypeAdapter(ScannerConfig)
 Change = Callable[..., Awaitable[Session]]
 # A sequence's parameters (sequences.SequenceCatalog.params): `{params: [{name, default}]}`
 Params = Callable[[Sequence], Awaitable[dict[str, Any]]]
+# A sequence's protocol script with a context (`_anyfield_json`), stored in the CAS
+ProtocolFile = Callable[[Sequence, dict[str, Any]], Awaitable[FileRef]]
 
 
 def new_id() -> str:
@@ -101,7 +108,7 @@ def ended(m: Measurement, outcome: Outcome, now: float | None = None) -> Measure
             update={
                 "status": "done",
                 "ended_at": now,
-                "files": files_of(result),
+                "files": {**m.files, **files_of(result)},
                 "warnings": [*m.warnings, *(str(w) for w in warnings or [] if str(w) not in m.warnings)],
             }
         )
@@ -205,7 +212,8 @@ class Measurements:
     """`kv`: the records. `runner`: where a long call runs. `call`: the gateway (for
     the dry run, within the request). `change(key, fn, mergeable=False)`: a change
     of a session's state (server.change). `params`: a sequence's parameters, for
-    the grid a measurement runs on (use_sequence_grid)."""
+    the grid a measurement runs on (use_sequence_grid). `protocol_file`: a sequence's
+    protocol script, stored (the file `protocol` of every measurement)."""
 
     def __init__(
         self,
@@ -215,9 +223,11 @@ class Measurements:
         projects: Projects,
         change: Change,
         params: Params | None = None,
+        protocol_file: ProtocolFile | None = None,
     ) -> None:
         self.kv = kv
         self.params = params
+        self.protocol_file = protocol_file
         self.runner = runner
         self.call = call
         self.projects = projects
@@ -262,6 +272,7 @@ class Measurements:
             node=node,
             warnings=[note] if note else [],
         )
+        m = await self.with_protocol(m, state, args, without_secrets(ran_with(state, mode, config_name)))
         handle = job = None
         if mode == "dry_run":
             m = ended(m, await run(self.call, args))
@@ -281,6 +292,22 @@ class Measurements:
         if instance and session_key is None:
             await self._index(instance, m.id)
         return Polled(m, rev, _progress(m, job))
+
+    async def with_protocol(
+        self, m: Measurement, state: State, args: dict[str, Any], settings: dict[str, Any]
+    ) -> Measurement:
+        """`m` with its protocol script (file `protocol`): the state's sequence and
+        choices, with the FOV and matrix it runs on (`args`) and the configuration
+        (`settings`, without secrets). A failure is a warning, not the measurement's."""
+        if self.protocol_file is None or state.sequence is None:
+            return m
+        context = protocol_context(state, {"name": m.config, **settings})
+        context["fov"], context["matrix"] = args["fov"], args["matrix"]
+        try:
+            ref = await self.protocol_file(state.sequence, context)
+        except Exception as e:  # noqa: BLE001 - the measurement runs without it
+            return m.model_copy(update={"warnings": [*m.warnings, f"No protocol script: {e}"]})
+        return m.model_copy(update={"files": {**m.files, "protocol": ref}})
 
     async def use_sequence_grid(self, state: State, args: dict[str, Any]) -> str | None:
         """Interim, until the FOV planner and the sequence share one geometry: the

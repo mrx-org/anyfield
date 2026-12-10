@@ -311,8 +311,8 @@ class Measurement(BaseModel):
     )
     files: dict[str, FileRef] = Field(
         default_factory=dict,
-        description="Results by role: seq, phantom, signal, kspace, reco_npy, reco_magnitude, reco_phase "
-        "(protocol: a protocol script, in measurements from before it was dropped)",
+        description="Results by role: seq, protocol (the protocol script, export_protocol), phantom, "
+        "signal, kspace, reco_npy, reco_magnitude, reco_phase",
     )
     warnings: list[str] = Field(default_factory=list)
     error: str | None = Field(default=None, description="Why it failed")

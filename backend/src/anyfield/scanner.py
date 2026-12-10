@@ -135,6 +135,18 @@ def sequence_grid(
     return {**fov, "size_mm": size}, out_matrix
 
 
+def protocol_context(state: State, config: dict[str, Any] | None = None) -> dict[str, Any]:
+    """What of a state goes into a protocol script's `_anyfield_json` block: the
+    choices that make the measurement (phantom, tissues, FOV, matrix, sequence) and
+    the scanner configuration (`config`, default: the active one), secrets masked.
+    Not the workspace or earlier measurements."""
+    d = state.model_dump(mode="json", include={"phantom", "tissues", "fov", "matrix", "sequence"})
+    d["scanner"] = {
+        "config": mask(config if config is not None else state.scanner.config.model_dump(mode="json"))
+    }
+    return d
+
+
 def gateway_secrets(tool: str, args: dict[str, Any]) -> list[str]:
     """The secrets among the arguments of a gateway call (non-empty strings)."""
     keys = GATEWAY_SECRETS.get(tool, frozenset())

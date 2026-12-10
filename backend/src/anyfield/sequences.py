@@ -9,18 +9,21 @@ files of the source with their sequence functions and the source pinned
 text of a file (`seq_get_code`). A sequence is chosen with its source pinned, so it
 always means the same code. anyfield keeps no sequences of its own; it only shows
 what the gateway returns. Building a .seq (`seq_build`) is for the measurement, not
-the browser.
+the browser. A protocol script (protocol.py) is written here from the file and the
+function's description, and stored in the CAS like a sources.toml.
 """
 
 from __future__ import annotations
 
 import time
 from collections.abc import Awaitable, Callable
+from pathlib import PurePosixPath
 from typing import Any, Literal
 
 import httpx
 from pydantic import ValidationError
 
+from . import protocol as protocols
 from .cache import Cached
 from .calllog import KV
 from .models import CasSequence, SeqSource, SeqType, Sequence, SourceSequence
@@ -126,13 +129,18 @@ class SequenceCatalog(Cached):
 
     async def store_text(self, toml: str) -> str:
         """Store a sources.toml in the CAS (the user's tmp); its hash."""
+        sha256 = await self.store_file(SOURCES_NAME, toml)
+        self._texts[sha256] = toml
+        return sha256
+
+    async def store_file(self, name: str, text: str) -> str:
+        """Store a text file in the CAS (the user's tmp) under `name`; its hash."""
         if self._call is None:
             raise SequenceError("The MRX gateway is not available on this server.")
-        answer = await self._call("files_upload", {"name": SOURCES_NAME, "content": toml})
+        answer = await self._call("files_upload", {"name": name, "content": text})
         sha256 = answer.get("sha256") if isinstance(answer, dict) else None
         if not isinstance(sha256, str):
-            raise SequenceError("The gateway stored the sources.toml but sent no sha256.")
-        self._texts[sha256] = toml
+            raise SequenceError(f"The gateway stored {name} but sent no sha256.")
         return sha256
 
     async def text(self, sha256: str) -> str:
@@ -196,32 +204,75 @@ class SequenceCatalog(Cached):
             if seq.type != "seq":
                 raise SequenceError(f"{seq.name!r}: give the sequence function.")
             return {"doc": None, "summary": None, "params": []}
-        args = {
-            **seq_args(seq),
-            "func": seq.func,
-            **({} if doc_format == "text" else {"doc_format": doc_format}),
-        }
-        answer = await self._cached("seq_describe", args)
+        answer = await self.describe(seq, doc_format)
         return {
             "doc": answer.get("doc"),
             "summary": answer.get("summary"),
             "params": list(answer.get("params", [])),
         }
 
-    async def code(self, seq: SourceSequence) -> dict[str, Any]:
-        """The source text of the file of a source sequence (`seq_get_code`): `{name,
-        type, text}`, a notebook also `script` (its code cells as one script)."""
+    async def describe(self, seq: Sequence, doc_format: DocFormat = "text") -> dict[str, Any]:
+        """The gateway's whole `seq_describe` answer for the sequence's function: also
+        the `python` and `dependencies` a build installs."""
+        if seq.func is None:
+            raise SequenceError(f"{seq.name!r}: give the sequence function.")
+        args = {
+            **seq_args(seq),
+            "func": seq.func,
+            **({} if doc_format == "text" else {"doc_format": doc_format}),
+        }
+        answer = await self._cached("seq_describe", args)
+        if not isinstance(answer, dict):
+            raise SequenceError("The gateway answered seq_describe without a description.")
+        return answer
+
+    async def code(self, seq: Sequence) -> dict[str, Any]:
+        """The source text of the file of a sequence (`seq_get_code`): `{name, type,
+        text}`, a notebook also `script` (its code cells as one script)."""
         answer = await self._cached("seq_get_code", seq_args(seq))
         got = (answer.get("files") if isinstance(answer, dict) else None) or [{}]
         text = got[0].get("text")
         if not isinstance(text, str):
+            where = f" in {seq.source!r}" if isinstance(seq, SourceSequence) else ""
             raise SequenceError(
-                f"{seq.name!r} in {seq.source!r}: {got[0].get('error') or 'the gateway sent no source text'}"
+                f"{seq.name!r}{where}: {got[0].get('error') or 'the gateway sent no source text'}"
             )
         out = {"name": seq.name, "type": seq.type, "text": text}
         if isinstance(got[0].get("script"), str):
             out["script"] = got[0]["script"]
         return out
+
+    async def protocol(
+        self, seq: Sequence, context: dict[str, Any] | None = None, name: str | None = None
+    ) -> tuple[protocols.Protocol, str]:
+        """The protocol script of `seq` with its parameters (protocol.py), stored in the
+        CAS: the script and its hash. `context` goes into its `_anyfield_json` block."""
+        if seq.func is None:
+            raise SequenceError(
+                f"{seq.name!r} is a .seq file: a protocol script needs the code that builds it."
+            )
+        described = await self.describe(seq)
+        code = await self.code(seq)
+        neighbours: set[str] = set()
+        if isinstance(seq, SourceSequence) and seq.pinned.type == "folder":
+            try:
+                listed = await self.sequences(seq.pinned)
+                neighbours = {PurePosixPath(str(f.get("name"))).stem for f in listed["files"]}
+            except SequenceError:
+                pass  # only for warnings
+        try:
+            prot = protocols.export(
+                protocols.seq_file(seq, code),
+                seq.func,
+                described,
+                dict(seq.params),
+                context,
+                name,
+                neighbours,
+            )
+        except protocols.ProtocolError as e:
+            raise SequenceError(str(e)) from e
+        return prot, await self.store_file(prot.file_name, prot.text)
 
     async def resolve(self, name: str, source: SeqSource, file: str, func: str | None) -> SourceSequence:
         """The sequence `func` of `file` in the source `source` (named `name`), with
