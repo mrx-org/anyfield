@@ -2,8 +2,9 @@
   // Histogram of the shown property (log counts) with the window on top: two lines,
   // min (blue) and max (red), dragged with the mouse or a finger. Below it, the window
   // as two fields to type it (Enter or leaving the field sets it; a comma counts as a
-  // decimal point) and the axis as text. Only draws; the viewer owns the window and the
-  // axis, which it widens to a window beyond it: the bars stay where they were computed
+  // decimal point) and the axis, whose ends set that end of the window when clicked.
+  // Only draws; the viewer owns the window and the axis, which it widens to a window
+  // beyond it and shrinks back with it: the bars stay where they were computed
   // (`binAxis`) and only get narrower.
   import { m } from "../../../paraglide/messages.js";
   import { formatNumber, formatSignificant } from "../../i18n.svelte";
@@ -191,6 +192,22 @@
         onkeydown={(e) => onKey(side, e)}
       />
     {/each}
-    {unit} <span class="opacity-70">({m.hist_range({ min: fmt(axis[0]), max: fmt(axis[1]) })})</span>
+    {unit}
+    <span class="opacity-70">
+      ({m.hist_range()}
+      <button
+        type="button"
+        class="underline decoration-dotted hover:text-text"
+        title={m.hist_set_min({ value: fmt(axis[0]) })}
+        onclick={() => onwindow([axis[0], Math.max(axis[0], win[1])])}>{fmt(axis[0])}</button
+      >
+      …
+      <button
+        type="button"
+        class="underline decoration-dotted hover:text-text"
+        title={m.hist_set_max({ value: fmt(axis[1]) })}
+        onclick={() => onwindow([Math.min(win[0], axis[1]), axis[1]])}>{fmt(axis[1])}</button
+      >)
+    </span>
   </span>
 </div>
