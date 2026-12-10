@@ -137,7 +137,7 @@ Der Text ist Markdown und bleibt englisch (Rechtstext, wie in v3):
 | Feedback | `send_feedback`, `open_feedback` (auch Workspace-Panel `feedback`; siehe oben) |
 | Workspace | `open_workspace`, `get_layout`, `set_layout` (Anordnung pro Nutzer und Session, nicht im Zustand) |
 | Messen | `run_measurement`, `get_measurement`, `list_measurements`, `cancel_measurement`, `apply_measurement_protocol`, `open_scanner`, `open_scanner_config` (siehe unten) |
-| Sequenz | `list_sequence_sources`, `get_default_sequence_sources`, `list_sequences`, `get_sequence_params`, `get_sequence_code`, `select_sequence`, `open_sequence_browser`, `open_protocol` (alles vom Gateway, siehe unten) |
+| Sequenz | `list_sequence_sources`, `get_default_sequence_sources`, `get_sequence_sources`, `save_sequence_sources`, `list_sequences`, `get_sequence_params`, `get_sequence_code`, `select_sequence`, `open_sequence_browser`, `open_protocol` (alles vom Gateway, siehe unten) |
 
 Der Session-Zustand ist ein kleines JSON nur mit der Auswahl, keine Daten:
 
@@ -148,7 +148,12 @@ Der Session-Zustand ist ein kleines JSON nur mit der Auswahl, keine Daten:
   "view": { "property": "T1" },
   "fov": { "center_mm": [0, 0, 10], "rotation_deg": [0, 0, 20], "size_mm": [220, 220, 60] },
   "matrix": [128, 128, 1],
-  "sequence": { "source": "anyseq", "type": "py", "url": "https://…/gre_seq.py", "name": "gre_seq.py", "func": "seq_gre", "params": { "TE": 0.005 } },
+  "sources": { "sha256": "<sha256 der sources.toml im CAS>" },
+  "sequence": {
+    "source": "anyseq",
+    "pinned": { "type": "folder", "path": "https://github.com/mrx-org/anyfield/tree/<commit>/pypulseq/anyseq", "dependencies": ["numpy", "pypulseq==1.4.2.post2"], "python": "3.12" },
+    "type": "py", "name": "gre_seq.py", "func": "seq_gre", "params": { "TE": 0.005 }
+  },
   "scanner": {
     "config": { "name": "Simulation", "mode": "simulate" },
     "configs": { "Dry-Run": { "mode": "dry_run" }, "Simulation": { "mode": "simulate" } }
@@ -196,14 +201,25 @@ wählt das Phantom. Ein geteiltes CAS-Phantom, das nicht in den eigenen Dateien 
 steht dort nicht (MRX-90). Die KI findet BIfTIs mit `list_user_files(recursive=true, mode="bifti")`. Ob ein Zip ein
 Phantom ist, zeigt sich erst beim Laden der Karten. Wer was listen darf, regelt das Gateway.
 
+`sources` sind die Sequenz-Quellen der Session: eine `sources.toml` im CAS (Format: siehe
+`get_default_sequence_sources`, je Quelle `name`, `type` `folder`/`file`/`module`/`cas`,
+`path`, `description`, `dependencies`, `python`). Ein neues Projekt holt die
+Standard-Quellen vom Gateway, legt sie im CAS ab (`files_upload`) und nimmt deren Hash;
+`null` (Sessions von vor Schema 7, ohne Gateway) heißt ebenfalls die Standard-Quellen.
+Das Projekt behält die Datei wie jede andere, auf die ein Zustand zeigt.
+`save_sequence_sources` legt einen neuen Text ab, prüft ihn (`seq_list_sources`) und setzt
+ihn mit Session als `sources`; `get_sequence_sources` gibt den Text der Session zurück.
+
 `sequence` ist die gewählte Sequenz, `null` für keine: entweder aus einer **Quelle**
-`{source, type, url, name, func}` (`type` `py`, `ipynb`, `seq` oder `module`; `url` sagt, wo
-die Datei liegt, bei einem Modul der Python-Pfad; `func` die Sequenzfunktion darin, bei
-`.seq` keine) oder eine Datei im CAS `{sha256, type, name, func}`. Gewählt wird sie im
+`{source, pinned, type, name, func}` (`source` der Name der Quelle in der `sources.toml`,
+`pinned` das Quellobjekt gepinnt, wie `list_sequences` es liefert; `type` `py`, `ipynb`
+oder `module`; `name` die Datei in der Quelle; `func` die Sequenzfunktion darin) oder eine
+Datei im CAS `{sha256, type, name, func}` (`.seq` ohne `func`). Gewählt wird sie im
 **Sequenz-Browser** (`sequence_browser`, `open_sequence_browser`) oder mit
 `select_sequence`. Name und Herkunft der gewählten Sequenz stehen in einem Panel,
-rechts daneben der Knopf **Quellen** (öffnet die Quellen als TOML) und ein Icon, das
-Quellen und die Dateien der offenen Quelle neu lädt. Er hat einen Reiter je Quelle
+rechts daneben der Knopf **Quellen** (öffnet die `sources.toml` der Session im Editor;
+**Speichern** legt sie im CAS ab, macht sie zu den Quellen der Session und lädt die
+Sequenzen neu) und ein Icon, das Quellen und die Dateien der offenen Quelle neu lädt. Er hat einen Reiter je Quelle
 (Dateien und ihre Funktionen als Baum, mit Suche und **Aktualisieren** daneben für die
 Dateien dieser Quelle, schmal horizontal scrollbar) und einen Reiter **CAS** (Dateiliste im Modus
 `sequence`: `.seq`, `.py`, `.ipynb`). Im Baum ist jede Datei aufklappbar, darunter ihre
@@ -212,8 +228,7 @@ steht zuerst ihr Protokoll **Default** (die Sequenz mit ihren Defaults), dann di
 Protokolle; sie hat ein anderes Icon als eine Sequenz ohne Protokolle. Ein Klick auf
 eine Sequenz oder ein Protokoll (oder eine `.seq`-Datei) wählt sie. Fährt man über
 eine Sequenz oder ein Protokoll, zeigt ein Tooltip den ganzen Docstring als Markdown
-(das Gateway rendert numpy-, Google- und reST-Docstrings, `doc_format="markdown"`),
-über eine Datei ihre URL. Sequenzen ohne
+(der erste Absatz aus `list_sequences`), über eine Datei ihren Namen. Sequenzen ohne
 Protokolle und Protokolle haben einen Info-Knopf (Docstring), die Dateien einen Quelltext-Knopf: Er öffnet die Datei im
 Editor (`get_sequence_code`); Speichern lädt die bearbeitete Kopie in die eigenen
 Dateien im CAS und wählt sie (mit der vorher gewählten Funktion, wenn es sie dort noch
@@ -232,17 +247,24 @@ verschachtelte Listen bleiben beim Default. Werte, die vom Default abweichen, st
 `patch_state` (`{"sequence": {"params": {"TE": 0.01}}}`, `null` setzt zurück). Der Server
 prüft Namen und Typen gegen `get_sequence_params`; eine andere Sequenz beginnt bei ihren
 Defaults. Gewählt wird im Sequenz-Browser. Mit Session ist es die Sequenz der Session;
-ohne gibt die KI die Sequenz wie bei `select_sequence` an (`source`, `name`, `func` oder
-`sha256`). Bauen kommt später mit dem Simulationstool.
+ohne gibt die KI die Sequenz wie bei `select_sequence` an (`source`, `name`, `func`, optional
+`pinned`, oder `sha256`). Bauen kommt später mit dem Simulationstool.
 
 Quellen, Dateien und Parameter kommen von den Sequenz-Tools des Gateways
-(`seq_list_sources`, `seq_get_default_sources`, `seq_list_sequences`, `seq_get_params`,
-`seq_get_code`;
-`seq_build` nutzt anyfield nicht), gecacht 10 Minuten (`sequences.py`). Nichts davon führt Code aus, das Gateway liest
-den Quelltext. Eine `url` ist auf einen Commit gepinnt (bei einem Modul `pfad@version`),
-damit dieselbe Wahl denselben Code meint; ändert sich die Quelle, hat dieselbe Datei eine
-neue `url`. `select_sequence` nimmt ohne `func` die einzige Funktion einer Datei; eine Datei,
-die das Gateway nicht lesen kann, steht mit `error` in der Liste und ist nicht wählbar.
+(`seq_get_default_sources`, `seq_list_sources` mit dem Hash der `sources.toml`,
+`seq_list_sequences`, `seq_describe` und `seq_get_code` mit einem Quellobjekt; `seq_build`
+nutzt anyfield nicht), gecacht 10 Minuten (`sequences.py`). Den Text einer `sources.toml`
+liest anyfield über `<gateway>/files/<sha256>`. Nichts davon führt Code aus, das Gateway
+liest den Quelltext. `list_sequences` liefert die Quelle gepinnt (ein GitHub-Ref als
+Commit, ein Paket mit Version), und so steht sie in `sequence.pinned`: dieselbe Wahl meint
+denselben Code. Die Tools nehmen eine Quelle beim Namen (nachgeschlagen in der
+`sources.toml` der Session, eines Hashes `sources` oder den Standard-Quellen) oder direkt als
+`pinned`. Der Server prüft eine neu gewählte Sequenz gegen ihre gepinnte Quelle (die Datei
+und Funktion gibt es, die Quelle ist gepinnt). `select_sequence` nimmt ohne `func` die
+einzige Funktion einer Datei; eine Datei, die das Gateway nicht lesen kann, steht mit
+`error` in der Liste und ist nicht wählbar. Eine Messung gibt der Pipeline `measure` die
+Sequenz wie `seq_build` sie nimmt (`source`, bei `folder`/`module` `file`, `func`,
+`params`; eine CAS-`.py`/`.ipynb` als Quelle vom Typ `cas`, eine CAS-`.seq` als `sha256`).
 
 **Messen** (`measurements.py`, Konfigurationen in `scanner.py`, Tools in
 `measure_tools.py`): `scanner.config` ist die aktive Konfiguration (`name`, `mode` und
