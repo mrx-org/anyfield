@@ -2,7 +2,8 @@
   // Histogram of the shown property (log counts) with the window on top: two lines,
   // min (blue) and max (red), dragged with the mouse or a finger. Below it, the window
   // as two fields to type it (Enter or leaving the field sets it; a comma counts as a
-  // decimal point) and the axis, whose ends set that end of the window when clicked.
+  // decimal point) and the volume's smallest and largest value, which set that end of
+  // the window when clicked.
   // Only draws; the viewer owns the window and the axis, which it widens to a window
   // beyond it and shrinks back with it: the bars stay where they were computed
   // (`binAxis`) and only get narrower.
@@ -14,6 +15,7 @@
     bins,
     binAxis,
     axis,
+    range,
     window: win,
     onwindow,
     label,
@@ -25,6 +27,8 @@
     binAxis: [number, number];
     /** The value range shown (holds `binAxis` and the window). */
     axis: [number, number];
+    /** Smallest and largest value of the volume. */
+    range: [number, number];
     /** The window shown (NiiVue's cal_min, cal_max). */
     window: [number, number];
     /** A line was dragged: the new window, min ≤ max. */
@@ -198,15 +202,15 @@
       <button
         type="button"
         class="underline decoration-dotted hover:text-text"
-        title={m.hist_set_min({ value: fmt(axis[0]) })}
-        onclick={() => onwindow([axis[0], Math.max(axis[0], win[1])])}>{fmt(axis[0])}</button
+        title={m.hist_set_min({ value: fmt(range[0]) })}
+        onclick={() => onwindow([range[0], Math.max(range[0], win[1])])}>{fmt(range[0])}</button
       >
       …
       <button
         type="button"
         class="underline decoration-dotted hover:text-text"
-        title={m.hist_set_max({ value: fmt(axis[1]) })}
-        onclick={() => onwindow([Math.min(win[0], axis[1]), axis[1]])}>{fmt(axis[1])}</button
+        title={m.hist_set_max({ value: fmt(range[1]) })}
+        onclick={() => onwindow([Math.min(win[0], range[1]), range[1]])}>{fmt(range[1])}</button
       >)
     </span>
   </span>

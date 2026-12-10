@@ -10,9 +10,8 @@
   // Below it: the histogram of the volume with the window (per viewer, not in the
   // state). A new volume starts as `defaultView` says, from the smallest and largest of
   // all its values (not NiiVue's own window: it looks only at the middle half of each
-  // axis). Dragging the lines, typing the window below them, clicking an end of the axis
-  // or a box right-dragged in a 2D tile (its smallest and largest value) changes it, the
-  // others follow; a window beyond the histogram's bars widens the axis (the bars stay,
+  // axis). Dragging the lines, typing the window below them, clicking the smallest or
+  // largest value or NiiVue's right-drag windowing changes it, the others follow; a window beyond the histogram's bars widens the axis (the bars stay,
   // they only get narrower), and it shrinks back with the window. Under it, a phantom
   // coarsened by the gateway says so (`volume.coarsening`).
   // With `onfov`, the box is edited with the mouse in the 2D tiles: Ctrl (or Cmd) +
@@ -26,12 +25,12 @@
   import { m } from "../../../paraglide/messages.js";
   import Info from "@lucide/svelte/icons/info";
   import Move from "@lucide/svelte/icons/move";
-  import { DRAG_MODE, MULTIPLANAR_TYPE, NVImage, NVMesh, Niivue, SHOW_RENDER, SLICE_TYPE } from "@niivue/niivue";
+  import { MULTIPLANAR_TYPE, NVImage, NVMesh, Niivue, SHOW_RENDER, SLICE_TYPE } from "@niivue/niivue";
   import { Popover, Portal } from "@skeletonlabs/skeleton-svelte";
   import { onMount, type Snippet } from "svelte";
   import Histogram from "./Histogram.svelte";
   import { boxAxisAlong, fovMesh, rotateAboutWorldAxis, rotationMatrix } from "../../geometry/fov";
-  import { boxRange, defaultView, logHistogram, valueRange, widen } from "../../histogram";
+  import { defaultView, logHistogram, valueRange, widen } from "../../histogram";
   import { describeError, report } from "../../events";
   import { cssRgba, theme } from "../../theme.svelte";
   import type { Fov, Plane, Vec3, ViewVolume } from "../../types";
@@ -92,7 +91,14 @@
   let loadError = $state<string | null>(null);
   let width = $state(0);
   /** Histogram of the loaded volume: bar heights over `axis`, and the window. */
-  let hist = $state<{ bins: Float32Array; binAxis: [number, number]; label: string; unit: string } | null>(null);
+  let hist = $state<{
+    bins: Float32Array;
+    binAxis: [number, number];
+    /** Smallest and largest value of the volume. */
+    range: [number, number];
+    label: string;
+    unit: string;
+  } | null>(null);
   /** The histogram's axis: where the bars are (`hist.binAxis`), widened to the window. */
   let axis = $state<[number, number]>([0, 1]);
   let win = $state<[number, number]>([0, 1]);
@@ -133,18 +139,11 @@
       meshThicknessOn2D: Infinity,
       crosshairColor: [1, 0.2, 0.2, 0.6],
       loadingText: "",
-      // Right drag draws a box; its values set the window (onDragRelease). NiiVue's own
-      // contrast mode reads the voxels in the wrong order for volumes not stored as RAS
-      dragMode: DRAG_MODE.roiSelection,
     });
-    nv.onDragRelease = (p) => {
-      if (!nv) return;
-      nv.drawScene(); // the box goes
-      const vol = nv.volumes[0];
-      if (p.tileIdx < 0 || p.axCorSag < 0 || p.axCorSag > 2 || !vol?.img) return;
-      // getValue takes RAS voxels (like voxStart/voxEnd) and gives the stored value
-      const range = boxRange(p.voxStart, p.voxEnd, (x, y, z) => vol.intensityRaw2Scaled(vol.getValue(x, y, z)));
-      if (range) setWindow(range);
+    // NiiVue's own windowing (right drag) moves the histogram's lines
+    nv.onIntensityChange = (v) => {
+      win = [v.cal_min ?? win[0], v.cal_max ?? win[1]];
+      axis = widen(hist?.binAxis ?? axis, win);
     };
     nv.attachToCanvas(canvas).then(
       () => (ready = true),
@@ -201,7 +200,7 @@
           const [lo, hi] = valueRange(vol.img, scale) ?? [0, 0];
           const view = defaultView(lo, hi);
           const bins = logHistogram(vol.img, view.axis[0], view.axis[1], 256, 2_000_000, scale);
-          hist = { bins, binAxis: view.axis, label: v.label, unit: v.unit };
+          hist = { bins, binAxis: view.axis, range: [lo, hi], label: v.label, unit: v.unit };
           axis = view.axis;
           win = view.window;
           vol.cal_min = win[0];
@@ -599,6 +598,7 @@
       bins={hist.bins}
       binAxis={hist.binAxis}
       {axis}
+      range={hist.range}
       window={win}
       onwindow={setWindow}
       label={hist.label}
