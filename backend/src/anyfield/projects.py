@@ -6,6 +6,10 @@ history.py), and moves the session there. Undo, redo and jumps only move the
 session's pointer; a change after an undo starts a new branch. A project never has
 no session: where one would be left without, a session `default` is created on its
 newest leaf.
+
+With `files` (project_files.py) the gateway keeps every file in the CAS the project's
+states refer to: linked before a new state is stored, again in the background the
+first time a project is opened in a container, released when the project is deleted.
 """
 
 from __future__ import annotations
@@ -25,6 +29,7 @@ from . import calllog
 from .auth import current_user
 from .history import MERGE_S, changed_keys, children, newest, node_hash
 from .models import SESSION_COLORS, Node, NodeInfo, Project, Session, SessionRef, State, new_key
+from .project_files import ProjectFiles
 from .store import SessionStore
 
 log = logging.getLogger(__name__)
@@ -92,8 +97,9 @@ def current_actor() -> str:
 
 
 class Projects:
-    def __init__(self, store: SessionStore) -> None:
+    def __init__(self, store: SessionStore, files: ProjectFiles | None = None) -> None:
         self.store = store
+        self.files = files
         self._locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 
     def lock(self, project_id: str) -> asyncio.Lock:
@@ -106,7 +112,20 @@ class Projects:
         s = await self.store.get(key)
         if s is None:
             raise ToolError("Unknown session key.")
+        if self.files is not None:
+            self.files.reconcile_once(s.project, lambda: self.reconcile_files(s.project))
         return s
+
+    async def reconcile_files(self, project_id: str) -> int | None:
+        """Link every file of every state of the project at the gateway (project_files.py)."""
+        if self.files is None:
+            return None
+        project = await self.store.get_project(project_id)
+        if project is None:
+            return None
+        nodes = [await self.store.get_node(project_id, h) for h in project.nodes]
+        states = [n.state.model_dump(mode="json") for n in nodes if n is not None]
+        return await self.files.reconcile(project_id, project.name, states)
 
     async def project(self, project_id: str) -> Project:
         p = await self.store.get_project(project_id)
@@ -134,6 +153,8 @@ class Projects:
         await self.store.put_node(project.id, Node(hash=h, parent=None, state=state, actor=actor, time=now))
         session = await self._new_session(project, h, DEFAULT_SESSION, state)
         await self.store.put_project(project)
+        if self.files is not None:
+            await self.files.link(project.id, {}, name=project.name)
         return project, session
 
     async def delete_project(self, project: Project) -> None:
@@ -188,6 +209,8 @@ class Projects:
             project.name = name.strip() or project.name
             project.updated_at = time.time()
             await self.store.put_project(project)
+        if self.files is not None:
+            await self.files.link(project.id, {}, name=project.name)
         return project
 
     async def delete_owned(
@@ -199,6 +222,8 @@ class Projects:
             project = await self.owned(project_id, user_id)
             await self.delete_project(project)
             await also(project)
+            if self.files is not None:
+                await self.files.remove(project.id)
             ids = await self.store.owned_by(project.owner)
             await self.store.set_owned_by(project.owner, [i for i in ids if i != project.id])
         return project
@@ -313,6 +338,10 @@ class Projects:
                 if s.head in project.leaves:
                     project.leaves.remove(s.head)
             h = node_hash(parent, new_d, keys, actor, now)
+            # The files first: a link without its state only keeps a file a while
+            # longer, a state without its link loses the file a day later
+            if self.files is not None:
+                await self.files.link_change(project.id, old_d, new_d)
             await self.store.put_node(
                 project.id, Node(hash=h, parent=parent, state=new, change=keys, actor=actor, time=now)
             )

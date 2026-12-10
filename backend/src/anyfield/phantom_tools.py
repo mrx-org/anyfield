@@ -107,13 +107,8 @@ async def resolve(
 async def cas_name(files: UserFiles | None, sha256: str) -> str:
     """The file name of a CAS phantom, from the caller's files; the shortened hash if
     it is not among them (e.g. someone else's, or the gateway does not list files)."""
-    try:
-        for entry in await files.list(mode="bifti") if files else []:
-            if entry["sha256"] == sha256 and entry["name"]:
-                return entry["name"]
-    except (PhantomError, ToolError):
-        pass
-    return f"{sha256[:12]}….zip"
+    name = await files.name_of(sha256) if files else None
+    return name or f"{sha256[:12]}….zip"
 
 
 def register(

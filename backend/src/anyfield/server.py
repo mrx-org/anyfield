@@ -45,6 +45,7 @@ from .gateway import GATEWAY_URL, GatewayClient
 from .measurements import Measurements
 from .models import Layout, PhantomChoice, Project, Session, State, Vec3, merge_patch
 from .phantoms import PROPERTY_KEYS, Catalog, PhantomMaps
+from .project_files import ProjectFiles
 from .projects import Projects, current_actor, session_view
 from .runner import Call, Runner, TaskRunner
 from .sequences import SequenceCatalog
@@ -92,6 +93,7 @@ def build(
     maps: PhantomMaps | None = None,
     gateway: GatewayClient | None = None,
     files: UserFiles | None = None,
+    project_files: ProjectFiles | None = None,
     sequences: SequenceCatalog | None = None,
     call_log: CallLog | None = None,
     feedback_box: feedback.FeedbackBox | None = None,
@@ -102,7 +104,8 @@ def build(
     measure_call: Call | None = None,
 ) -> FastMCP:
     """`gateway` serves the phantom catalog, CAS phantoms, maps and the user's
-    files; tests pass `catalog`, `maps` and `files` instead. `sequences`: the
+    files; tests pass `catalog`, `maps` and `files` instead. `project_files`: keeps the
+    files of the projects at the gateway (default: with `gateway`; tests). `sequences`: the
     sequence sources (tests; else from the gateway). `feedback_box`: where
     send_feedback puts feedback (default: in memory). `gateway_cache`: where the
     last known catalog answers outlive the container (cache.py; default: memory).
@@ -139,7 +142,9 @@ def build(
         ),
         auth=auth,
     )
-    projects = Projects(store)
+    if project_files is None and gateway is not None and call is not None:
+        project_files = ProjectFiles(call, gateway.url)
+    projects = Projects(store, project_files)
     call_log = call_log or CallLog(MemoryKV())
 
     async def project_of(key: str) -> str | None:

@@ -22,7 +22,6 @@ from .args import OptionalSessionKey
 from .file_tools import UserFiles
 from .models import CasSequence, Sequence, State
 from .phantom_tools import Ctx
-from .phantoms import PhantomError
 from .sequences import DocFormat, SequenceCatalog, SequenceError
 
 DocFormatArg = Annotated[
@@ -87,12 +86,9 @@ async def resolve(
 async def cas_name(files: UserFiles | None, sha256: str) -> str:
     """The name of a CAS sequence file, from the caller's files (it tells the kind of
     file); ToolError if it is not among them: then the name must be given."""
-    try:
-        for entry in await files.list(mode="sequence") if files else []:
-            if entry["sha256"] == sha256 and entry["name"]:
-                return entry["name"]
-    except (PhantomError, ToolError):
-        pass
+    name = await files.name_of(sha256) if files else None
+    if name:
+        return name
     raise ToolError("Not among your sequence files: give `name` (e.g. 'my.seq') with the sha256.")
 
 

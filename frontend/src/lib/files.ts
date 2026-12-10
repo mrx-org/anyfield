@@ -42,12 +42,6 @@ export function sortFiles(files: UserFile[], key: SortKey, ascending: boolean): 
   });
 }
 
-/** The files whose name or type contains `query` (case-insensitive). */
-export function filterFiles(files: UserFile[], query: string): UserFile[] {
-  const q = query.trim().toLowerCase();
-  return q ? files.filter((f) => f.name.toLowerCase().includes(q) || (f.type ?? "").toLowerCase().includes(q)) : files;
-}
-
 /** What the list shows: all files, only the bifti phantoms or only the sequence files
  * (.seq, .py, .ipynb; the server filters). */
 export type FileMode = "all" | "bifti" | "sequence";
@@ -56,3 +50,6 @@ export const FILE_MODES: { key: FileMode; label: () => string }[] = [
   { key: "bifti", label: m.files_mode_bifti },
   { key: "sequence", label: m.files_mode_sequence },
 ];
+
+/** The top folder a path is in: `tmp`, `my_files` or `projects` (`""`: the top itself). */
+export const folderRoot = (path: string): string => path.split("/")[0] ?? "";
