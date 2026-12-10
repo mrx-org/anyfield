@@ -4,6 +4,7 @@ sequence, selection of a source sequence or a CAS file, the sequence browser app
 import pytest
 from fastmcp import Client
 from fastmcp.exceptions import ToolError
+from gateway_files import files_list
 
 from anyfield.file_tools import UserFiles
 from anyfield.sequences import SequenceCatalog
@@ -63,15 +64,16 @@ class FakeGateway:
 
     async def __call__(self, tool, arguments):
         self.calls.append((tool, arguments))
-        if tool == "list_files":
-            return {
-                "result": [
+        if tool == "files_list":
+            return files_list(
+                [
                     {"name": "my.seq", "hash": SEQ, "uploaded_at": "2026-11-02"},
                     {"name": "mine.py", "hash": PY, "uploaded_at": "2026-11-01"},
                     {"name": "two.ipynb", "hash": TWO, "uploaded_at": "2026-11-01"},
                     {"name": "x.zip", "hash": "f" * 64, "uploaded_at": "2026-11-03"},
-                ]
-            }
+                ],
+                arguments,
+            )
         if tool == "seq_list_sources":
             return {"result": SOURCES}
         if tool == "seq_get_default_sources":

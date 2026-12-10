@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 from fastmcp import Client
 from fastmcp.exceptions import ToolError
+from gateway_files import files_list
 
 from anyfield.file_tools import UserFiles
 from anyfield.models import Fov
@@ -101,8 +102,8 @@ class FakeGateway:
             return COLLECTIONS
         if tool == "bifti_list_phantoms" and arguments["collection"] == "demo-001":
             return TREE
-        if tool == "list_files":
-            return FILES
+        if tool == "files_list":
+            return files_list(FILES["result"], arguments)
         if tool == "bifti_list_tissues":
             return {"file_name": "x.json", "tissues": ["CSF", "GM", "WM"]}
         if tool == "bifti_get_property_maps":

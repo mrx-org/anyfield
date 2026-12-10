@@ -1,10 +1,36 @@
+import pytest
 from fastmcp import Client
+from fastmcp.exceptions import ToolError
+from gateway_files import files_list
 
 from anyfield.file_tools import UserFiles
+from anyfield.project_files import ProjectFiles, hashes_of
+from anyfield.projects import Projects
 from anyfield.server import build
 from anyfield.store import MemoryStore
 
 GATEWAY = "https://gw.test"
+
+
+Z = "a" * 64
+S = "b" * 64
+FILES = [
+    {
+        "name": "a.zip",
+        "type": "application/zip",
+        "hash": Z,
+        "size": 3,
+        "uploaded_at": "2026-11-20T10:00:00+00:00",
+    },
+    {"name": "b.seq", "type": "text/plain", "hash": S, "size": 5, "uploaded_at": "2026-11-22T10:00:00+00:00"},
+    # The same zip kept in my_files, older: the flat list shows that one
+    {
+        "name": "brain.zip",
+        "hash": Z,
+        "uploaded_at": "2026-11-19T10:00:00+00:00",
+        "folder": "my_files/phantoms",
+    },
+]
 
 
 class FakeGateway:
@@ -13,28 +39,23 @@ class FakeGateway:
 
     async def __call__(self, name, args):
         self.calls.append((name, args))
-        if name == "list_files":
-            return {
-                "result": [
-                    {
-                        "name": "a.zip",
-                        "type": "application/zip",
-                        "hash": "aa",
-                        "size": 3,
-                        "uploaded_at": "2026-11-20T10:00:00+00:00",
-                    },
-                    {
-                        "name": "b.seq",
-                        "type": "text/plain",
-                        "hash": "bb",
-                        "size": 5,
-                        "uploaded_at": "2026-11-22T10:00:00+00:00",
-                    },
-                    {"name": "a again.zip", "hash": "aa", "uploaded_at": "2026-11-21T10:00:00+00:00"},
-                ]
-            }
+        if name == "files_list":
+            return files_list(FILES, args)
         if name == "create_upload_url":
             return {"url": f"{GATEWAY}/upload/tok/", "expires_in": 600}
+        if name == "files_move":
+            return {"moved": [f"{args['to']}/{i.rsplit('/', 1)[-1]}" for i in args["items"]]}
+        if name in ("files_delete", "files_rename", "files_make_folder", "files_copy"):
+            return {"ok": name}
+        if name == "files_link_project":
+            missing = [f["sha256"] for f in args["files"] if f["sha256"].startswith("e")]
+            if missing:
+                raise ToolError(
+                    f"MRX gateway, files_link_project: Not in the CAS (any more): {', '.join(missing)} - x"
+                )
+            return {"project": f"projects/{args['project']}", "files": len(args["files"])}
+        if name == "files_remove_project":
+            return {"project": f"projects/{args['project']}", "returned_to_tmp": 0}
         raise AssertionError(name)
 
 
@@ -47,15 +68,31 @@ async def test_file_tools():
     mcp = build(MemoryStore(), "https://anyfield.test", files=UserFiles(gw, GATEWAY))
     async with Client(mcp) as c:
         files = (await call(c, "list_user_files"))["result"]
-        assert [f["sha256"] for f in files] == ["bb", "aa"]  # newest first, one row per hash
-        assert files[0]["url"] == f"{GATEWAY}/files/bb"
+        # Newest first, one row per hash: the copy in my_files rather than tmp's
+        assert [(f["sha256"], f["name"], f["folder"]) for f in files] == [
+            (S, "b.seq", "tmp"),
+            (Z, "brain.zip", "my_files/phantoms"),
+        ]
+        assert files[0]["url"] == f"{GATEWAY}/files/{S}"
         biftis = (await call(c, "list_user_files", mode="bifti"))["result"]
-        assert [f["sha256"] for f in biftis] == ["aa"]
-        lists = sum(1 for c in gw.calls if c[0] == "list_files")
-        await call(c, "list_user_files")  # cached
-        assert sum(1 for c in gw.calls if c[0] == "list_files") == lists
-        await call(c, "list_user_files", refresh=True)
-        assert sum(1 for c in gw.calls if c[0] == "list_files") == lists + 1
+        assert [f["sha256"] for f in biftis] == [Z]
+        assert gw.calls[-1] == ("files_list", {"folder": "", "recursive": True})
+
+        top = await call(c, "list_user_folder")
+        assert [f["path"] for f in top["folders"]] == ["my_files", "projects", "tmp"] and top["files"] == []
+        tmp = await call(c, "list_user_folder", folder="tmp", mode="sequence")
+        assert [f["path"] for f in tmp["files"]] == [f"tmp/{S}"]
+        mine = await call(c, "list_user_folder", folder="my_files")
+        assert [f["path"] for f in mine["folders"]] == ["my_files/phantoms"]
+
+        moved = await call(c, "edit_user_files", action="move", items=[f"tmp/{S}"], to="my_files")
+        assert moved == {"moved": [f"my_files/{S}"]}
+        await call(c, "edit_user_files", action="rename", items=["my_files/phantoms"], name="Phantoms")
+        assert gw.calls[-1] == ("files_rename", {"item": "my_files/phantoms", "name": "Phantoms"})
+        await call(c, "edit_user_files", action="make_folder", items=["my_files/new"])
+        assert gw.calls[-1] == ("files_make_folder", {"path": "my_files/new"})
+        with pytest.raises(ToolError, match="needs `to`"):
+            await call(c, "edit_user_files", action="copy", items=[f"tmp/{S}"])
 
         up = await call(c, "create_file_upload_url", file_name="my x.zip")
         assert up == {"url": f"{GATEWAY}/upload/tok/my%20x.zip", "expires_in": 600}
@@ -72,8 +109,9 @@ async def test_file_tools():
             assert f"ui://anyfield/{app}.html" in resources
         assert len((await call(c, "open_file_manager"))["files"]) == 2
 
-        r = await call(c, "open_file_list", mode="bifti", download=False)
-        assert [f["name"] for f in r["files"]] == ["a.zip"] and r["key"] is None
+        r = await call(c, "open_file_list", mode="bifti", download=False, folder="my_files")
+        assert [f["name"] for f in r["files"]] == ["brain.zip"] and r["key"] is None
+        assert r["folder"] == "my_files"
 
 
 async def test_file_list_with_a_session(as_user):
@@ -84,3 +122,69 @@ async def test_file_list_with_a_session(as_user):
         r = await call(c, "open_file_list", session_key=key, mode="bifti")
         # The session for the app (a click makes a bifti its phantom), and the files
         assert r["key"] == key and "state" in r and len(r["files"]) == 1
+
+
+def test_hashes_of_a_state():
+    state = {
+        "phantom": {"sha256": Z, "name": "brain.zip"},
+        "sequence": {"sha256": S},
+        "measurements": [{"files": {"signal": {"sha256": "c" * 64, "file_name": "signal.npy", "url": "x"}}}],
+        "niftis": [
+            {"url": f"{GATEWAY}/files/{'d' * 64}", "title": "reco"},
+            {"url": "https://else.org/files/" + "e" * 64},
+        ],
+        "other": {"sha256": "not a hash"},
+    }
+    assert hashes_of(state, GATEWAY) == {
+        Z: {"name": "brain.zip"},
+        S: {},
+        "c" * 64: {"name": "signal.npy"},
+        "d" * 64: {"name": "reco"},
+    }
+
+
+async def test_a_project_keeps_the_files_of_its_states(as_user):
+    as_user("alice")
+    gw = FakeGateway()
+    project_files = ProjectFiles(gw, GATEWAY)
+    store = MemoryStore()
+    mcp = build(store, "https://anyfield.test", files=UserFiles(gw, GATEWAY), project_files=project_files)
+    async with Client(mcp) as c:
+        created = await call(c, "create_project", name="Brain scan")
+        key, project = created["key"], created["project"]["id"]
+        assert ("files_link_project", {"project": project, "files": [], "name": "Brain scan"}) in gw.calls
+
+        await call(c, "select_phantom", session_key=key, sha256=Z, name="brain.zip")
+        await project_files.settled()
+        links = [a for n, a in gw.calls if n == "files_link_project" and a["files"]]
+        # The change's own link (the background reconcile of the first open may come too)
+        assert {"project": project, "files": [{"sha256": Z, "name": "brain.zip"}]} in links
+
+        # A change that adds no file links nothing
+        before = len(gw.calls)
+        await call(c, "patch_state", session_key=key, patch={"matrix": [32, 32, 1]})
+        assert not [n for n, _ in gw.calls[before:] if n == "files_link_project"]
+
+        # Opened in another container: every file of every state again, in the background
+        await project_files.settled()
+        fresh = ProjectFiles(gw, GATEWAY)
+        await Projects(store, fresh).reconcile_files(project)
+        assert gw.calls[-1][1]["files"] == [{"sha256": Z, "name": "brain.zip"}]
+
+        await call(c, "delete_project", project_id=project)
+        assert gw.calls[-1] == ("files_remove_project", {"project": project})
+
+
+async def test_files_the_cas_lost_are_left_out(as_user):
+    as_user("alice")
+    gw = FakeGateway()
+    files = ProjectFiles(gw, GATEWAY)
+    assert await files.link("p1", {Z: {}, "e" * 64: {}}) == 1
+    assert gw.calls[-1][1]["files"] == [{"sha256": Z}]
+
+
+async def test_without_a_login_nothing_is_linked(as_user):
+    as_user(None)
+    gw = FakeGateway()
+    assert await ProjectFiles(gw, GATEWAY).link("p1", {Z: {}}) is None
+    assert gw.calls == []
