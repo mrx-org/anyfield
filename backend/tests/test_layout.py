@@ -18,9 +18,7 @@ async def client(as_user):
 
 async def patch(c, layout):
     r = await c.call_tool("set_layout", {"session_key": c.key, "layout": layout})
-    body = r.structured_content
-    assert body["saved"] is True
-    return body["layout"]
+    return r.structured_content["layout"]
 
 
 def stack(*tools, **extra):
@@ -29,7 +27,7 @@ def stack(*tools, **extra):
 
 async def test_default_is_null(client):
     r = await client.call_tool("get_layout", {"session_key": client.key})
-    assert r.structured_content == {"saved": True, "layout": None}
+    assert r.structured_content == {"layout": None}
     state = (await client.call_tool("get_state", {"session_key": client.key})).structured_content
     assert "layout" not in state["state"]
 
@@ -134,7 +132,7 @@ async def test_open_workspace(client):
             "open_workspace", {"session_key": client.key, "layout": {"root": stack("fov_planner")}}
         )
     ).structured_content
-    assert opened["key"] == client.key and opened["saved"] is True
+    assert opened["key"] == client.key and "saved" not in opened
     assert opened["layout"]["root"]["tabs"][0]["tool"] == "fov_planner"
     stored = (await client.call_tool("get_layout", {"session_key": client.key})).structured_content
     assert stored["layout"]["root"]["tabs"][0]["tool"] == "fov_planner"
@@ -176,16 +174,32 @@ async def test_each_user_has_their_own_layout(client, as_user):
     assert alice["layout"]["root"]["tabs"][0]["tool"] == "fov_viewer"
 
 
-async def test_without_a_login_nothing_is_stored(client, as_user):
+async def test_the_layout_needs_a_login(client, as_user):
     as_user(None)
-    r = (
-        await client.call_tool(
-            "set_layout", {"session_key": client.key, "layout": {"root": stack("fov_viewer")}}
-        )
-    ).structured_content
-    assert r["saved"] is False and "warning" in r
-    assert r["layout"]["root"]["tabs"][0]["tool"] == "fov_viewer"
+    for tool, args in (("set_layout", {"layout": {"root": stack("fov_viewer")}}), ("get_layout", {})):
+        with pytest.raises(ToolError, match="Login required"):
+            await client.call_tool(tool, {"session_key": client.key, **args})
     as_user("alice")
     assert (await client.call_tool("get_layout", {"session_key": client.key})).structured_content[
         "layout"
     ] is None
+
+
+async def test_deleting_a_session_or_project_deletes_its_layouts(as_user):
+    as_user("alice")
+    store = MemoryStore()
+    async with Client(build(store, "https://anyfield.test")) as c:
+        opened = (await c.call_tool("create_project", {})).structured_content
+        key = opened["key"]
+        other = (await c.call_tool("create_session", {"session_key": key})).structured_content["key"]
+        for who in ("alice", "bob"):
+            as_user(who)
+            for k in (key, other):
+                await c.call_tool("set_layout", {"session_key": k, "layout": {"root": stack("fov_viewer")}})
+        as_user("alice")
+        assert any(e.startswith(f"w:bob:{key}") for e in store.entries)
+        await c.call_tool("delete_session", {"session_key": key})
+        assert not [e for e in store.entries if e.endswith(key) and e[0] in "wl"]
+        assert f"w:bob:{other}" in store.entries
+        await c.call_tool("delete_project", {"project_id": opened["project"]["id"]})
+        assert not [e for e in store.entries if e[0] in "wl"]

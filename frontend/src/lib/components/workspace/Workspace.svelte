@@ -3,8 +3,9 @@
   // the logged-in user and this session (`get_layout` / `set_layout`), not to the
   // session state, so undo does not move panels. Null: DEFAULT_LAYOUT. Dragging
   // tabs, splitting, resizing and closing change it, sent once the user has let go;
-  // a layout changed elsewhere (by the AI, on another device) is shown here. Without
-  // a login it stays in this browser. All panels hang on the same Selection. Narrow
+  // a layout changed elsewhere (by the AI, on another device) is shown here. Without a
+  // session it lives with the host (`layout` in, `onlayout` out), so rebuilding this
+  // component (e.g. for a new language) keeps it. All panels hang on the same Selection. Narrow
   // (phone), the panels are tabs one after the other; the layout stays as it is.
   import { m } from "../../../paraglide/messages.js";
   import { Dialog, Menu, Portal, Tabs } from "@skeletonlabs/skeleton-svelte";
@@ -51,9 +52,18 @@
   let {
     sel,
     layout: initial = null,
+    onlayout,
     onlogout,
     onhome,
-  }: { sel: Selection; layout?: Layout | null; onlogout?: () => void; onhome?: () => void } = $props();
+  }: {
+    sel: Selection;
+    /** Without a session: the arrangement to show (with one, the stored one is shown). */
+    layout?: Layout | null;
+    /** Without a session: the arrangement after each change by the user. */
+    onlayout?: (layout: Layout | null) => void;
+    onlogout?: () => void;
+    onhome?: () => void;
+  } = $props();
 
   /** Stored arrangement. Null: the default. Unset until the first read, so dockview
    * does not flash the default and then swap. */
@@ -158,35 +168,6 @@
     }
   }
 
-  function localKey(): string | null {
-    return sel.sessionKey ? `anyfield.layout.${sel.sessionKey}` : null;
-  }
-
-  /** undefined: nothing stored here. null: the user chose the default. */
-  function readLocal(): Layout | null | undefined {
-    const key = localKey();
-    if (!key || typeof localStorage === "undefined") return undefined;
-    const raw = localStorage.getItem(key);
-    if (raw === null) return undefined;
-    if (raw === "null") return null;
-    try {
-      return JSON.parse(raw) as Layout;
-    } catch {
-      return undefined;
-    }
-  }
-
-  function writeLocal(value: Layout | null) {
-    const key = localKey();
-    if (!key || typeof localStorage === "undefined") return;
-    localStorage.setItem(key, value === null ? "null" : JSON.stringify(value));
-  }
-
-  function clearLocal() {
-    const key = localKey();
-    if (key && typeof localStorage !== "undefined") localStorage.removeItem(key);
-  }
-
   function starting(value: Layout | null): Layout | null {
     return value ? ensureIds(normalize(value)) : null;
   }
@@ -199,8 +180,7 @@
     try {
       const r = await sel.client.getLayout(key);
       if (timer || writing || seen !== epoch) return;
-      const local = r.saved ? undefined : readLocal();
-      const next = r.saved ? r.layout : local === undefined ? starting(initial ?? null) : local;
+      const next = r.layout;
       // A pending send still has the arrangement on screen. Drop it when a newer one arrived,
       // so it cannot write the old one back over the one just read.
       if (!sameLayout(remote ?? DEFAULT_LAYOUT, next ?? DEFAULT_LAYOUT) || (remote === null) !== (next === null)) {
@@ -214,8 +194,7 @@
       if (seen !== epoch) return;
       layoutError = e instanceof Error ? e.message : String(e);
       if (!ready) {
-        const local = readLocal();
-        remote = local === undefined ? null : local;
+        remote = null;
         ready = true;
       }
     }
@@ -377,19 +356,14 @@
     ready = true;
     const key = sel.sessionKey;
     if (!key) {
-      const text = sel.state
-        ? `Workspace: ${JSON.stringify(sel.state)} Arrangement: ${JSON.stringify(next)}.`
-        : `Workspace arrangement: ${JSON.stringify(next)}.`;
-      void sel.client.transport.setChatContext?.(text);
+      onlayout?.(next);
       return;
     }
     writing = true;
     try {
       const r = await sel.client.setLayout(key, next);
       if (mine !== epoch) return;
-      remote = r.saved ? r.layout : next;
-      if (r.saved) clearLocal();
-      else writeLocal(next);
+      remote = r.layout;
       layoutError = null;
     } catch (e) {
       if (mine === epoch) layoutError = e instanceof Error ? e.message : String(e);

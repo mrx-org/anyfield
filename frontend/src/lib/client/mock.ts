@@ -49,11 +49,11 @@ export class MockTransport implements Transport {
         s.rev += 1;
         return structuredClone(s);
       case "get_layout":
-        return { saved: true, layout: this.layouts.get(s.key) ?? null };
+        return { layout: this.layouts.get(s.key) ?? null };
       case "set_layout": {
         const layout = (args.layout as Layout | null) ?? null;
         this.layouts.set(s.key, layout);
-        return { saved: true, layout };
+        return { layout };
       }
       case "move_fov": {
         const [c, d] = [s.state.fov.center_mm, args.delta_mm as Vec3];

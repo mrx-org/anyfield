@@ -371,7 +371,10 @@ hängen an derselben Auswahl. Der Server prüft Tools und Optionen, vergibt fehl
 normiert `sizes` und fasst einen Split in einem Split derselben Richtung zusammen
 (`layout.py`). `{"root": null}` ist ein leerer Workspace, `null` die Standard-Anordnung.
 Ohne Session ist ein mitgegebenes Layout nur die
-Startansicht (sie kommt neben dem Zustand zurück) und wird nicht gespeichert. Zwei Leute
+Startansicht (sie kommt neben dem Zustand zurück) und wird nicht gespeichert; die MCP App
+hält das aktuelle Layout dann selbst (`McpApp`, auch über einen Sprachwechsel) und gibt es
+dem Chat im Kontext mit. Mit Session gehört es zum Nutzer (`w:<user>:<session>`, Login
+nötig) und wird mit der Session gelöscht. Zwei Leute
 mit demselben Session-Link haben jeder ihre eigene Anordnung. Die Seite schickt das Layout,
 wenn das Ziehen fertig ist, und fragt es regelmäßig neu ab; ein anderswo geändertes Layout
 baut die Panels neu auf. Schmal (Handy) zeigt der Workspace die Panels als Reiter, ohne das

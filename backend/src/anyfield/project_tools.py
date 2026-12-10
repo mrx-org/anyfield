@@ -1,5 +1,6 @@
 """Projects and their sessions as tools. Projects (list, open, create, rename, delete)
-belong to the logged-in user; the sessions of a project need only a session key. The
+belong to the logged-in user; the sessions of a project are reached by a session key
+(every tool needs a login). The
 logic is in projects.py."""
 
 from __future__ import annotations

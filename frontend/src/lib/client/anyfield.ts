@@ -162,12 +162,12 @@ export class AnyfieldClient {
   /** With `expectedRev`: only if the session is still at that revision (else an error). */
   patchState = (key: string, patch: StatePatch, expectedRev?: number) =>
     this.call<Session>("patch_state", { session_key: key, patch, ...(expectedRev !== undefined ? { expected_rev: expectedRev } : {}) });
-  /** This user's arrangement for the session. `layout` null: the default. `saved` false: no login. */
+  /** This user's arrangement for the session. `layout` null: the default. */
   getLayout = (key: string) =>
-    this.call<{ saved: boolean; layout: Layout | null }>("get_layout", { session_key: key });
-  /** Replace it. `null`: back to the default. `saved` false: kept only in the browser. */
+    this.call<{ layout: Layout | null }>("get_layout", { session_key: key });
+  /** Replace it. `null`: back to the default. */
   setLayout = (key: string, layout: Layout | null) =>
-    this.call<{ saved: boolean; warning?: string; layout: Layout | null }>("set_layout", { session_key: key, layout });
+    this.call<{ layout: Layout | null }>("set_layout", { session_key: key, layout });
   moveFov = (key: string, delta_mm: Vec3) => this.call<FovChange>("move_fov", { session_key: key, delta_mm });
 
   // Measurements (the gateway's `measure` pipeline)

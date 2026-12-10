@@ -1,7 +1,8 @@
 """Where projects, their nodes and sessions live: entries `p:<id>` (project),
 `n:<project>:<hash>` (node), `s:<key>` (session), `o:<owner>` (the owner's project ids),
 `u:<user>` (the user's settings), `w:<user>:<session>` (that user's workspace layout
-for that session; not part of the session or its history).
+for that session; not part of the session or its history), `l:<session>` (the users
+with a layout for that session, so deleting the session deletes them too).
 
 `MemoryStore` for tests and local runs. `ModalStore` on Modal: a Modal Dict as
 the fast store every container sees, plus a Volume as durable copy, because a
@@ -50,7 +51,11 @@ class Entries:
         await self._put(f"s:{session.key}", session.model_dump_json())
 
     async def delete(self, key: str) -> None:
+        """Delete the session and every user's workspace layout for it."""
         await self._put(f"s:{key}", None)
+        for user in await self._layout_users(key):
+            await self._put(f"w:{user}:{key}", None)
+        await self._put(f"l:{key}", None)
 
     async def get_project(self, project_id: str) -> Project | None:
         raw = await self._get(f"p:{project_id}")
@@ -86,6 +91,13 @@ class Entries:
 
     async def put_workspace(self, user: str, session_key: str, raw: str | None) -> None:
         await self._put(f"w:{user}:{session_key}", raw)
+        users = await self._layout_users(session_key)
+        if user not in users:
+            await self._put(f"l:{session_key}", json.dumps([*users, user]))
+
+    async def _layout_users(self, session_key: str) -> list[str]:
+        raw = await self._get(f"l:{session_key}")
+        return [] if raw is None else json.loads(raw)
 
     async def owned_by(self, owner: str) -> list[str]:
         """The ids of the owner's projects."""
