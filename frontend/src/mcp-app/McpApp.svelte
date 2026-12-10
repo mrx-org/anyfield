@@ -53,8 +53,12 @@
   let sel = $state<Selection | null>(null);
   /** The tool call's arguments but the session key: options of the tool (e.g. mode). */
   let options = $state<Record<string, unknown>>({});
-  /** A layout `open_workspace` normalized and returned: wins over the raw argument. */
+  /** The workspace's arrangement: the one `open_workspace` normalized and returned
+   * (wins over the raw argument), then the user's changes without a session. Kept
+   * here, so a new language (which renders the tool anew) does not reset it. */
   let openedLayout = $state<unknown>(undefined);
+  /** The options with the current arrangement: what the summary describes. */
+  const current = $derived(openedLayout !== undefined ? { ...options, layout: openedLayout } : options);
   let error = $state<string | null>(null);
   let sent = $state(false);
   let container = $state<McpUiHostContext["containerDimensions"]>(undefined);
@@ -89,14 +93,21 @@
     sel = new LocalSelection(client, initial, (state) => {
       sent = false;
       if (!summary) return;
-      transport.setChatContext(summary(state, options)).catch(() => {});
+      transport.setChatContext(summary(state, current)).catch(() => {});
     });
+  }
+
+  /** Without a session the workspace reports its arrangement here (with one it stores it). */
+  function onlayout(layout: unknown) {
+    openedLayout = layout;
+    sent = false;
+    if (sel?.state && summary) transport.setChatContext(summary(sel.state, current)).catch(() => {});
   }
 
   async function sendToChat() {
     if (!sel?.state || !summary) return;
     try {
-      await transport.sendToChat(summary(sel.state, options));
+      await transport.sendToChat(summary(sel.state, current));
       sent = true;
     } catch {
       sent = false;
@@ -162,11 +173,11 @@
   <ToolFrame name={toolName} class="flex-1">
     {#if sel}
       <!-- Messages read the locale when called: a new language renders the tool anew -->
-      {#key i18n.locale}<div class="min-h-0 min-w-0 flex-1 overflow-y-auto"><Tool {sel} {...options} {...openedLayout !== undefined ? { layout: openedLayout } : {}} /></div>{/key}
+      {#key i18n.locale}<div class="min-h-0 min-w-0 flex-1 overflow-y-auto"><Tool {sel} {...current} {onlayout} /></div>{/key}
       {#if !sel.sessionKey && summary}
         <footer class="flex items-center gap-2 border-t border-border bg-panel px-3 py-2 text-xs">
-          <span class="min-w-0 flex-1 truncate text-muted" title={sel.state ? summary(sel.state, options) : ""}>
-            {sel.state ? summary(sel.state, options) : ""}
+          <span class="min-w-0 flex-1 truncate text-muted" title={sel.state ? summary(sel.state, current) : ""}>
+            {sel.state ? summary(sel.state, current) : ""}
           </span>
           <button class="btn btn-sm preset-filled-primary-500 shrink-0" onclick={sendToChat}>
             {sent ? m.mcp_sent() : m.mcp_send()}
