@@ -1,7 +1,7 @@
 import { phantomArgs, phantomKey } from "../phantom";
 import { isCasSequence, sequenceArgs } from "../sequence";
 import type { FileMode } from "../files";
-import type { AppliedProtocol, CasSequenceFunctions, MeasurementList, MeasurementResult, State, FovChange, History, LogEntry, LogEvent, PhantomChoice, PhantomCollection, PhantomMaps, PhantomTree, PhantomZip, ProjectSummary, ScanGrid, SequenceChoice, SequenceCode, SequenceFile, SequenceParams, SequenceSource, Session, SessionLog, SessionLogQuery, StatePatch, UserFile, Vec3 } from "../types";
+import type { AppliedProtocol, CasSequenceFunctions, FileAction, FolderListing, MeasurementList, MeasurementResult, State, FovChange, History, LogEntry, LogEvent, PhantomChoice, PhantomCollection, PhantomMaps, PhantomTree, PhantomZip, ProjectSummary, ScanGrid, SequenceChoice, SequenceCode, SequenceFile, SequenceParams, SequenceSource, Session, SessionLog, SessionLogQuery, StatePatch, UserFile, Vec3 } from "../types";
 import type { UserSettings } from "../settings.svelte";
 import { DAY, MINUTE, Resource, type Loaded, type Policy } from "../state/resource.svelte";
 import { ServerStatus, type StatusAnswer } from "../state/status.svelte";
@@ -176,12 +176,22 @@ export class AnyfieldClient {
     this.call<AppliedProtocol>("apply_measurement_protocol", { measurement_id: id, ...(key ? { session_key: key } : {}) });
 
   // The user's files in the gateway's storage
-  /** `mode` bifti: only the phantoms. Its refresh goes past the server's cache of a
-   * few minutes (after an upload, reload). */
+  /** Every file in every folder, once each; `mode` bifti: only the phantoms. */
   userFiles = (mode: FileMode = "all") =>
-    this.resource<UserFile[]>("list_user_files", { mode }, FILES, {
-      key: `${USER}list_user_files:${mode}`,
-      load: (refresh) => this.fetch("list_user_files", { mode, ...(refresh ? { refresh } : {}) }, refresh),
+    this.resource<UserFile[]>("list_user_files", { mode }, FILES, { key: `${USER}list_user_files:${mode}` });
+  /** One folder (`""`: the top, with tmp, my_files and projects). */
+  userFolder = (folder: string, mode: FileMode = "all") =>
+    this.resource<FolderListing>("list_user_folder", { folder, mode }, USER_LIVE, {
+      key: `${USER}list_user_folder:${mode}:${folder}`,
+    });
+  /** Sort the user's files (see `FileAction`); the gateway refuses what a folder does
+   * not allow, with a message that says why. */
+  editUserFiles = (action: FileAction, items: string[], to?: string, name?: string) =>
+    this.call<Record<string, unknown>>("edit_user_files", {
+      action,
+      items,
+      ...(to ? { to } : {}),
+      ...(name ? { name } : {}),
     });
   createFileUploadUrl = (fileName: string) =>
     this.call<{ url: string; expires_in: number | null }>("create_file_upload_url", { file_name: fileName });

@@ -8,20 +8,35 @@
   // with a session in bifti mode instead the file becomes the session's phantom, in
   // sequence mode its sequence (its button filled). `select` (phantom and sequence
   // browser) picks it also into a local selection.
+  // Folders: the top has tmp (uploads and tool results, gone a day after their last
+  // use), my_files (the user's own) and projects (anyfield's, one per project); a
+  // breadcrumb leads back. The search finds files in every folder. `manage` (default:
+  // unless `select`) adds the actions each folder allows: tmp keep (into my_files) and
+  // delete; my_files new folder, rename, move, delete; projects copy into my_files.
   // Bump `reload` to load the list again (e.g. after an upload). The list shows at
-  // once from the browser's cache; the update button shows it loading in the
-  // background and loads it again on a click (past the server's cache too).
+  // once from the browser's cache; the update button loads it again.
   import { m } from "../../../paraglide/messages.js";
   import ArrowDown from "@lucide/svelte/icons/arrow-down";
   import ArrowUp from "@lucide/svelte/icons/arrow-up";
+  import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import Copy from "@lucide/svelte/icons/copy";
   import Download from "@lucide/svelte/icons/download";
-  import { FILE_MODES, filterFiles, formatSize, formatTime, sortFiles, type FileMode, type SortKey } from "../../files";
+  import Folder from "@lucide/svelte/icons/folder";
+  import FolderInput from "@lucide/svelte/icons/folder-input";
+  import FolderPlus from "@lucide/svelte/icons/folder-plus";
+  import House from "@lucide/svelte/icons/house";
+  import Pencil from "@lucide/svelte/icons/pencil";
+  import Pin from "@lucide/svelte/icons/pin";
+  import Trash from "@lucide/svelte/icons/trash";
+  import { askConfirm, askText } from "../../dialog.svelte";
+  import { toaster } from "../../toast";
+  import { FILE_MODES, filterFiles, folderRoot, formatSize, formatTime, sortFiles, type FileMode, type SortKey } from "../../files";
   import { isCas, phantomPatch } from "../../phantom";
   import { untrack } from "svelte";
   import { casSequence, isCasSequence, sequencePatch } from "../../sequence";
   import type { Resource } from "../../state/resource.svelte";
   import type { Selection } from "../../state/selection";
-  import type { UserFile } from "../../types";
+  import type { FileAction, FolderListing, UserFile, UserFolder } from "../../types";
   import RefreshButton from "../RefreshButton.svelte";
   import FileName from "./FileName.svelte";
 
@@ -31,6 +46,8 @@
     mode: fixedMode,
     download: showDownload = true,
     select,
+    manage,
+    folder: startFolder = "",
   }: {
     sel: Selection;
     reload?: number;
@@ -41,7 +58,12 @@
     /** A click in bifti or sequence mode picks the phantom or sequence, also without a
      * session (default: with one). */
     select?: boolean;
+    /** Show the actions of each folder (default: unless `select`). */
+    manage?: boolean;
+    /** The folder to open first (default: the top). */
+    folder?: string;
   } = $props();
+  const managing = $derived(manage ?? !select);
 
   const ALL_COLUMNS: { key: SortKey; label: () => string }[] = [
     { key: "name", label: m.files_col_name },
@@ -53,10 +75,34 @@
 
   /** The list of the mode (set in an effect: a resource starts loading). */
   let filesRes = $state<Resource<UserFile[]> | null>(null);
-  const files = $derived(filesRes?.data ?? null);
-  let downloadError = $state<string | null>(null);
-  const error = $derived(downloadError ?? (filesRes && !filesRes.data ? filesRes.error : null));
+  /** The open folder (set in an effect, as `filesRes`). */
+  let folderRes = $state<Resource<FolderListing> | null>(null);
+  let folder = $state(untrack(() => startFolder));
   let query = $state("");
+  /** Searching: the files of every folder; else the open folder's. */
+  const searching = $derived(!!query.trim());
+  const listing = $derived(folderRes?.data ?? null);
+  const files = $derived(searching ? (filesRes?.data ?? null) : (listing?.files ?? null));
+  const folders = $derived(searching ? [] : [...(listing?.folders ?? [])].sort((a, b) => a.name.localeCompare(b.name)));
+  const current = $derived(searching ? filesRes : folderRes);
+  let downloadError = $state<string | null>(null);
+  const error = $derived(downloadError ?? (current && !current.data ? current.error : null));
+  /** Names of folders seen (a project's folder is named by its id). */
+  let names = $state<Record<string, string>>({});
+  $effect(() => {
+    const seen = listing?.folders;
+    if (seen?.length) untrack(() => (names = { ...names, ...Object.fromEntries(seen.map((f) => [f.path, f.name])) }));
+  });
+  const crumbs = $derived(
+    folder
+      ? folder.split("/").map((part, i, all) => {
+          const path = all.slice(0, i + 1).join("/");
+          return { path, name: rootLabel(path) ?? names[path] ?? part };
+        })
+      : [],
+  );
+  const root = $derived(folderRoot(folder));
+  const empty = $derived(!!files && !files.length && !folders.length);
   let chosenMode = $state<FileMode>("all");
   const mode = $derived(fixedMode ?? chosenMode);
   /** What a click on a name does: pick it as the mode's state field, or hand it to the chat. */
@@ -86,15 +132,74 @@
   const shown = $derived(sortFiles(filterFiles(files ?? [], query), sortKey, ascending));
   const chat = $derived(!!sel.client.transport.openLink);
 
-  // The list of the mode (filtered by the server, list_user_files)
+  // The lists of the mode (filtered by the server)
   $effect(() => {
     filesRes = sel.client.userFiles(mode);
   });
-
-  // After an upload: past the server's cache
   $effect(() => {
-    if (reload > 0) void untrack(() => filesRes)?.refresh(true);
+    folderRes = sel.client.userFolder(folder, mode);
   });
+
+  // After an upload
+  $effect(() => {
+    if (reload > 0) untrack(reloadAll);
+  });
+
+  function reloadAll() {
+    void filesRes?.refresh(true);
+    void folderRes?.refresh(true);
+  }
+
+  function rootLabel(path: string): string | null {
+    if (path === "tmp") return m.files_root_tmp();
+    if (path === "my_files") return m.files_root_my_files();
+    if (path === "projects") return m.files_root_projects();
+    return null;
+  }
+
+  function open(path: string) {
+    folder = path;
+    query = "";
+  }
+
+  /** Runs an action of `edit_user_files`, then loads the lists again; errors as a notice. */
+  async function edit(action: FileAction, items: string[], to?: string, name?: string) {
+    try {
+      await sel.client.editUserFiles(action, items, to, name);
+    } catch (e) {
+      toaster.error({ title: m.files_edit_failed(), description: e instanceof Error ? e.message : String(e) });
+    } finally {
+      reloadAll();
+    }
+  }
+
+  /** Where a file goes: a folder in my_files, asked (default: the open one, if in my_files). */
+  const askTarget = (title: string) =>
+    askText({ title, message: m.files_target_hint(), input: root === "my_files" ? folder : "my_files", confirm: m.common_ok() });
+
+  async function keep(f: UserFile) {
+    if (f.path) await edit("move", [f.path], "my_files");
+  }
+  async function move(f: UserFile) {
+    const to = f.path && (await askTarget(m.files_move_title({ name: f.name })));
+    if (to) await edit("move", [f.path!], to.trim());
+  }
+  async function copy(f: UserFile) {
+    const to = f.path && (await askTarget(m.files_copy_title({ name: f.name })));
+    if (to) await edit("copy", [f.path!], to.trim());
+  }
+  async function rename(item: string, old: string) {
+    const name = await askText({ title: m.files_rename_title({ name: old }), input: old, confirm: m.files_rename() });
+    if (name && name.trim() !== old) await edit("rename", [item], undefined, name.trim());
+  }
+  async function remove(item: string, name: string) {
+    if (await askConfirm({ title: m.files_delete_title({ name }), message: m.files_delete_hint(), confirm: m.files_delete(), danger: true }))
+      await edit("delete", [item]);
+  }
+  async function makeFolder() {
+    const name = await askText({ title: m.files_new_folder(), input: "", placeholder: m.files_new_folder_name(), confirm: m.common_ok() });
+    if (name?.trim()) await edit("make_folder", [`${folder}/${name.trim()}`]);
+  }
 
   function sortBy(key: SortKey) {
     if (sortKey === key) ascending = !ascending;
@@ -129,12 +234,34 @@
     >
       {#each FILE_MODES as mode (mode.key)}<option value={mode.key}>{mode.label()}</option>{/each}
     </select>
-    <RefreshButton resources={[filesRes]} />
+    <RefreshButton resources={[current]} />
   </div>
+
+  {#if !searching}
+    <!-- Where the list is: the top, then each folder down to the open one -->
+    <nav class="flex min-w-0 flex-wrap items-center gap-0.5 text-xs" aria-label={m.files_folders()}>
+      <button type="button" class="btn btn-sm px-1 hover:preset-tonal" title={m.files_top()} aria-label={m.files_top()} onclick={() => open("")}>
+        <House class="size-4" aria-hidden="true" />
+      </button>
+      {#each crumbs as c (c.path)}
+        <ChevronRight class="size-3 text-muted" aria-hidden="true" />
+        <button type="button" class="btn btn-sm max-w-40 px-1 hover:preset-tonal" onclick={() => open(c.path)}><span class="truncate">{c.name}</span></button>
+      {/each}
+      {#if managing && root === "my_files"}
+        <button type="button" class="btn btn-sm ml-auto preset-tonal" onclick={makeFolder}>
+          <FolderPlus class="size-4" aria-hidden="true" />{m.files_new_folder()}
+        </button>
+      {/if}
+    </nav>
+    {#if root === "tmp"}<p class="text-xs text-muted">{m.files_hint_tmp()}</p>{/if}
+    {#if root === "projects"}<p class="text-xs text-muted">{m.files_hint_projects()}</p>{/if}
+  {/if}
 
   {#if error}<p class="text-xs text-error-500">{error}</p>{/if}
 
-  {#if files && !files.length}
+  {#if empty && !searching && folder}
+    <p class="p-2 text-xs text-muted">{m.files_folder_empty()}</p>
+  {:else if empty && !searching}
     <p class="p-2 text-xs text-muted">{m.files_none()}</p>
   {:else if files}
     <!-- Skeleton's table; table-wrap scrolls it, sideways when it is too wide and down
@@ -155,10 +282,14 @@
                 </button>
               </th>
             {/each}
+            {#if managing}<th class="sticky top-0 z-10 w-0 bg-bg px-2 py-1"><span class="sr-only">{m.files_actions()}</span></th>{/if}
           </tr>
         </thead>
         <tbody>
-          {#each shown as f (f.sha256)}
+          {#each folders as d (d.path)}
+            {@render folderRow(d)}
+          {/each}
+          {#each shown as f (f.path ?? f.sha256)}
             <tr>
               {#if showDownload}
                             <td class="px-2 py-1">
@@ -188,18 +319,61 @@
               </td>
               {#if fixedMode !== "bifti"}<td class="px-2 py-1 whitespace-nowrap text-muted">{f.type ?? "–"}</td>{/if}
               <td class="px-2 py-1 whitespace-nowrap">{formatSize(f.size)}</td>
-              <td class="px-2 py-1 whitespace-nowrap">{formatTime(f.uploaded_at)}</td>
+              <td class="px-2 py-1 whitespace-nowrap">
+                {formatTime(f.uploaded_at)}
+                {#if f.expires}<span class="block text-muted" title={m.files_expires_hint()}>{m.files_expires({ time: formatTime(f.expires) })}</span>{/if}
+              </td>
+              {#if managing}<td class="px-2 py-1 whitespace-nowrap">{@render fileActions(f)}</td>{/if}
             </tr>
           {/each}
         </tbody>
       </table>
     </div>
-    {#if !shown.length}
+    {#if !shown.length && !folders.length}
       <p class="p-2 text-xs text-muted">
         {query ? m.files_no_match() : mode === "bifti" ? m.files_no_biftis() : m.files_no_sequences()}
       </p>
     {/if}
-  {:else if filesRes?.refreshing}
+  {:else if current?.refreshing}
     <p class="p-2 text-xs text-muted">{m.files_loading()}</p>
   {/if}
 </div>
+
+{#snippet iconButton(label: string, onclick: () => void, Icon: typeof Pin)}
+  <button type="button" class="btn-icon btn-icon-sm hover:preset-tonal" aria-label={label} title={label} {onclick}>
+    <Icon class="size-4" aria-hidden="true" />
+  </button>
+{/snippet}
+
+{#snippet fileActions(f: UserFile)}
+  {@const where = folderRoot(f.folder ?? "")}
+  {#if where === "tmp"}
+    {@render iconButton(m.files_keep(), () => keep(f), Pin)}
+    {@render iconButton(m.files_delete(), () => remove(f.path!, f.name), Trash)}
+  {:else if where === "my_files"}
+    {@render iconButton(m.files_rename(), () => rename(f.path!, f.name), Pencil)}
+    {@render iconButton(m.files_move(), () => move(f), FolderInput)}
+    {@render iconButton(m.files_delete(), () => remove(f.path!, f.name), Trash)}
+  {:else if where === "projects"}
+    {@render iconButton(m.files_copy_to_my_files(), () => copy(f), Copy)}
+  {/if}
+{/snippet}
+
+{#snippet folderRow(d: UserFolder)}
+  <tr>
+    {#if showDownload}<td></td>{/if}
+    <td class="max-w-64 px-2 py-1" colspan={columns.length}>
+      <button type="button" class="btn btn-sm max-w-full justify-start hover:preset-tonal" onclick={() => open(d.path)}>
+        <Folder class="size-4 shrink-0" aria-hidden="true" /><span class="truncate">{rootLabel(d.path) ?? d.name}</span>
+      </button>
+    </td>
+    {#if managing}
+      <td class="px-2 py-1 whitespace-nowrap">
+        {#if folderRoot(d.path) === "my_files" && d.path !== "my_files"}
+          {@render iconButton(m.files_rename(), () => rename(d.path, d.name), Pencil)}
+          {@render iconButton(m.files_delete(), () => remove(d.path, d.name), Trash)}
+        {/if}
+      </td>
+    {/if}
+  </tr>
+{/snippet}

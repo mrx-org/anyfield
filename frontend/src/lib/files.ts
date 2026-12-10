@@ -56,3 +56,6 @@ export const FILE_MODES: { key: FileMode; label: () => string }[] = [
   { key: "bifti", label: m.files_mode_bifti },
   { key: "sequence", label: m.files_mode_sequence },
 ];
+
+/** The top folder a path is in: `tmp`, `my_files` or `projects` (`""`: the top itself). */
+export const folderRoot = (path: string): string => path.split("/")[0] ?? "";

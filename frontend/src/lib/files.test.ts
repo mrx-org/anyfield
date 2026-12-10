@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fileLine, filterFiles, formatSize, formatTime, sortFiles } from "./files";
+import { fileLine, folderRoot, filterFiles, formatSize, formatTime, sortFiles } from "./files";
 import { useLocale } from "./i18n.svelte";
 import type { UserFile } from "./types";
 
@@ -46,5 +46,14 @@ describe("files", () => {
     const files = [f("brain.zip", 1, null, "application/zip"), f("gre.seq", 1, null, "text/plain")];
     expect(filterFiles(files, "ZIP").map((x) => x.name)).toEqual(["brain.zip"]);
     expect(filterFiles(files, " ")).toHaveLength(2);
+  });
+});
+
+describe("folderRoot", () => {
+  it("names the top folder of a path", () => {
+    expect(folderRoot("tmp")).toBe("tmp");
+    expect(folderRoot("my_files/phantoms/brain")).toBe("my_files");
+    expect(folderRoot("projects/p1")).toBe("projects");
+    expect(folderRoot("")).toBe("");
   });
 });

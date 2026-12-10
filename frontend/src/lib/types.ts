@@ -114,7 +114,7 @@ export interface SequenceParams {
   params: SequenceParam[];
 }
 
-/** A file of the user in the gateway's storage (`list_user_files`). */
+/** A file of the user in the gateway's storage (`list_user_files`, `list_user_folder`). */
 export interface UserFile {
   sha256: string;
   name: string;
@@ -123,7 +123,31 @@ export interface UserFile {
   uploaded_at: string | null;
   /** Download link (no login needed: the hash is the permission). */
   url: string;
+  /** The folder it is in: `tmp`, `my_files[/…]` or `projects/<id>`. */
+  folder?: string;
+  /** `<folder>/<sha256>`: what `edit_user_files` takes. */
+  path?: string;
+  /** Where it came from: `upload`, a tool's name, … */
+  source?: string | null;
+  /** In `tmp`: when it goes unless used again or moved to `my_files`. */
+  expires?: string | null;
 }
+
+/** A folder of the user (`list_user_folder`); a project's `name` is the project's. */
+export interface UserFolder {
+  path: string;
+  name: string;
+}
+
+/** One folder: its subfolders and its files (`list_user_folder`). */
+export interface FolderListing {
+  folder: string;
+  folders: UserFolder[];
+  files: UserFile[];
+}
+
+/** What `edit_user_files` does. */
+export type FileAction = "move" | "copy" | "delete" | "rename" | "make_folder";
 
 /** A tab of the workspace: one tool (its name without `open_`) with its display options. */
 export interface Panel {
