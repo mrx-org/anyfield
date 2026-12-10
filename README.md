@@ -162,7 +162,7 @@ Der Session-Zustand ist ein kleines JSON nur mit der Auswahl, keine Daten:
 (vom Gateway wie jedes andere). Statt eines Katalog-Phantoms `{collection, name}` kann
 `phantom` auch ein Phantom im CAS des Gateways sein: `{"sha256": "<hash>", "name": "x.zip"}`
 (ein bifti-`.zip`, hochgeladen oder von `bifti_get_phantom`). Der Hash ist die Berechtigung:
-Wer eine Session mit einem CAS-Phantom geteilt bekommt, sieht es, auch als `visitor`. Per
+Wer eine Session mit einem CAS-Phantom geteilt bekommt, sieht es. Per
 `patch_state` beim Wechsel der Art das andere Feld auf `null` setzen (Merge Patch), z. B.
 `{"phantom": {"sha256": "…", "name": "x.zip", "collection": null}}`. Karten und Wertebereiche liefert `get_phantom_maps`;
 sie werden nicht gespeichert. `tissues` gehört zum Phantom: welche seiner Gewebe
@@ -394,7 +394,7 @@ Query-Parameter zu Tool-Argumenten, z. B.
 anyfield hält keine Phantomdaten. Katalog und Karten liefern die bifti-Tools des
 MRX-Gateways (`bifti_list_collections`, `bifti_list_phantoms`,
 `bifti_get_property_maps`). Gateway-Aufrufe laufen mit Login als der Nutzer (Token
-Exchange bei AuthKit), ohne Login als `visitor`. Die Karten (PD, T1, T2, T2′, ADC, dB0,
+Exchange bei AuthKit); ohne Login gibt es keine Gateway-Aufrufe. Die Karten (PD, T1, T2, T2′, ADC, dB0,
 B1±; über die Gewebe kombiniert) sind NIfTIs unter `<gateway>/files/<hash>`, die Browser
 und MCP Apps ohne Login laden. Mit `fov` und `matrix` liefert `get_phantom_maps` die
 Karten auf dem geplanten Scan-Raster (Reslicing); das FOV wird dafür aus dem
@@ -495,7 +495,7 @@ die Dateien nach `tmp` zurück (`files_remove_project`). Beim ersten Zugriff auf
 je Container gleicht anyfield den Ordner im Hintergrund mit allen Zuständen ab (auch für
 Projekte von vor den Ordnern). Ein Fehler des Gateways hält keine Änderung auf; was das CAS
 nicht mehr hat, bleibt draußen. Mitarbeiter einer geteilten Session verlinken in ihre
-eigenen Projekt-Ordner. Ohne Login (`visitor`) gibt es nur `tmp` (siehe MRX-90).
+eigenen Projekt-Ordner. Ohne Login gibt es keine Dateien am Gateway.
 
 ## Aufbau
 
@@ -503,7 +503,7 @@ eigenen Projekt-Ordner. Ohne Login (`visitor`) gibt es nur `tmp` (siehe MRX-90).
 backend/   Python (uv), FastMCP, Modal
   src/anyfield/server.py     Tools, Routen
   src/anyfield/auth.py       Login (AuthKit) nur für Session-Verwaltung
-  src/anyfield/gateway.py    Gateway-Tools im Namen des Nutzers (Token Exchange) oder als `visitor`
+  src/anyfield/gateway.py    Gateway-Tools im Namen des Nutzers (Token Exchange)
   src/anyfield/store.py      Modal Dict + Volume (Dict-Einträge verfallen nach 7 Tagen)
   src/anyfield/migrations.py Migrationen gespeicherter Sessions (Schema-Versionen)
   src/anyfield/projects.py   Projekte, Sessions, Schreibpfad mit Verlauf (Undo, Redo, Abzweigen)
@@ -631,7 +631,7 @@ Standard `cerberus`), Hell/Dunkel (`light`, `dark`, `auto`) und `chat_theme`: ob
 im Chat die Farben des Chats übernehmen, wo er welche schickt (sonst gilt das Farbschema,
 mit eigenem Hintergrund). Sie gelten auf der Website und in jeder MCP App; die KI ändert
 sie mit `set_user_settings` (z. B. auf die Sprache des Gesprächs), `get_user_settings`
-liest sie. Ohne Login (der geteilte `visitor`) speichert der Server nichts und sagt das
+liest sie. Ohne Login speichert der Server nichts und sagt das
 (`saved: false`, `warning`). Die Website hält die Einstellungen zusätzlich im Browser
 (`localStorage`), also auch ohne Login. Nicht gesetzt (`null`): Sprache des Chats bzw.
 Browsers, sonst Englisch; Hell/Dunkel des Chats bzw. Systems; Chat-Farben an. Umschalten:
@@ -707,19 +707,18 @@ cd frontend && pnpm dev                        # Web-App mit Hot Reload, Proxy a
 ```
 
 Der Testserver ist nur für Tests und Frontend-Entwicklung; betrieben wird nur auf Modal.
-Phantom-Katalog und Karten gibt es dort nur mit `MRX_VISITOR_KEY` in der Umgebung
-(Aufrufe ans echte Gateway). Lokal kein OAuth und keinen eigenen Visitor-Key nötig:
-einfach den **persönlichen API-Key** des Gateways eintragen (einmal angezeigt, erzeugen
-unter `https://mcp.anyfield.net/keys`). Der Server schickt ihn als Bearer-Token, die
-Gateway-Aufrufe laufen dann als du statt als `visitor`:
+Phantom-Katalog und Karten gibt es dort nur mit `MRX_GATEWAY_KEY` in der Umgebung
+(Aufrufe ans echte Gateway). Lokal kein OAuth nötig: einfach den **persönlichen
+API-Key** des Gateways eintragen (einmal angezeigt, erzeugen unter
+`https://mcp.anyfield.net/keys`). Der Server schickt ihn als Bearer-Token, alle
+Gateway-Aufrufe laufen dann als du:
 
 ```powershell
-$env:MRX_VISITOR_KEY = "mrx_..."   # sh: export MRX_VISITOR_KEY=mrx_...
+$env:MRX_GATEWAY_KEY = "mrx_..."   # sh: export MRX_GATEWAY_KEY=mrx_...
 cd backend; uv run -m anyfield
 ```
 
-Den echten Visitor-Key (Modal-Secret `mrx-visitor`) nicht dafür rotieren: Gateway und
-anyfield teilen ihn, ein neuer Wert braucht einen Deploy beider Apps.
+Nur lokal: auf Modal gibt es keinen solchen Key, dort braucht jeder Gateway-Aufruf einen Login.
 
 pnpm fehlt (Node ≥ 25 hat kein Corepack mehr): `npm install -g pnpm@10.28.0`.
 
@@ -734,6 +733,5 @@ Jeder Push auf `mcp-redesign` deployt nach Tests per GitHub Actions auf Modal
    Indicator, `https://app.anyfield.net` als CORS-Origin (`workos authkit cors set …`,
    ersetzt die ganze Liste).
 3. Modal-Secrets im Workspace mrx-org: `workos-anyfield` (`WORKOS_AUTHKIT_DOMAIN`,
-   `WORKOS_CLIENT_ID`, `WORKOS_CLIENT_SECRET`) und `mrx-visitor` (`MRX_VISITOR_KEY`,
-   mit dem Gateway geteilt).
+   `WORKOS_CLIENT_ID`, `WORKOS_CLIENT_SECRET`).
 4. Modal-Token für mrx-org als Repository-Secrets `MODAL_TOKEN_ID` und `MODAL_TOKEN_SECRET`.
