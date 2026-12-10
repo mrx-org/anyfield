@@ -38,7 +38,6 @@
   "tool_file_manager": "Dateimanager",
   "tool_file_list": "Dateiliste",
   "tool_file_upload": "Datei-Upload",
-  "seq_heading": "Sequenz",
   "seq_code": "Quelltext",
   "seq_code_hint": "Speichern legt eine bearbeitete Kopie in deinen Dateien (CAS) ab und wählt sie; die Quelle bleibt unverändert.",
   "seq_code_loading": "Lade Quelltext …",

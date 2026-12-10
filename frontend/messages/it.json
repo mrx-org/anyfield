@@ -38,7 +38,6 @@
   "tool_file_manager": "Gestore dei file",
   "tool_file_list": "Elenco dei file",
   "tool_file_upload": "Caricamento di file",
-  "seq_heading": "Sequenza",
   "seq_code": "Codice sorgente",
   "seq_code_hint": "Salvare mette una copia modificata nei tuoi file (CAS) e la sceglie; la sorgente resta invariata.",
   "seq_code_loading": "Caricamento del codice sorgente …",

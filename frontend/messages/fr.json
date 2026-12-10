@@ -38,7 +38,6 @@
   "tool_file_manager": "Gestionnaire de fichiers",
   "tool_file_list": "Liste des fichiers",
   "tool_file_upload": "Téléversement de fichiers",
-  "seq_heading": "Séquence",
   "seq_code": "Code source",
   "seq_code_hint": "Enregistrer place une copie modifiée dans vos fichiers (CAS) et la choisit ; la source reste inchangée.",
   "seq_code_loading": "Chargement du code source …",

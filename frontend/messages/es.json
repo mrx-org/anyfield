@@ -38,7 +38,6 @@
   "tool_file_manager": "Gestor de archivos",
   "tool_file_list": "Lista de archivos",
   "tool_file_upload": "Subida de archivos",
-  "seq_heading": "Secuencia",
   "seq_code": "Código fuente",
   "seq_code_hint": "Guardar almacena una copia editada en tus archivos (CAS) y la elige; la fuente no cambia.",
   "seq_code_loading": "Cargando código fuente …",

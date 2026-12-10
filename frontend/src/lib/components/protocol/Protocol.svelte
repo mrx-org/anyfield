@@ -64,7 +64,6 @@
 
 <div class="flex h-full flex-col gap-3 overflow-y-auto p-3 text-sm text-text">
   <section class="flex flex-col gap-2">
-    <h2 class="text-xs font-semibold uppercase tracking-wide text-muted">{m.seq_heading()}</h2>
     {#if current}
       <div class="flex min-w-0 flex-col">
         <span class="truncate font-medium" title={sequenceLabel(current)}>{current.func ?? current.name}</span>

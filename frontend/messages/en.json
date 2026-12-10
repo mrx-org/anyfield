@@ -38,7 +38,6 @@
   "tool_file_manager": "File manager",
   "tool_file_list": "File list",
   "tool_file_upload": "File upload",
-  "seq_heading": "Sequence",
   "seq_code": "Source code",
   "seq_code_hint": "Saving stores an edited copy in your files (CAS) and chooses it; the source stays as it is.",
   "seq_code_loading": "Loading source code …",
