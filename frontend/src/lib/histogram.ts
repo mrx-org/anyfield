@@ -66,3 +66,29 @@ export function defaultView(min: number, max: number): { axis: [number, number];
 export function widen(axis: [number, number], window: [number, number]): [number, number] {
   return [Math.min(axis[0], window[0]), Math.max(axis[1], window[1])];
 }
+
+/**
+ * Smallest and largest finite value in the voxel box from `start` to `end` (both
+ * corners included, in any order), read with `value(x, y, z)`; null if there is none
+ * or all are equal (nothing to window).
+ */
+export function boxRange(
+  start: ArrayLike<number>,
+  end: ArrayLike<number>,
+  value: (x: number, y: number, z: number) => number,
+): [number, number] | null {
+  const [x0, x1] = [Math.min(start[0], end[0]), Math.max(start[0], end[0])];
+  const [y0, y1] = [Math.min(start[1], end[1]), Math.max(start[1], end[1])];
+  const [z0, z1] = [Math.min(start[2], end[2]), Math.max(start[2], end[2])];
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (let z = z0; z <= z1; z++)
+    for (let y = y0; y <= y1; y++)
+      for (let x = x0; x <= x1; x++) {
+        const v = value(x, y, z);
+        if (!Number.isFinite(v)) continue;
+        if (v < lo) lo = v;
+        if (v > hi) hi = v;
+      }
+  return lo < hi ? [lo, hi] : null;
+}

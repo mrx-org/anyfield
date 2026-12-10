@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultView, logHistogram, valueRange, widen } from "./histogram";
+import { boxRange, defaultView, logHistogram, valueRange, widen } from "./histogram";
 
 describe("logHistogram", () => {
   it("counts values into their bins, log-scaled to 0..1", () => {
@@ -70,5 +70,21 @@ describe("widen", () => {
   it("takes in a window outside the axis", () => {
     expect(widen([0, 1], [0.2, 0.5])).toEqual([0, 1]);
     expect(widen([0, 1], [-0.5, 3])).toEqual([-0.5, 3]);
+  });
+});
+
+describe("boxRange", () => {
+  const value = (x: number, y: number, z: number) => x + 10 * y + 100 * z;
+
+  it("spans the box, both corners included, in any order", () => {
+    expect(boxRange([2, 1, 0], [0, 0, 0], value)).toEqual([0, 12]);
+  });
+
+  it("skips values that are not finite", () => {
+    expect(boxRange([0, 0, 0], [1, 0, 0], (x) => (x ? NaN : 1))).toBeNull();
+  });
+
+  it("is null without variation", () => {
+    expect(boxRange([0, 0, 0], [3, 3, 0], () => 5)).toBeNull();
   });
 });

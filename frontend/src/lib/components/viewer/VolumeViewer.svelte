@@ -10,9 +10,10 @@
   // Below it: the histogram of the volume with the window (per viewer, not in the
   // state). A new volume starts as `defaultView` says, from the smallest and largest of
   // all its values (not NiiVue's own window: it looks only at the middle half of each
-  // axis). Dragging the lines, typing the window below them or NiiVue's right-drag
-  // windowing changes it, the others follow; a window beyond the histogram's axis
-  // widens the axis (the bars stay, they only get narrower). Under it, a phantom
+  // axis). Dragging the lines, typing the window below them, clicking an end of the axis
+  // or a box right-dragged in a 2D tile (its smallest and largest value) changes it, the
+  // others follow; a window beyond the histogram's bars widens the axis (the bars stay,
+  // they only get narrower), and it shrinks back with the window. Under it, a phantom
   // coarsened by the gateway says so (`volume.coarsening`).
   // With `onfov`, the box is edited with the mouse in the 2D tiles: Ctrl (or Cmd) +
   // left drag moves the box with the mouse in the tile's plane (held where it was
@@ -25,12 +26,12 @@
   import { m } from "../../../paraglide/messages.js";
   import Info from "@lucide/svelte/icons/info";
   import Move from "@lucide/svelte/icons/move";
-  import { MULTIPLANAR_TYPE, NVImage, NVMesh, Niivue, SHOW_RENDER, SLICE_TYPE } from "@niivue/niivue";
+  import { DRAG_MODE, MULTIPLANAR_TYPE, NVImage, NVMesh, Niivue, SHOW_RENDER, SLICE_TYPE } from "@niivue/niivue";
   import { Popover, Portal } from "@skeletonlabs/skeleton-svelte";
   import { onMount, type Snippet } from "svelte";
   import Histogram from "./Histogram.svelte";
   import { boxAxisAlong, fovMesh, rotateAboutWorldAxis, rotationMatrix } from "../../geometry/fov";
-  import { defaultView, logHistogram, valueRange, widen } from "../../histogram";
+  import { boxRange, defaultView, logHistogram, valueRange, widen } from "../../histogram";
   import { describeError, report } from "../../events";
   import { cssRgba, theme } from "../../theme.svelte";
   import type { Fov, Plane, Vec3, ViewVolume } from "../../types";
@@ -132,11 +133,18 @@
       meshThicknessOn2D: Infinity,
       crosshairColor: [1, 0.2, 0.2, 0.6],
       loadingText: "",
+      // Right drag draws a box; its values set the window (onDragRelease). NiiVue's own
+      // contrast mode reads the voxels in the wrong order for volumes not stored as RAS
+      dragMode: DRAG_MODE.roiSelection,
     });
-    // NiiVue's own windowing (right drag) moves the histogram's lines
-    nv.onIntensityChange = (v) => {
-      win = [v.cal_min ?? win[0], v.cal_max ?? win[1]];
-      axis = widen(axis, win);
+    nv.onDragRelease = (p) => {
+      if (!nv) return;
+      nv.drawScene(); // the box goes
+      const vol = nv.volumes[0];
+      if (p.tileIdx < 0 || p.axCorSag < 0 || p.axCorSag > 2 || !vol?.img) return;
+      // getValue takes RAS voxels (like voxStart/voxEnd) and gives the stored value
+      const range = boxRange(p.voxStart, p.voxEnd, (x, y, z) => vol.intensityRaw2Scaled(vol.getValue(x, y, z)));
+      if (range) setWindow(range);
     };
     nv.attachToCanvas(canvas).then(
       () => (ready = true),
@@ -235,7 +243,8 @@
   let windowFrame = 0;
   function setWindow(w: [number, number]) {
     win = w;
-    axis = widen(axis, w);
+    // The axis widens to the window and shrinks back to the bars with it
+    axis = widen(hist?.binAxis ?? axis, w);
     if (windowFrame) return;
     windowFrame = requestAnimationFrame(() => {
       windowFrame = 0;
