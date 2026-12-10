@@ -4,7 +4,8 @@
   // Undo, redo and a click on a state move only this session. With `sessions` (the
   // default; the website, the workspace) also: switch to another session of the
   // project, branch off a new one, rename or delete this one. Switching needs the
-  // shell (`sel.navigate`); without it those controls are hidden too.
+  // shell (`sel.navigate`); without it those controls are hidden too. The state moved
+  // to is outlined at once, until the history is loaded again and marks it as current.
   import Redo2 from "@lucide/svelte/icons/redo-2";
   import GitBranch from "@lucide/svelte/icons/git-branch";
   import Pencil from "@lucide/svelte/icons/pencil";
@@ -28,6 +29,10 @@
   let history = $state<History | null>(null);
   let error = $state<string | null>(null);
   let busy = $state(false);
+  /** The state undo, redo or a click moves to, until the history shows it as the head. */
+  let target = $state<string | null>(null);
+  /** The state the last undo here came back from: where redo goes. */
+  let undoneFrom: string | null = null;
 
   const key = $derived(sel.sessionKey);
   const graph = $derived(history ? graphRows(history.states) : null);
@@ -62,9 +67,10 @@
   });
   onDestroy(activity.poll(load, () => 5000, { immediate: false }));
 
-  async function act(fn: () => Promise<Session | void>) {
+  async function act(fn: () => Promise<Session | void>, to: string | null = null) {
     if (busy) return;
     busy = true;
+    target = to;
     try {
       const r = await fn();
       if (r) sel.accept?.(r);
@@ -73,12 +79,26 @@
       error = message(e);
     } finally {
       busy = false;
+      target = null;
     }
   }
 
-  const undo = () => act(() => sel.client.undo(key!));
-  const redo = () => act(() => sel.client.redo(key!));
-  const goto = (hash: string) => (hash === history?.head ? undefined : act(() => sel.client.gotoState(key!, hash)));
+  function undo() {
+    undoneFrom = history?.head ?? null;
+    void act(() => sel.client.undo(key!), atHead?.parent ?? null);
+  }
+
+  /** Redo goes back to where undo came from, else to the newest child (as the server does). */
+  function redo() {
+    if (!history) return;
+    const kids = childrenOf(history.states, history.head);
+    const to = kids.find((k) => k.hash === undoneFrom) ?? kids.reduce((a, b) => (b.time > a.time ? b : a), kids[0]);
+    void act(() => sel.client.redo(key!), to?.hash ?? null);
+  }
+
+  function goto(hash: string) {
+    if (hash !== history?.head) void act(() => sel.client.gotoState(key!, hash), hash);
+  }
 
   async function branch() {
     const name = await askText({
@@ -161,12 +181,13 @@
     <ol class="min-h-0 flex-1 overflow-auto">
       {#each graph.rows as row (row.state.hash)}
         {@const here = markers.get(row.state.hash) ?? []}
-        {@const current = row.state.hash === history.head}
+        {@const current = target ? row.state.hash === target : row.state.hash === history.head}
+        {@const moving = !!target && current}
         {@const x = (lane: number) => LANE / 2 + lane * LANE}
         <li>
           <button
             type="button"
-            class="flex w-full items-center gap-2 rounded px-1 text-left text-xs hover:preset-tonal {current ? 'preset-tonal-primary' : ''}"
+            class="flex w-full items-center gap-2 rounded px-1 text-left text-xs hover:preset-tonal {moving ? 'outline-1 -outline-offset-1 outline-primary-500' : current ? 'preset-tonal-primary' : ''}"
             style="height: {ROW}px"
             title={m.history_goto()}
             aria-current={current}
