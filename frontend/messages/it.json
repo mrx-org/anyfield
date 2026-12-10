@@ -75,6 +75,8 @@
   "protocol_pick_func": "Scegli la funzione di sequenza del file nel browser delle sequenze.",
   "protocol_value": "Valore",
   "protocol_reset": "Ripristina",
+  "protocol_export_title": "Scarica come script autonomo: uv run scrive il .seq",
+  "protocol_export_failed": "Nessuno script di protocollo",
   "protocol_reset_to": "Torna al valore predefinito: {value}",
   "protocol_default": "Predefinito: {value}",
   "protocol_no_param_doc": "Nessuna descrizione.",

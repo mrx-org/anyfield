@@ -75,6 +75,8 @@
   "protocol_pick_func": "Pick the file's sequence function in the sequence browser.",
   "protocol_value": "Value",
   "protocol_reset": "Reset",
+  "protocol_export_title": "Download as a standalone script: uv run writes the .seq",
+  "protocol_export_failed": "No protocol script",
   "protocol_reset_to": "Back to the default: {value}",
   "protocol_default": "Default: {value}",
   "protocol_no_param_doc": "No description.",

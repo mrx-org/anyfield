@@ -7,12 +7,14 @@
   // the sequence browser (also a CAS .py/.ipynb's function). Bound to a Selection: a
   // session or local (MCP App without session, opened for one sequence).
   import { m } from "../../../paraglide/messages.js";
+  import Download from "@lucide/svelte/icons/download";
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
   import { paramInput, sameValue } from "../../params";
   import { untrack } from "svelte";
   import { formatDefault, isCasSequence, sequenceLabel, sequenceSource, sourcePath } from "../../sequence";
   import type { Selection } from "../../state/selection";
   import type { SequenceChoice, SequenceParam, SequenceParams } from "../../types";
+  import { toaster } from "../../toast";
   import Markdown from "../Markdown.svelte";
   import Tip from "../Tip.svelte";
   import ParamField from "./ParamField.svelte";
@@ -60,6 +62,33 @@
     sel.patch({ sequence: { params: { [p.name]: back ? null : value } } });
   }
 
+  let exporting = $state(false);
+
+  /** The sequence as a protocol script (export_protocol): opened as a link in a chat,
+   * downloaded on the website. */
+  async function exportProtocol() {
+    if (!current || exporting) return;
+    exporting = true;
+    try {
+      const r = await sel.client.exportProtocol(sel.sessionKey, $state.snapshot(current) as SequenceChoice);
+      const open = sel.client.transport.openLink;
+      if (open) await open(r.url);
+      else {
+        const a = document.createElement("a");
+        a.href = r.url;
+        a.download = r.file_name;
+        // From the gateway, another origin: the browser may ignore `download`; not over this page then
+        a.target = "_blank";
+        a.rel = "noopener";
+        a.click();
+      }
+      for (const w of r.warnings) toaster.warning({ title: r.file_name, description: w });
+    } catch (e) {
+      toaster.error({ title: m.protocol_export_failed(), description: e instanceof Error ? e.message : String(e) });
+    } finally {
+      exporting = false;
+    }
+  }
 </script>
 
 <div class="flex h-full flex-col gap-3 overflow-y-auto p-3 text-sm text-text">
@@ -72,6 +101,18 @@
           {sequenceSource(current)} · {current.name}
         </span>
       </div>
+      {#if current.func}
+        <button
+          type="button"
+          class="btn btn-sm preset-tonal self-start font-mono text-xs"
+          title={m.protocol_export_title()}
+          aria-label={m.protocol_export_title()}
+          disabled={exporting}
+          onclick={exportProtocol}
+        >
+          <Download class="size-3.5" aria-hidden="true" />.py
+        </button>
+      {/if}
     {:else if sel.state}
       <span class="text-xs text-muted">{m.protocol_no_sequence()}</span>
     {/if}

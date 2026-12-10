@@ -95,6 +95,17 @@ export interface SequenceListing {
 }
 
 /** The source text of a sequence file of a source (`get_sequence_code`). */
+/** A protocol script in the CAS (export_protocol). */
+export interface ExportedProtocol {
+  sha256: string;
+  /** Download, no login needed. */
+  url: string;
+  file_name: string;
+  prot_func: string;
+  warnings: string[];
+  script: string;
+}
+
 export interface SequenceCode {
   name: string;
   type: SequenceFile["type"];
