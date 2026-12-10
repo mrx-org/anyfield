@@ -184,7 +184,9 @@ async def test_measurement_runs_on_the_sequence_grid(as_user, gateway):
     as_user("alice")
 
     async def seq_gateway(tool, args):
-        assert tool == "seq_get_params"
+        if tool != "seq_describe":
+            raise ToolError(tool)
+        assert args == {"source": {"type": "cas", "path": SEQ_HASH}, "func": "seq_gre"}
         params = [{"name": "fov", "default": [0.22, 0.22, 0.003]}, {"name": "n_read", "default": 96}]
         return {"params": [*params, {"name": "n_phase", "default": 96}]}
 
@@ -213,7 +215,7 @@ async def test_simulation_start_poll_end(c, gateway):
     # The pipeline's arguments: the session's choices
     args = gateway.calls[0]
     assert args["mode"] == "simulate" and args["name"] == "t1"
-    assert args["sequence"] == {"sha256": SEQ_HASH, "func": "seq_gre"}
+    assert args["sequence"] == {"source": {"type": "cas", "path": SEQ_HASH}, "func": "seq_gre"}
     assert args["phantom"] == {"collection": "endres-brainweb-002", "file_name": "subj04-3T-1mm.json"}
     assert args["matrix"] == [128, 128, 1] and args["fov"]["size_mm"] == [200.0, 200.0, 100.0]
     assert args["anyfield"]["sequence"]["func"] == "seq_gre" and "measurements" not in args["anyfield"]

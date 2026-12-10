@@ -62,17 +62,41 @@ Phantom = PhantomChoice | CasPhantom
 SeqType = Literal["seq", "py", "ipynb", "module"]
 
 
-class SourceSequence(BaseModel):
-    """A sequence of a sequence source (list_sequence_sources): a file and, unless it
-    is a .seq file, the sequence function in it."""
+class SeqSource(BaseModel):
+    """Where sequences come from, as the gateway's sequence tools take it (a source
+    object): a GitHub folder, one GitHub file, a module of a PyPI package or one
+    file in the CAS."""
 
     model_config = STRICT
 
-    source: str = Field(description="Name of the sequence source, e.g. 'anyseq'")
-    type: SeqType = Field(description="Kind of file: seq, py, ipynb, or module (a Python package)")
-    url: str = Field(description="Where the file lives: its URL, for a module its dotted path")
-    name: str = Field(description="File name, e.g. 'gre_seq.py'")
-    func: str | None = Field(default=None, description="Sequence function in the file; none for .seq")
+    type: Literal["folder", "file", "module", "cas"] = Field(
+        description="folder (a GitHub directory), file (one GitHub file), module (a module of a "
+        "PyPI package) or cas (one uploaded file)"
+    )
+    path: str = Field(
+        description="folder: https://github.com/<owner>/<repo>/tree/<ref>/<dir>; file: raw or blob URL; "
+        "module: dotted module path; cas: the file's sha256"
+    )
+    dependencies: list[str] = Field(
+        default_factory=list, description="PEP 508 requirements, for a file without its own PEP 723 block"
+    )
+    python: Literal["3.11", "3.12", "3.13"] = Field(default="3.12", description="Preferred sandbox Python")
+
+
+class SourceSequence(BaseModel):
+    """A sequence of a sequence source (list_sequence_sources): a file of the source,
+    pinned, and the sequence function in it."""
+
+    model_config = STRICT
+
+    source: str = Field(description="Name of the sequence source in the sources.toml, e.g. 'anyseq'")
+    pinned: SeqSource = Field(
+        description="The source, pinned (list_sequences `source`: a GitHub ref replaced by its commit, "
+        "a package by its version): it always means the same code"
+    )
+    type: SeqType = Field(description="Kind of file: py, ipynb, or module (a Python package)")
+    name: str = Field(description="The file in the source (list_sequences `name`), e.g. 'gre_seq.py'")
+    func: str | None = Field(default=None, description="Sequence function or protocol in the file")
     params: dict[str, Any] = Field(
         default_factory=dict,
         description="Parameter values that differ from the function's defaults (name -> JSON value, "
@@ -311,6 +335,14 @@ class RecentNifti(BaseModel):
     title: str = Field(default="", max_length=200, description="Its name in the viewer's list")
 
 
+class SourcesFile(BaseModel):
+    """A sources.toml in the gateway's CAS: the sequence sources a session offers."""
+
+    model_config = STRICT
+
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$", description="Hash of the sources.toml in the CAS")
+
+
 class State(BaseModel):
     """What the user (or the AI) chose. `phantom` is a registry phantom
     ({collection, name}) or one in the CAS ({sha256, name}); `None` is the default
@@ -327,6 +359,11 @@ class State(BaseModel):
     view: View = Field(default_factory=View)
     fov: Fov = Field(default_factory=Fov)
     matrix: Int3 = Field(default=(128, 128, 1), description="Resolution (x, y, z) of the planned scan")
+    sources: SourcesFile | None = Field(
+        default=None,
+        description="The sequence sources (a sources.toml in the CAS; save_sequence_sources); "
+        "null: the default ones",
+    )
     sequence: Sequence | None = Field(
         default=None, description="Chosen sequence (select_sequence); null: none yet"
     )

@@ -26,13 +26,14 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import re
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 log = logging.getLogger(__name__)
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 MARKER = "meta:schema_version"
 EXTRA = "_extra"
 
@@ -190,6 +191,31 @@ def _v5_to_v6(s: Raw) -> Raw:
     return {**s, "state": _v5_state_to_v6(dict(s.get("state") or {}))}
 
 
+# A file of a GitHub repository at a commit, as the gateway pinned files before v7
+_PINNED_RAW = re.compile(r"^https://raw\.githubusercontent\.com/[^/]+/[^/]+/[0-9a-f]{40}/.+$")
+
+
+def _v6_state_to_v7(state: Raw) -> Raw:
+    """A sequence of a source names its source pinned (`pinned`, a source object as
+    the gateway's sequence tools take it) instead of the file's pinned `url`. A file
+    pinned on GitHub becomes a `file` source of that URL; any other (a module) is
+    unset: the sequence browser chooses the default again. The sequence sources
+    (`sources`) are new: unset, the default ones."""
+    seq = state.get("sequence")
+    if not isinstance(seq, dict) or "url" not in seq:
+        return state
+    url = seq.get("url")
+    if not isinstance(url, str) or not _PINNED_RAW.match(url):
+        return {**state, "sequence": None}
+    rest = {k: v for k, v in seq.items() if k != "url"}
+    pinned = {"type": "file", "path": url, "dependencies": [], "python": "3.12"}
+    return {**state, "sequence": {**rest, "pinned": pinned}}
+
+
+def _v6_to_v7(s: Raw) -> Raw:
+    return {**s, "state": _v6_state_to_v7(dict(s.get("state") or {}))}
+
+
 STEPS: dict[int, Callable[[Raw], Raw]] = {
     0: _v0_to_v1,
     1: _v1_to_v2,
@@ -197,11 +223,17 @@ STEPS: dict[int, Callable[[Raw], Raw]] = {
     3: _v3_to_v4,
     4: _v4_to_v5,
     5: _v5_to_v6,
+    6: _v6_to_v7,
 }
 
 # Steps that change the state alone, for the nodes of a project's history (which exist
 # from version 3 on): a node keeps its hash and is migrated each time it is read.
-STATE_STEPS: dict[int, Callable[[Raw], Raw]] = {3: _v3_state_to_v4, 4: _v4_state_to_v5, 5: _v5_state_to_v6}
+STATE_STEPS: dict[int, Callable[[Raw], Raw]] = {
+    3: _v3_state_to_v4,
+    4: _v4_state_to_v5,
+    5: _v5_state_to_v6,
+    6: _v6_state_to_v7,
+}
 
 
 def migrate(s: Raw) -> Raw:

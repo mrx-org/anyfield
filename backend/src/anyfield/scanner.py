@@ -11,6 +11,7 @@ from pydantic import TypeAdapter
 
 from .models import CasSequence, PhantomChoice, Scanner, ScannerSettings, State
 from .phantoms import DEFAULT_PHANTOM
+from .sequences import seq_args
 
 # Modes the gateway's `measure` pipeline runs
 RUNNABLE = {"dry_run", "simulate", "measure"}
@@ -49,8 +50,9 @@ def measure_args(
     seq = state.sequence
     if seq is None:
         raise ToolError("No sequence chosen: choose one first (select_sequence).")
+    # A .seq in the CAS is built already; any other as seq_build takes it
     sequence: dict[str, Any] = (
-        {"sha256": seq.sha256} if isinstance(seq, CasSequence) else {"source": seq.source, "url": seq.url}
+        {"sha256": seq.sha256} if isinstance(seq, CasSequence) and seq.type == "seq" else seq_args(seq)
     )
     if seq.func is not None:
         sequence["func"] = seq.func

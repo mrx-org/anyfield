@@ -1,6 +1,7 @@
 <script lang="ts">
-  // The sequence browser: a tab per sequence source (list_sequence_sources) with its
-  // files, sequence functions and protocols as a tree (lib/sequence.ts sequenceTree),
+  // The sequence browser: a tab per sequence source of the session's sources.toml
+  // (state `sources`, null: the default; list_sequence_sources) with its files,
+  // sequence functions and protocols as a tree (lib/sequence.ts sequenceTree),
   // and a tab for the user's sequence files in the gateway's CAS (file_list fixed to
   // sequences). Picking a sequence or a protocol (or a .seq file) makes it the
   // sequence (state field `sequence`); a file is never picked. There is always one:
@@ -9,11 +10,12 @@
   // sequence with its defaults. A click on a sequence or protocol chooses it; a file of the source has a button for its source code (an
   // edited copy is saved to the CAS and chosen), a sequence or protocol one for its
   // docstring. Hovering a sequence or protocol shows its docstring (Markdown, from the
-  // listing) in a tooltip, a file its URL. Sources and files come
+  // listing) in a tooltip, a file its name. A chosen sequence keeps its source
+  // pinned (the listing's `source`). Sources and files come
   // from the MRX gateway's sequence tools; a CAS .py/.ipynb picked without function
   // gets its function picked here; its docstring and parameters are the protocol
   // tool's. The chosen sequence's name and origin sit in a panel; "Sources" to its
-  // right opens the sources as TOML text to edit. The icon button beside it reloads
+  // right opens the sources.toml to edit and save (SourcesEditor). The icon button beside it reloads
   // the sources and the open source's files. Each source tab reloads its own files
   // from the button next to the search. Sources and files show at once from the
   // browser's cache; a click loads them again past the cache.
@@ -39,11 +41,12 @@
     sequencePatch,
     sequenceSource,
     sequenceTree,
+    sourcePath,
     type SeqNode,
   } from "../../sequence";
   import type { Resource } from "../../state/resource.svelte";
   import type { Selection } from "../../state/selection";
-  import type { CasSequenceFunctions, SequenceChoice, SequenceFile, SequenceSource } from "../../types";
+  import type { CasSequenceFunctions, SeqSource, SequenceChoice, SequenceFile, SequenceListing, SequenceSource, SequenceSources } from "../../types";
   import FileList from "../files/FileList.svelte";
   import Markdown from "../Markdown.svelte";
   import RefreshButton from "../RefreshButton.svelte";
@@ -68,14 +71,20 @@
 
   /** Value of the CAS tab (no source name starts with "@"). */
   const CAS = "@cas";
-  // The client stays the same for the life of a page or app (only the selection changes)
-  // svelte-ignore state_referenced_locally
-  const sourcesRes = sel.client.sequenceSources();
-  const sources = $derived<SequenceSource[] | null>(sourcesRes.data ?? null);
-  const sourcesError = $derived(sourcesRes.data ? null : sourcesRes.error);
+  /** The session's sources.toml (null: the default sources). */
+  const sourcesSha = $derived(sel.state?.sources?.sha256 ?? null);
+  /** Its sources (set in an effect: a resource starts loading). */
+  let sourcesRes = $state<Resource<SequenceSources> | null>(null);
+  $effect(() => {
+    if (sel.state) sourcesRes = sel.client.sequenceSources(sourcesSha);
+  });
+  const sources = $derived<SequenceSource[] | null>(sourcesRes?.data?.sources ?? null);
+  const sourcesError = $derived(sourcesRes && !sourcesRes.data ? sourcesRes.error : null);
   /** The files of the shown source (set in an effect: a resource starts loading). */
-  let filesRes = $state<Resource<SequenceFile[]> | null>(null);
-  const files = $derived(filesRes?.data ?? null);
+  let filesRes = $state<Resource<SequenceListing> | null>(null);
+  const files = $derived(filesRes?.data?.files ?? null);
+  /** The shown source, pinned (what a chosen sequence keeps). */
+  const pinned = $derived<SeqSource | null>(filesRes?.data?.source ?? null);
   const filesError = $derived(filesRes && !filesRes.data ? filesRes.error : null);
   /** Sources whose tree was unfolded once (on its first list). */
   const unfolded = new Set<string>();
@@ -90,9 +99,9 @@
   /** The sources editor (TOML) is open. */
   let sourcesOpen = $state(false);
   /** The sequence or protocol whose docstring is shown in a dialog. */
-  let detail = $state<{ source: string; node: SeqNode } | null>(null);
+  let detail = $state<{ source: string; pinned: SeqSource; node: SeqNode } | null>(null);
   /** The file whose source code is open in the editor. */
-  let code = $state<{ source: string; file: SequenceFile } | null>(null);
+  let code = $state<{ source: string; pinned: SeqSource; file: SequenceFile } | null>(null);
   /** Choosing the default sequence is under way. */
   let defaulting = false;
 
@@ -102,7 +111,7 @@
   // The first tab: the chosen sequence's, else the first source (none: the CAS)
   $effect(() => {
     if (tab) return;
-    if (sources) tab = currentTab ?? sources[0]?.source ?? CAS;
+    if (sources) tab = currentTab ?? sources[0]?.name ?? CAS;
     else if (sourcesError) tab = CAS;
   });
 
@@ -140,10 +149,10 @@
     if (current && isCasSequence(current)) sel.patch({ sequence: sequencePatch({ ...current, func }) });
   }
 
-  // The files of the shown source; another origin of it is another list
+  // The files of the shown source; another source object (its path, ...) is another list
   $effect(() => {
-    const source = tab && tab !== CAS ? sources?.find((x) => x.source === tab) : undefined;
-    filesRes = source ? sel.client.sequences(source) : null;
+    const source = tab && tab !== CAS ? sources?.find((x) => x.name === tab) : undefined;
+    filesRes = source ? sel.client.sequences(source.source) : null;
   });
 
   // Unfold everything once: a source holds few files, and the leaves are what one picks
@@ -167,7 +176,7 @@
       : null,
   );
   // Always the chosen sequence or protocol: a click on a file only folds it
-  const selected = $derived(current && !isCasSequence(current) ? [seqNodeId(current.source, current.url, current.func)] : []);
+  const selected = $derived(current && !isCasSequence(current) ? [seqNodeId(current.source, current.name, current.func)] : []);
 
   // The chosen node stays visible, and a search shows its hits: unfold what holds them
   $effect(() => {
@@ -179,7 +188,7 @@
 
   function choose(source: string, n: SeqNode) {
     // Files are not sequences; one the gateway could not read is not picked at all
-    const choice = nodeChoice(source, n);
+    const choice = pinned && nodeChoice(source, pinned, n);
     if (!choice || sameSequence(choice, current)) return;
     sel.patch({ sequence: sequencePatch(choice) });
   }
@@ -188,18 +197,23 @@
   $effect(() => {
     if (!sel.state || current || !sources?.length || defaulting) return;
     defaulting = true;
-    const source = sources[0].source;
+    const source = sources[0].name;
     sel.client
-      .sequences(sources[0])
+      .sequences(sources[0].source)
       .value()
       .then((listed) => {
-        const n = firstChoosable(sequenceTree(source, listed));
-        const choice = n && nodeChoice(source, n);
+        const n = firstChoosable(sequenceTree(source, listed.files));
+        const choice = n && nodeChoice(source, listed.source, n);
         if (choice && !sel.state?.sequence) sel.patch({ sequence: sequencePatch(choice) });
       })
       .catch(() => {})
       .finally(() => (defaulting = false));
   });
+
+  /** After the sources were saved: their files loaded again, past the cache. */
+  function reloadFiles(saved: SequenceSources) {
+    for (const s of saved.sources) void sel.client.sequences(s.source).refresh();
+  }
 
   /** A notebook's one sequence is the notebook. */
   const label = (n: SeqNode) => (n.isDefault ? m.seq_default_protocol() : n.func === NOTEBOOK_FUNC ? m.seq_notebook() : n.name);
@@ -212,7 +226,7 @@
     <div class="card min-w-0 flex-1 px-3 py-1.5">
       {#if current}
         <p class="truncate font-medium" title={sequenceLabel(current)}>{current.func ?? current.name}</p>
-        <p class="truncate text-xs text-muted" title={isCasSequence(current) ? current.sha256 : current.url}>
+        <p class="truncate text-xs text-muted" title={sourcePath(current)}>
           {sequenceSource(current)} · {current.name}
         </p>
       {:else if sel.state}
@@ -262,25 +276,25 @@
     </section>
   {/if}
 
-  <SourcesEditor client={sel.client} bind:open={sourcesOpen} />
-  <SequenceDetail client={sel.client} source={detail?.source ?? ""} node={detail?.node ?? null} onclose={() => (detail = null)} />
-  <SequenceCode {sel} source={code?.source ?? ""} file={code?.file ?? null} onclose={() => (code = null)} />
+  <SourcesEditor {sel} bind:open={sourcesOpen} onsaved={reloadFiles} />
+  <SequenceDetail client={sel.client} source={detail?.source ?? ""} pinned={detail?.pinned ?? null} node={detail?.node ?? null} onclose={() => (detail = null)} />
+  <SequenceCode {sel} source={code?.source ?? ""} pinned={code?.pinned ?? null} file={code?.file ?? null} onclose={() => (code = null)} />
 
   {#if tab}
     <Tabs value={tab} onValueChange={(d) => (tab = d.value)}>
       <!-- One tab per source: narrow, the row scrolls sideways -->
       <Tabs.List class="overflow-x-auto text-xs whitespace-nowrap">
-        {#each sources ?? [] as s (s.source)}
-          <Tabs.Trigger value={s.source} title={s.description ?? s.origin}>{s.source}</Tabs.Trigger>
+        {#each sources ?? [] as s (s.name)}
+          <Tabs.Trigger value={s.name} title={s.description || s.source.path}>{s.name}</Tabs.Trigger>
         {/each}
         <Tabs.Trigger value={CAS} title={m.seq_cas_title()}>CAS</Tabs.Trigger>
         <Tabs.Indicator />
       </Tabs.List>
-      {#each sources ?? [] as s (s.source)}
-        <Tabs.Content value={s.source}>
-          {#if tab === s.source}
+      {#each sources ?? [] as s (s.name)}
+        <Tabs.Content value={s.name}>
+          {#if tab === s.name}
             <section class="flex flex-col gap-1">
-              <span class="truncate text-xs text-muted" title={s.origin}>{s.description ?? s.origin}</span>
+              <span class="truncate text-xs text-muted" title={pinned?.path ?? s.source.path}>{s.description || s.source.path}</span>
               <div class="flex items-center gap-2">
                 <input class="input min-w-0 flex-1 text-xs" type="search" placeholder={m.seq_search()} bind:value={query} />
                 <RefreshButton resources={[filesRes]} />
@@ -297,12 +311,12 @@
                   selectedValue={selected}
                   onSelectionChange={(d) => {
                     const n = d.selectedNodes[0];
-                    if (n) choose(s.source, n);
+                    if (n) choose(s.name, n);
                   }}
                 >
                   <TreeView.Tree class="w-full text-xs">
                     {#each tree.rootNode.children ?? [] as node, index (node.id)}
-                      {@render treeNode(s.source, node, [index])}
+                      {@render treeNode(s.name, node, [index])}
                     {/each}
                   </TreeView.Tree>
                 </TreeView>
@@ -372,7 +386,7 @@
      or protocol's docstring -->
 {#snippet nodeTip(node: SeqNode)}
   {#if node.kind === "file"}
-    <span class="break-all" class:text-error-500={!!node.file?.error}>{node.file?.error ?? node.file?.url}</span>
+    <span class="break-all" class:text-error-500={!!node.file?.error}>{node.file?.error ?? node.file?.name}</span>
   {:else}
     {@render docTip(node.func ? node.file?.docs?.[node.func] : undefined)}
   {/if}
@@ -412,8 +426,9 @@
      The source code belongs to a file of the source, the docstring to a function. -->
 {#snippet actions(source: string, node: SeqNode, indexPath: number[])}
   <span class="ml-auto flex shrink-0 items-center gap-0.5">
-    {#if node.kind === "file" && node.file && indexPath.length === 1}
+    {#if node.kind === "file" && node.file && pinned && indexPath.length === 1}
       {@const file = node.file}
+      {@const at = pinned}
       <button
         type="button"
         class="btn-icon size-6 p-0 text-muted hover:preset-tonal"
@@ -421,14 +436,15 @@
         title={m.seq_code()}
         onclick={(e) => {
           e.stopPropagation();
-          code = { source, file };
+          code = { source, pinned: at, file };
         }}
         onkeydown={(e) => e.stopPropagation()}
       >
         <Code class="size-3.5" aria-hidden="true" />
       </button>
     {/if}
-    {#if node.kind === "seq" || node.kind === "prot"}
+    {#if (node.kind === "seq" || node.kind === "prot") && pinned}
+      {@const at = pinned}
       <button
         type="button"
         class="btn-icon size-6 p-0 text-muted hover:preset-tonal"
@@ -436,7 +452,7 @@
         title={m.seq_info()}
         onclick={(e) => {
           e.stopPropagation();
-          detail = { source, node };
+          detail = { source, pinned: at, node };
         }}
         onkeydown={(e) => e.stopPropagation()}
       >

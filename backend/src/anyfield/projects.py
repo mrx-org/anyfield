@@ -29,7 +29,7 @@ from . import calllog
 from .auth import current_user
 from .history import MERGE_S, changed_keys, children, newest, node_hash
 from .models import SESSION_COLORS, Node, NodeInfo, Project, Session, SessionRef, State, new_key
-from .project_files import ProjectFiles
+from .project_files import ProjectFiles, hashes_of
 from .store import SessionStore
 
 log = logging.getLogger(__name__)
@@ -97,9 +97,17 @@ def current_actor() -> str:
 
 
 class Projects:
-    def __init__(self, store: SessionStore, files: ProjectFiles | None = None) -> None:
+    """`initial()`: the state a new project starts with (default: `State()`)."""
+
+    def __init__(
+        self,
+        store: SessionStore,
+        files: ProjectFiles | None = None,
+        initial: Callable[[], Awaitable[State]] | None = None,
+    ) -> None:
         self.store = store
         self.files = files
+        self.initial = initial
         self._locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 
     def lock(self, project_id: str) -> asyncio.Lock:
@@ -142,9 +150,9 @@ class Projects:
     # --- projects -------------------------------------------------------------
 
     async def create_project(self, name: str, owner: str | None) -> tuple[Project, Session]:
-        """A project with one state (the default) and a session `default` on it."""
+        """A project with one state (`initial()`) and a session `default` on it."""
+        state = await self.initial() if self.initial is not None else State()
         now = time.time()
-        state = State()
         actor = current_actor()
         h = node_hash(None, state.model_dump(), [], actor, now)
         project = Project(id=new_key(), name=name, owner=owner, created_at=now, updated_at=now)
@@ -154,7 +162,8 @@ class Projects:
         session = await self._new_session(project, h, DEFAULT_SESSION, state)
         await self.store.put_project(project)
         if self.files is not None:
-            await self.files.link(project.id, {}, name=project.name)
+            files = hashes_of(state.model_dump(), self.files.gateway_url)
+            await self.files.link(project.id, files, name=project.name)
         return project, session
 
     async def delete_project(self, project: Project) -> None:

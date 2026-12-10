@@ -1,35 +1,64 @@
-"""Sequence sources and their sequences, all from the MRX gateway's sequence tools:
-the sources (`seq_list_sources`: GitHub folders, single files, Python packages; their
-registry as TOML text from `seq_get_default_sources`), the
-files of a source or of one CAS file with their sequence functions
-(`seq_list_sequences`), the parameters of a function (`seq_get_params`) and the source
-text of a file (`seq_get_code`). anyfield
-keeps no sequences of its own; it only shows what the gateway returns. Building a
-.seq (`seq_build`) is for the simulation tool, not the browser.
+"""Sequence sources and their sequences, all from the MRX gateway's sequence tools.
+
+The sources are a `sources.toml` in the gateway's CAS: each session names its own
+(state field `sources`); a new one starts with the default text
+(`seq_get_default_sources`), stored in the CAS. `seq_list_sources` reads such a file
+and answers a source object per source. With a source object the gateway lists the
+files of the source with their sequence functions and the source pinned
+(`seq_list_sequences`), describes a function (`seq_describe`) and gives the source
+text of a file (`seq_get_code`). A sequence is chosen with its source pinned, so it
+always means the same code. anyfield keeps no sequences of its own; it only shows
+what the gateway returns. Building a .seq (`seq_build`) is for the measurement, not
+the browser.
 """
 
 from __future__ import annotations
 
+import time
+from collections.abc import Awaitable, Callable
 from typing import Any, Literal
+
+import httpx
+from pydantic import ValidationError
 
 from .cache import Cached
 from .calllog import KV
-from .models import CasSequence, SeqType, Sequence, SourceSequence
+from .models import CasSequence, SeqSource, SeqType, Sequence, SourceSequence
 from .phantoms import Call
 
-# How the gateway gives docstrings (seq_list_sequences, seq_get_params `doc_format`):
-# left out, the first paragraph on one line, as written, or rendered as Markdown
+# How the gateway gives docstrings (seq_describe `doc_format`): left out, the first
+# paragraph on one line, as written, or rendered as Markdown
 DocFormat = Literal["none", "summary", "text", "markdown"]
+# The name a sources.toml is stored under
+SOURCES_NAME = "sources.toml"
+# The default sources.toml stored in the CAS is stored again after this long: a file
+# in the user's tmp is gone a day after its last use, unless a project keeps it
+STORED_TTL_S = 600
+# Read: the text of a file in the CAS by its hash
+Read = Callable[[str], Awaitable[str]]
 
 
 class SequenceError(ValueError):
     pass
 
 
-def _doc_format(doc_format: DocFormat, default: DocFormat) -> dict[str, str]:
-    """The argument, only if it is not the gateway's default: the same call keeps
-    the same cache key."""
-    return {} if doc_format == default else {"doc_format": doc_format}
+# A sources.toml is small; more is not one
+MAX_TEXT_BYTES = 1024 * 1024
+
+
+def read_cas(gateway_url: str) -> Read:
+    """Read a text file of the gateway's CAS: `<gateway>/files/<sha256>`, no login
+    needed (the hash is the permission)."""
+
+    async def read(sha256: str) -> str:
+        async with httpx.AsyncClient(timeout=30) as http:
+            r = await http.get(f"{gateway_url.rstrip('/')}/files/{sha256}")
+        r.raise_for_status()
+        if len(r.content) > MAX_TEXT_BYTES:
+            raise ValueError(f"larger than {MAX_TEXT_BYTES // 1024} KB")
+        return r.content.decode("utf-8-sig", errors="replace")
+
+    return read
 
 
 def _result(answer: Any) -> Any:
@@ -37,96 +66,176 @@ def _result(answer: Any) -> Any:
     return answer.get("result", answer) if isinstance(answer, dict) and set(answer) == {"result"} else answer
 
 
+def source_object(seq: Sequence) -> dict[str, Any]:
+    """The source object of a sequence for the gateway's sequence tools: the pinned
+    source, or a CAS file as a `cas` source."""
+    if isinstance(seq, CasSequence):
+        return {"type": "cas", "path": seq.sha256}
+    return seq.pinned.model_dump()
+
+
+def seq_args(seq: Sequence) -> dict[str, Any]:
+    """`source` and, for a folder or module source, `file`: how the gateway's tools
+    (seq_describe, seq_build) name the file of a sequence."""
+    source = source_object(seq)
+    return {"source": source, **({"file": seq.name} if source["type"] in ("folder", "module") else {})}
+
+
 class SequenceCatalog(Cached):
     """The sequence sources and their sequences. `call(tool, arguments)` calls a
-    gateway tool. The gateway pins each file to a commit (or a package version),
-    and the sources change rarely, so answers are cached for 10 minutes."""
+    gateway tool, `read(sha256)` reads a text file of the CAS. A GitHub branch
+    moves and a package gets new versions, so answers are cached for 10 minutes;
+    what a hash names never changes."""
 
     unavailable = SequenceError
 
-    def __init__(self, call: Call | None, ttl_s: float = 600, store: KV | None = None) -> None:
+    def __init__(
+        self,
+        call: Call | None,
+        ttl_s: float = 600,
+        store: KV | None = None,
+        read: Read | None = None,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
         super().__init__(call, ttl_s, store)
+        self._read = read
+        self._now = clock
+        self._texts: dict[str, str] = {}
+        # (stored at, sha256) of the default sources.toml in the CAS
+        self._default: tuple[float, str] | None = None
 
-    async def sources(self) -> list[dict[str, Any]]:
-        """`{source, type, origin, description}` per source; `type` is folder, file or module."""
-        return list(_result(await self._cached("seq_list_sources", {})))
+    # --- the sources (a sources.toml) ------------------------------------------
 
-    async def default_sources(self) -> str:
-        """The gateway's default source registry as TOML text (`seq_get_default_sources`),
-        comments included: what the sources come from, and where editing them starts."""
+    async def default_text(self) -> str:
+        """The gateway's default sources as TOML text (`seq_get_default_sources`),
+        comments included: what a new session's sources start from."""
         answer = await self._cached("seq_get_default_sources", {})
         toml = answer.get("toml") if isinstance(answer, dict) else None
         if not isinstance(toml, str):
             raise SequenceError("The gateway answered seq_get_default_sources without a 'toml' text.")
         return toml
 
-    async def sequences(self, source: str, doc_format: DocFormat = "summary") -> list[dict[str, Any]]:
-        """The files of a source: `{name, type, url, functions, protocols, docs}`
-        (`error` for one that could not be read; `protocols` maps each protocol among
-        `functions` to the sequence function it calls). `type` is py, ipynb, seq or module; `url` is
-        pinned (for a module its dotted path and version); `docs` each function's
-        docstring as `doc_format` asks."""
-        args = {"source": source, **_doc_format(doc_format, "summary")}
-        return list(_result(await self._cached("seq_list_sequences", args)))
+    async def default_file(self) -> str:
+        """The hash of the default sources.toml, stored in the CAS (again after
+        STORED_TTL_S, so that it is still there when it is used)."""
+        if self._default is not None and self._now() - self._default[0] < STORED_TTL_S:
+            return self._default[1]
+        sha256 = await self.store_text(await self.default_text())
+        self._default = (self._now(), sha256)
+        return sha256
 
-    async def cas_functions(self, sha256: str, doc_format: DocFormat = "summary") -> dict[str, Any]:
+    async def store_text(self, toml: str) -> str:
+        """Store a sources.toml in the CAS (the user's tmp); its hash."""
+        if self._call is None:
+            raise SequenceError("The MRX gateway is not available on this server.")
+        answer = await self._call("files_upload", {"name": SOURCES_NAME, "content": toml})
+        sha256 = answer.get("sha256") if isinstance(answer, dict) else None
+        if not isinstance(sha256, str):
+            raise SequenceError("The gateway stored the sources.toml but sent no sha256.")
+        self._texts[sha256] = toml
+        return sha256
+
+    async def text(self, sha256: str) -> str:
+        """The text of a sources.toml in the CAS."""
+        if sha256 in self._texts:
+            return self._texts[sha256]
+        if self._read is None:
+            raise SequenceError("The MRX gateway is not available on this server.")
+        try:
+            text = await self._read(sha256)
+        except Exception as e:
+            raise SequenceError(f"Cannot read the sources.toml {sha256} from the CAS: {e}") from e
+        if len(self._texts) >= 100:
+            self._texts.clear()
+        self._texts[sha256] = text
+        return text
+
+    async def sources(self, sha256: str) -> list[dict[str, Any]]:
+        """The sources of a sources.toml in the CAS (`seq_list_sources`): `{name,
+        description, source}` each, `source` the source object."""
+        return list(_result(await self._cached("seq_list_sources", {"sha256": sha256})))
+
+    async def source(self, sha256: str, name: str) -> SeqSource:
+        """The source object of the source `name` of a sources.toml."""
+        listed = await self.sources(sha256)
+        for entry in listed:
+            if entry.get("name") == name:
+                return _seq_source(entry.get("source"))
+        known = ", ".join(str(e.get("name")) for e in listed) or "none"
+        raise SequenceError(f"No sequence source {name!r}. There are: {known}")
+
+    # --- the sequences of a source -------------------------------------------
+
+    async def sequences(self, source: SeqSource) -> dict[str, Any]:
+        """The files of a source and the source pinned: `{source, files}`, each file
+        `{name, type, functions, protocols, docs}` (`error` for one that could not be
+        read; `protocols` maps each protocol among `functions` to the sequence
+        function it calls; `docs` each function's docstring summary)."""
+        answer = await self._cached("seq_list_sequences", {"source": source.model_dump()})
+        if not isinstance(answer, dict) or not isinstance(answer.get("files"), list):
+            raise SequenceError("The gateway answered seq_list_sequences without files.")
+        files = [
+            {"name": f.get("file"), **{k: v for k, v in f.items() if k != "file"}} for f in answer["files"]
+        ]
+        return {"source": _seq_source(answer.get("source")).model_dump(), "files": files}
+
+    async def cas_functions(self, sha256: str) -> dict[str, Any]:
         """The sequence functions of a .py or .ipynb file in the CAS: `{functions, docs}`."""
-        args = {"sha256": sha256, **_doc_format(doc_format, "summary")}
-        files = _result(await self._cached("seq_list_sequences", args))
-        f = files[0] if files else {}
+        listed = await self.sequences(SeqSource(type="cas", path=sha256))
+        f = listed["files"][0] if listed["files"] else {}
         if f.get("error"):
             raise SequenceError(f"{f.get('name') or sha256}: {f['error']}")
         return {"functions": list(f.get("functions", [])), "docs": dict(f.get("docs") or {})}
 
     async def params(self, seq: Sequence, doc_format: DocFormat = "text") -> dict[str, Any]:
-        """`{doc, summary, params}` of the sequence's function: its docstring as
-        `doc_format` asks, its first paragraph on one line, and per parameter its name,
-        type, default and doc. A .seq file is built already: no parameters."""
+        """`{doc, summary, params}` of the sequence's function (`seq_describe`): its
+        docstring as `doc_format` asks, its first paragraph on one line, and per
+        parameter its name, type, default and doc. A .seq file is built already: no
+        parameters."""
         if seq.func is None:
             if seq.type != "seq":
                 raise SequenceError(f"{seq.name!r}: give the sequence function.")
             return {"doc": None, "summary": None, "params": []}
-        where = (
-            {"sha256": seq.sha256} if isinstance(seq, CasSequence) else {"source": seq.source, "url": seq.url}
-        )
-        args = {**where, "func": seq.func, **_doc_format(doc_format, "text")}
-        answer = await self._cached("seq_get_params", args)
+        args = {
+            **seq_args(seq),
+            "func": seq.func,
+            **({} if doc_format == "text" else {"doc_format": doc_format}),
+        }
+        answer = await self._cached("seq_describe", args)
         return {
             "doc": answer.get("doc"),
             "summary": answer.get("summary"),
             "params": list(answer.get("params", [])),
         }
 
-    async def code(self, source: str, name: str) -> dict[str, Any]:
-        """The source text of file `name` in `source` (`seq_get_code`): `{name, type,
-        url, text}`, a notebook also `script` (its code cells as one script)."""
-        f = await self._file(source, name)
-        answer = await self._cached("seq_get_code", {"source": source, "url": f["url"]})
+    async def code(self, seq: SourceSequence) -> dict[str, Any]:
+        """The source text of the file of a source sequence (`seq_get_code`): `{name,
+        type, text}`, a notebook also `script` (its code cells as one script)."""
+        answer = await self._cached("seq_get_code", seq_args(seq))
         got = (answer.get("files") if isinstance(answer, dict) else None) or [{}]
         text = got[0].get("text")
         if not isinstance(text, str):
             raise SequenceError(
-                f"{name!r} in {source!r}: {got[0].get('error') or 'the gateway sent no source text'}"
+                f"{seq.name!r} in {seq.source!r}: {got[0].get('error') or 'the gateway sent no source text'}"
             )
-        out = {"name": name, "type": f["type"], "url": f["url"], "text": text}
+        out = {"name": seq.name, "type": seq.type, "text": text}
         if isinstance(got[0].get("script"), str):
             out["script"] = got[0]["script"]
         return out
 
-    async def _file(self, source: str, name: str) -> dict[str, Any]:
-        match = [f for f in await self.sequences(source) if f["name"] == name]
+    async def resolve(self, name: str, source: SeqSource, file: str, func: str | None) -> SourceSequence:
+        """The sequence `func` of `file` in the source `source` (named `name`), with
+        the source pinned; SequenceError if there is none. Without `func`, a file with
+        exactly one function means that one."""
+        listed = await self.sequences(source)
+        match = [f for f in listed["files"] if f["name"] == file]
         if not match:
-            raise SequenceError(f"No file {name!r} in sequence source {source!r}.")
-        return match[0]
-
-    async def resolve(self, source: str, name: str, func: str | None) -> SourceSequence:
-        """The sequence `func` of file `name` in `source`, or SequenceError. Without
-        `func`, a file with exactly one function means that one."""
-        f = await self._file(source, name)
+            raise SequenceError(f"No file {file!r} in sequence source {name!r}.")
+        f = match[0]
         if f.get("error"):
-            raise SequenceError(f"{name!r} in {source!r} cannot be read: {f['error']}")
+            raise SequenceError(f"{file!r} in {name!r} cannot be read: {f['error']}")
         return SourceSequence(
-            source=source, type=f["type"], url=f["url"], name=name, func=pick(name, f, func)
+            source=name, pinned=listed["source"], type=f["type"], name=file, func=pick(file, f, func)
         )
 
     async def resolve_cas(self, sha256: str, name: str, func: str | None) -> CasSequence:
@@ -142,11 +251,22 @@ class SequenceCatalog(Cached):
         )
 
     async def check(self, choice: SourceSequence) -> None:
-        """SequenceError unless `choice` is a sequence of its source as listed."""
-        if await self.resolve(choice.source, choice.name, choice.func) != choice.model_copy(
-            update={"params": {}}
-        ):
-            raise SequenceError(f"{choice.name!r} in {choice.source!r} is not at {choice.url!r}.")
+        """SequenceError unless `choice` is a sequence of its source, and the source
+        is pinned (as list_sequences answers it)."""
+        found = await self.resolve(choice.source, choice.pinned, choice.name, choice.func)
+        if found.pinned != choice.pinned:
+            raise SequenceError(
+                f"The source of {choice.name!r} is not pinned: take the 'source' list_sequences answers."
+            )
+        if found.type != choice.type:
+            raise SequenceError(f"{choice.name!r} is of type {found.type!r}, not {choice.type!r}.")
+
+
+def _seq_source(value: Any) -> SeqSource:
+    try:
+        return SeqSource.model_validate(value)
+    except ValidationError as e:
+        raise SequenceError(f"The gateway answered a source object anyfield does not know: {e}") from e
 
 
 def pick(name: str, file: dict[str, Any], func: str | None) -> str | None:

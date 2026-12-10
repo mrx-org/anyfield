@@ -8,13 +8,15 @@
   import type { AnyfieldClient } from "../../client/anyfield";
   import { fitPage } from "../../dialog.svelte";
   import { nodeChoice, NOTEBOOK_FUNC, type SeqNode } from "../../sequence";
+  import type { SeqSource } from "../../types";
 
   let {
     client,
     source,
+    pinned,
     node,
     onclose,
-  }: { client: AnyfieldClient; source: string; node: SeqNode | null; onclose: () => void } = $props();
+  }: { client: AnyfieldClient; source: string; pinned: SeqSource | null; node: SeqNode | null; onclose: () => void } = $props();
 
   let doc = $state<string | null>(null);
   let error = $state<string | null>(null);
@@ -28,7 +30,7 @@
   $effect(() => {
     doc = null;
     error = null;
-    const choice = node ? nodeChoice(source, node) : null;
+    const choice = node && pinned ? nodeChoice(source, pinned, node) : null;
     if (!choice) return;
     let stale = false;
     client.getSequenceParams(choice).then(
@@ -62,7 +64,7 @@
                 <X class="size-4" aria-hidden="true" />
               </Dialog.CloseTrigger>
             </header>
-            <Dialog.Description class="truncate text-xs text-muted" title={node.file?.url}>{node.file?.name}</Dialog.Description>
+            <Dialog.Description class="truncate text-xs text-muted" title={pinned?.path}>{node.file?.name}</Dialog.Description>
             {#if (doc ?? listed)?.trim()}
               <div class="max-h-[60vh] overflow-auto"><Markdown source={(doc ?? listed)!} openLink={client.openLink} /></div>
             {:else if doc !== null}

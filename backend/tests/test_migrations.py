@@ -248,3 +248,41 @@ async def test_old_nodes_are_migrated_when_read():
     assert stored["version"] == 3  # immutable: not written back
     current = json.dumps({**node, "version": SCHEMA_VERSION})
     assert migrate_node_json(current) == current
+
+
+def test_v7_pins_a_source_sequence_as_its_github_file():
+    url = "https://raw.githubusercontent.com/mrx-org/anyfield/" + "a" * 40 + "/pypulseq/anyseq/gre_seq.py"
+    seq = {
+        "source": "anyseq",
+        "type": "py",
+        "url": url,
+        "name": "gre_seq.py",
+        "func": "seq_gre",
+        "params": {"TE": 1},
+    }
+    s = migrate({**V3, "version": 6, "state": {"sequence": seq}})
+    assert s["version"] == SCHEMA_VERSION
+    assert s["state"]["sequence"] == {
+        "source": "anyseq",
+        "type": "py",
+        "name": "gre_seq.py",
+        "func": "seq_gre",
+        "params": {"TE": 1},
+        "pinned": {"type": "file", "path": url, "dependencies": [], "python": "3.12"},
+    }
+    Session.model_validate(s)
+
+
+def test_v7_unsets_a_module_sequence_and_keeps_a_cas_one():
+    module = {
+        "source": "mrseq",
+        "type": "module",
+        "url": "mrseq.sequences.x@1",
+        "name": "x.py",
+        "func": "main",
+    }
+    assert migrate({**V3, "version": 6, "state": {"sequence": module}})["state"]["sequence"] is None
+    cas = {"sha256": "c" * 64, "type": "py", "name": "mine.py", "func": "seq_a", "params": {}}
+    s = migrate({**V3, "version": 6, "state": {"sequence": cas}})
+    assert s["state"]["sequence"] == cas
+    assert Session.model_validate(s).state.sources is None

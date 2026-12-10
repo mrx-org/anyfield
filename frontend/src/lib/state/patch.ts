@@ -39,6 +39,7 @@ export function applyPatch(state: State, patch: StatePatch): State {
     ...next,
     phantom: next.phantom ?? null,
     tissues: next.tissues ?? null,
+    sources: next.sources ?? null,
     sequence: next.sequence ?? null,
     scanner: next.scanner ?? DEFAULT_STATE.scanner,
     measurements: next.measurements ?? [],
@@ -51,6 +52,7 @@ export const DEFAULT_STATE: State = {
   view: { property: "density" },
   fov: { center_mm: [0, 0, 0], rotation_deg: [0, 0, 0], size_mm: [200, 200, 100] },
   matrix: [128, 128, 1],
+  sources: null,
   sequence: null,
   scanner: {
     config: { name: "Simulation", mode: "simulate" },

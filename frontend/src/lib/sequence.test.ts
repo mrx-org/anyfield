@@ -15,9 +15,10 @@ import {
   sequenceTree,
   type SeqNode,
 } from "./sequence";
-import type { SequenceFile, SourceSequence } from "./types";
+import type { SeqSource, SequenceFile, SourceSequence } from "./types";
 
-const source: SourceSequence = { source: "anyseq", type: "py", url: "https://x.invalid/a.py", name: "a.py", func: "seq_a" };
+const pinned: SeqSource = { type: "folder", path: "https://github.com/o/r/tree/abc/seqs", dependencies: [], python: "3.12" };
+const source: SourceSequence = { source: "anyseq", pinned, type: "py", name: "a.py", func: "seq_a" };
 
 describe("sequencePatch", () => {
   it("switches between the kinds of sequence", () => {
@@ -40,10 +41,10 @@ describe("editedName and editedFunc", () => {
   it("names the copy and keeps the function chosen in the file", () => {
     expect(editedName("a.py")).toBe("a.py");
     expect(editedName("mrseq.sequences.epi2d_se")).toBe("mrseq.sequences.epi2d_se.py");
-    expect(editedFunc(["seq_a", "seq_b"], source, source.url)).toBe("seq_a");
-    expect(editedFunc(["seq_b"], source, source.url)).toBe("seq_b");
-    expect(editedFunc(["seq_a", "seq_b"], source, "u/other.py")).toBeNull();
-    expect(editedFunc(["seq_a", "seq_b"], null, source.url)).toBeNull();
+    expect(editedFunc(["seq_a", "seq_b"], source, "anyseq", "a.py")).toBe("seq_a");
+    expect(editedFunc(["seq_b"], source, "anyseq", "a.py")).toBe("seq_b");
+    expect(editedFunc(["seq_a", "seq_b"], source, "anyseq", "other.py")).toBeNull();
+    expect(editedFunc(["seq_a", "seq_b"], null, "anyseq", "a.py")).toBeNull();
   });
 });
 
@@ -51,13 +52,14 @@ describe("sameSequence", () => {
   it("compares file and function", () => {
     expect(sameSequence(source, { ...source })).toBe(true);
     expect(sameSequence(source, { ...source, func: "seq_b" })).toBe(false);
+    expect(sameSequence(source, { ...source, pinned: { ...pinned, path: "https://github.com/o/r/tree/def/seqs" } })).toBe(false);
     expect(sameSequence(null, undefined)).toBe(true);
   });
 });
 
 describe("sequenceArgs", () => {
   it("names a sequence for the tools", () => {
-    expect(sequenceArgs(source)).toEqual({ source: "anyseq", name: "a.py", func: "seq_a" });
+    expect(sequenceArgs(source)).toEqual({ source: "anyseq", pinned, name: "a.py", func: "seq_a" });
     expect(sequenceArgs({ sha256: "c", type: "seq", name: "x.seq", func: null })).toEqual({ sha256: "c", name: "x.seq" });
   });
 });
@@ -66,7 +68,6 @@ describe("sequenceTree", () => {
   const file = (name: string, functions: string[], protocols?: Record<string, string | null>): SequenceFile => ({
     name,
     type: "py",
-    url: `u/${name}`,
     functions,
     ...(protocols ? { protocols } : {}),
   });
@@ -95,9 +96,9 @@ describe("sequenceTree", () => {
     ]);
     const group = nodes[0].children![0];
     const [def, flair] = group.children!;
-    expect(nodeChoice("s", group)).toBeNull();
-    expect(def.isDefault && def.id).toBe("s|u/tse.py|seq_TSE_2D");
-    expect(nodeChoice("s", def)?.func).toBe("seq_TSE_2D");
+    expect(nodeChoice("s", pinned, group)).toBeNull();
+    expect(def.isDefault && def.id).toBe("s|tse.py|seq_TSE_2D");
+    expect(nodeChoice("s", pinned, def)?.func).toBe("seq_TSE_2D");
     expect(flair.func).toBe("prot_TSE_2D_FLAIR");
     expect(firstChoosable(nodes)).toBe(def);
   });
@@ -114,12 +115,12 @@ describe("sequenceTree", () => {
 
   it("keeps a notebook under its file and a .seq file as a choosable file", () => {
     const nb = file("nb.ipynb", ["__notebook__"]);
-    const seq: SequenceFile = { name: "x.seq", type: "seq", url: "u/x.seq", functions: [] };
-    const broken: SequenceFile = { name: "bad.py", type: "py", url: "u/bad.py", functions: [], error: "SyntaxError" };
+    const seq: SequenceFile = { name: "x.seq", type: "seq", functions: [] };
+    const broken: SequenceFile = { name: "bad.py", type: "py", functions: [], error: "SyntaxError" };
     const nodes = sequenceTree("s", [nb, seq, broken]);
     expect(shape(nodes)).toEqual([{ "file:nb.ipynb": ["seq:__notebook__"] }, "file:x.seq", "file:bad.py"]);
-    expect(nodeChoice("s", nodes[1])).toEqual({ source: "s", type: "seq", url: "u/x.seq", name: "x.seq", func: null });
-    expect(nodeChoice("s", nodes[2])).toBeNull();
+    expect(nodeChoice("s", pinned, nodes[1])).toEqual({ source: "s", pinned, type: "seq", name: "x.seq", func: null });
+    expect(nodeChoice("s", pinned, nodes[2])).toBeNull();
     expect(firstChoosable(nodes.slice(1))).toBe(nodes[1]);
   });
 
@@ -134,23 +135,23 @@ describe("sequenceTree", () => {
   });
 
   it("finds the first sequence and what a node chooses", () => {
-    const broken: SequenceFile = { name: "bad.py", type: "py", url: "u/bad.py", functions: [], error: "x" };
+    const broken: SequenceFile = { name: "bad.py", type: "py", functions: [], error: "x" };
     const nodes = sequenceTree("s", [broken, file("mix.py", ["seq_a", "prot_a_x", "seq_b"], { prot_a_x: "seq_a" })]);
     const first = firstChoosable(nodes)!;
     expect(first.func).toBe("seq_a");
-    expect(nodeChoice("s", first)).toEqual({ source: "s", type: "py", url: "u/mix.py", name: "mix.py", func: "seq_a" });
-    expect(nodeChoice("s", nodes[0])).toBeNull();
-    expect(nodeChoice("s", nodes[1])).toBeNull();
+    expect(nodeChoice("s", pinned, first)).toEqual({ source: "s", pinned, type: "py", name: "mix.py", func: "seq_a" });
+    expect(nodeChoice("s", pinned, nodes[0])).toBeNull();
+    expect(nodeChoice("s", pinned, nodes[1])).toBeNull();
     expect(firstChoosable([])).toBeNull();
   });
 
   it("finds branches and the way to a node", () => {
     const f = file("mix.py", ["seq_a", "prot_a_x", "seq_b"], { prot_a_x: "seq_a" });
     const nodes = sequenceTree("s", [f]);
-    expect(branchIds(nodes)).toEqual(["s|u/mix.py", "s|u/mix.py|seq_a|protocols"]);
-    expect(ancestorIds(nodes, "s|u/mix.py|prot_a_x")).toEqual(["s|u/mix.py", "s|u/mix.py|seq_a|protocols"]);
-    expect(ancestorIds(nodes, "s|u/mix.py|seq_a")).toEqual(["s|u/mix.py", "s|u/mix.py|seq_a|protocols"]);
-    expect(ancestorIds(nodes, "s|u/mix.py|seq_b")).toEqual(["s|u/mix.py"]);
+    expect(branchIds(nodes)).toEqual(["s|mix.py", "s|mix.py|seq_a|protocols"]);
+    expect(ancestorIds(nodes, "s|mix.py|prot_a_x")).toEqual(["s|mix.py", "s|mix.py|seq_a|protocols"]);
+    expect(ancestorIds(nodes, "s|mix.py|seq_a")).toEqual(["s|mix.py", "s|mix.py|seq_a|protocols"]);
+    expect(ancestorIds(nodes, "s|mix.py|seq_b")).toEqual(["s|mix.py"]);
     expect(ancestorIds(nodes, "s|nowhere")).toEqual([]);
   });
 });

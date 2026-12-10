@@ -41,7 +41,7 @@ export function stateSummary(s: State): string {
 
 const describeSequence = (q: SequenceChoice) => {
   const func = q.func ? `function ${q.func} in ` : "";
-  const where = isCasSequence(q) ? `in the CAS, sha256 ${q.sha256}` : `source ${q.source}, ${q.url}`;
+  const where = isCasSequence(q) ? `in the CAS, sha256 ${q.sha256}` : `source ${q.source}, pinned ${JSON.stringify(q.pinned)}`;
   return `${func}${q.name} (${q.type}, ${where})`;
 };
 

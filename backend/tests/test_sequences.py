@@ -1,5 +1,7 @@
-"""Sequence tool: sources and sequences from the gateway, the parameters of a
+"""Sequence tool: the sources of a session (a sources.toml in the CAS), sequences from the gateway, the parameters of a
 sequence, selection of a source sequence or a CAS file, the sequence browser app."""
+
+import hashlib
 
 import pytest
 from fastmcp import Client
@@ -20,53 +22,49 @@ USER_FILES = [
     {"name": "two.ipynb", "hash": TWO, "uploaded_at": "2026-11-01"},
     {"name": "x.zip", "hash": "f" * 64, "uploaded_at": "2026-11-03"},
 ]
-GRE_URL = "https://raw.githubusercontent.com/pulseq/pypulseq/abc/examples/scripts/write_gre.py"
 
+EXAMPLES = {
+    "type": "folder",
+    "path": "https://github.com/pulseq/pypulseq/tree/master/examples/scripts",
+    "dependencies": ["pypulseq"],
+    "python": "3.12",
+}
+EXAMPLES_PINNED = {
+    **EXAMPLES,
+    "path": "https://github.com/pulseq/pypulseq/tree/" + "a" * 40 + "/examples/scripts",
+}
+MRSEQ = {"type": "module", "path": "mrseq.sequences", "dependencies": ["mrseq"], "python": "3.12"}
+MRSEQ_PINNED = {**MRSEQ, "dependencies": ["mrseq==0.4.1"]}
 SOURCES = [
-    {
-        "source": "pypulseq_examples",
-        "type": "folder",
-        "origin": "https://github.com/x",
-        "description": "Examples",
-    },
-    {
-        "source": "mrseq.sequences",
-        "type": "module",
-        "origin": "https://pypi.org/project/mrseq/",
-        "description": "",
-    },
+    {"name": "pypulseq_examples", "description": "Examples", "source": EXAMPLES},
+    {"name": "mrseq", "description": "", "source": MRSEQ},
 ]
 FILES = {
-    "pypulseq_examples": [
-        {
-            "name": "write_gre.py",
-            "type": "py",
-            "url": GRE_URL,
-            "functions": ["main"],
-            "docs": {"main": "A GRE."},
-        },
-        {"name": "two.py", "type": "py", "url": "https://x/two.py", "functions": ["a", "b"], "docs": {}},
-        {
-            "name": "broken.py",
-            "type": "py",
-            "url": "https://x/broken.py",
-            "functions": [],
-            "error": "SyntaxError",
-        },
-        {"name": "ready.seq", "type": "seq", "url": "https://x/ready.seq", "functions": []},
-    ],
-    "mrseq.sequences": [
-        {"name": "epi2d_se.py", "type": "module", "url": "mrseq.sequences.epi2d_se@1", "functions": ["main"]},
-    ],
+    EXAMPLES["path"]: (
+        EXAMPLES_PINNED,
+        [
+            {"file": "write_gre.py", "type": "py", "functions": ["main"], "docs": {"main": "A GRE."}},
+            {"file": "two.py", "type": "py", "functions": ["a", "b"], "docs": {}},
+            {"file": "broken.py", "type": "py", "functions": [], "error": "SyntaxError"},
+        ],
+    ),
+    MRSEQ["path"]: (MRSEQ_PINNED, [{"file": "epi2d_se.py", "type": "module", "functions": ["main"]}]),
 }
+for pinned, files in list(FILES.values()):
+    FILES[pinned["path"]] = (pinned, files)
 PARAMS = [{"name": "n_x", "type": "int", "default": 64, "doc": "Readout samples."}]
-DEFAULT_TOML = '# The source registry\n\n[[sources]]\nname = "pypulseq_examples"\n'
+DEFAULT_TOML = '# The sequence sources\n\n[[sources]]\nname = "pypulseq_examples"\n'
 CAS_FUNCTIONS = {PY: ["seq_mine"], TWO: ["a", "b"]}
+
+
+def sha(text):
+    return hashlib.sha256(text.encode()).hexdigest()
 
 
 class FakeGateway:
     def __init__(self):
         self.calls = []
+        self.stored = {}
 
     async def __call__(self, tool, arguments):
         self.calls.append((tool, arguments))
@@ -74,35 +72,35 @@ class FakeGateway:
             return files_list(USER_FILES, arguments)
         if tool == "files_info":
             return files_info(USER_FILES, arguments)
-        if tool == "seq_list_sources":
-            return {"result": SOURCES}
+        if tool == "files_upload":
+            h = sha(arguments["content"])
+            self.stored[h] = arguments["content"]
+            return {"sha256": h, "name": arguments["name"], "path": f"tmp/{h}"}
         if tool == "seq_get_default_sources":
             return {"toml": DEFAULT_TOML}
+        if tool == "seq_list_sources":
+            text = self.stored.get(arguments["sha256"])
+            if text is None:
+                raise ToolError("not in the CAS")
+            if "invalid" in text:
+                raise ToolError("not valid TOML")
+            return {"result": SOURCES[:1] if "only examples" in text else SOURCES}
         if tool == "seq_list_sequences":
-            if "sha256" in arguments:
-                functions = CAS_FUNCTIONS.get(arguments["sha256"])
+            source = arguments["source"]
+            if source["type"] == "cas":
+                functions = CAS_FUNCTIONS.get(source["path"])
                 if functions is None:
                     raise ToolError("unknown hash")
-                return {"result": [{"name": "f", "type": "py", "functions": functions, "docs": {}}]}
-            if arguments["source"] not in FILES:
+                return {"source": source, "files": [{"file": "f", "type": "py", "functions": functions}]}
+            if source["path"] not in FILES:
                 raise ToolError("Unknown source")
-            if arguments.get("doc_format") == "markdown":
-                return {
-                    "result": [
-                        {**f, "docs": {k: f"**{v}**" for k, v in f.get("docs", {}).items()}}
-                        for f in FILES[arguments["source"]]
-                    ]
-                }
-            return {"result": FILES[arguments["source"]]}
+            pinned, files = FILES[source["path"]]
+            return {"source": pinned, "files": files}
         if tool == "seq_get_code":
-            if arguments["url"] == "https://x/broken.py":
-                return {"files": [{"name": "broken.py", "error": "larger than 1 MB"}]}
-            return {
-                "files": [
-                    {"name": "write_gre.py", "type": "py", "url": arguments["url"], "text": "def main(): ..."}
-                ]
-            }
-        if tool == "seq_get_params":
+            if arguments.get("file") == "broken.py":
+                return {"files": [{"file": "broken.py", "error": "larger than 1 MB"}]}
+            return {"files": [{"file": "write_gre.py", "type": "py", "text": "def main(): ..."}]}
+        if tool == "seq_describe":
             doc = "#### Create a GRE." if arguments.get("doc_format") == "markdown" else "Create a GRE."
             return {"func": arguments["func"], "doc": doc, "summary": "Create a GRE.", "params": PARAMS}
         raise ToolError(tool)
@@ -116,11 +114,15 @@ def gateway():
 @pytest.fixture
 async def client(as_user, gateway):
     as_user("alice")
+
+    async def read(sha256):
+        return gateway.stored[sha256]
+
     mcp = build(
         MemoryStore(),
         "https://anyfield.test",
         files=UserFiles(gateway, "https://gw.test"),
-        sequences=SequenceCatalog(gateway),
+        sequences=SequenceCatalog(gateway, read=read),
     )
     async with Client(mcp) as c:
         c.key = (await c.call_tool("create_project", {})).structured_content["key"]
@@ -132,18 +134,40 @@ async def call(c, tool, **args):
     return r["result"] if isinstance(r, dict) and set(r) == {"result"} else r
 
 
+GRE = {
+    "source": "pypulseq_examples",
+    "pinned": EXAMPLES_PINNED,
+    "type": "py",
+    "name": "write_gre.py",
+    "func": "main",
+    "params": {},
+}
+
+
+async def test_a_new_project_has_the_default_sources_in_the_cas(client, gateway):
+    state = (await call(client, "get_state", session_key=client.key))["state"]
+    assert state["sources"] == {"sha256": sha(DEFAULT_TOML)}
+    assert gateway.stored[sha(DEFAULT_TOML)] == DEFAULT_TOML
+    assert gateway.calls[1] == ("files_upload", {"name": "sources.toml", "content": DEFAULT_TOML})
+
+
 async def test_sources_and_sequences_come_from_the_gateway(client, gateway):
-    assert await call(client, "list_sequence_sources") == SOURCES
-    files = await call(client, "list_sequences", source="pypulseq_examples")
-    assert [f["name"] for f in files] == ["write_gre.py", "two.py", "broken.py", "ready.seq"]
-    assert files[0]["docs"] == {"main": "A GRE."} and files[2]["error"] == "SyntaxError"
+    listed = await call(client, "list_sequence_sources", session_key=client.key)
+    assert listed == {"sha256": sha(DEFAULT_TOML), "sources": SOURCES}
+    # Without a session: the default sources too
+    assert (await call(client, "list_sequence_sources"))["sha256"] == sha(DEFAULT_TOML)
+    r = await call(client, "list_sequences", source="pypulseq_examples", session_key=client.key)
+    assert r["source"] == EXAMPLES_PINNED
+    assert [f["name"] for f in r["files"]] == ["write_gre.py", "two.py", "broken.py"]
+    assert r["files"][0]["docs"] == {"main": "A GRE."} and r["files"][2]["error"] == "SyntaxError"
     # Cached: a second listing does not ask the gateway again
     await call(client, "list_sequences", source="pypulseq_examples")
     assert sum(t == "seq_list_sequences" for t, _ in gateway.calls) == 1
-    assert await call(client, "list_sequences", sha256=PY) == [{"functions": ["seq_mine"], "docs": {}}]
-    with pytest.raises(ToolError, match="Unknown source"):
+    assert (await call(client, "list_sequences", pinned=EXAMPLES_PINNED))["source"] == EXAMPLES_PINNED
+    assert await call(client, "list_sequences", sha256=PY) == {"functions": ["seq_mine"], "docs": {}}
+    with pytest.raises(ToolError, match="No sequence source 'nope'"):
         await call(client, "list_sequences", source="nope")
-    with pytest.raises(ToolError, match="exactly one"):
+    with pytest.raises(ToolError, match="Give source"):
         await call(client, "list_sequences")
 
 
@@ -153,14 +177,40 @@ async def test_default_sources_come_from_the_gateway_as_toml(client, gateway):
     assert sum(t == "seq_get_default_sources" for t, _ in gateway.calls) == 1
 
 
+async def test_save_the_sources_of_a_session(client, gateway):
+    assert await call(client, "get_sequence_sources", session_key=client.key) == {
+        "sha256": sha(DEFAULT_TOML),
+        "toml": DEFAULT_TOML,
+    }
+    mine = DEFAULT_TOML + "# only examples\n"
+    r = await call(client, "save_sequence_sources", toml=mine, session_key=client.key)
+    assert r["sha256"] == sha(mine) and r["sources"] == SOURCES[:1]
+    state = (await call(client, "get_state", session_key=client.key))["state"]
+    assert state["sources"] == {"sha256": sha(mine)}
+    assert (await call(client, "get_sequence_sources", session_key=client.key))["toml"] == mine
+    listed = await call(client, "list_sequence_sources", session_key=client.key)
+    assert [s["name"] for s in listed["sources"]] == ["pypulseq_examples"]
+    with pytest.raises(ToolError, match="No sequence source 'mrseq'"):
+        await call(client, "list_sequences", source="mrseq", session_key=client.key)
+    # Without a session: stored and checked, nothing chosen
+    other = DEFAULT_TOML + "# another\n"
+    assert (await call(client, "save_sequence_sources", toml=other))["sha256"] == sha(other)
+    state = (await call(client, "get_state", session_key=client.key))["state"]
+    assert state["sources"] == {"sha256": sha(mine)}
+    with pytest.raises(ToolError, match="not valid TOML"):
+        await call(client, "save_sequence_sources", toml="invalid", session_key=client.key)
+    with pytest.raises(ToolError, match="not in the CAS"):
+        await call(client, "patch_state", session_key=client.key, patch={"sources": {"sha256": "0" * 64}})
+
+
 async def test_select_a_source_sequence(client):
     alone = await call(client, "select_sequence", source="pypulseq_examples", name="write_gre.py")
-    assert alone["sequence"]["func"] == "main" and alone["sequence"]["url"] == GRE_URL
+    assert alone["sequence"] == GRE
     r = await call(
         client,
         "select_sequence",
         session_key=client.key,
-        source="mrseq.sequences",
+        source="mrseq",
         name="epi2d_se.py",
         func="main",
     )
@@ -169,16 +219,14 @@ async def test_select_a_source_sequence(client):
         state["sequence"]
         == r["sequence"]
         == {
-            "source": "mrseq.sequences",
+            "source": "mrseq",
+            "pinned": MRSEQ_PINNED,
             "type": "module",
-            "url": "mrseq.sequences.epi2d_se@1",
             "name": "epi2d_se.py",
             "func": "main",
             "params": {},
         }
     )
-    seq = await call(client, "select_sequence", source="pypulseq_examples", name="ready.seq")
-    assert seq["sequence"]["func"] is None
     with pytest.raises(ToolError, match="no sequence function"):
         await call(client, "select_sequence", source="pypulseq_examples", name="write_gre.py", func="x")
     with pytest.raises(ToolError, match="give one of a, b"):
@@ -190,25 +238,14 @@ async def test_select_a_source_sequence(client):
 
 
 async def test_patch_state_checks_source_sequences(client):
-    bad = {
-        "source": "pypulseq_examples",
-        "type": "py",
-        "url": "https://elsewhere/x.py",
-        "name": "x.py",
-        "func": "f",
-    }
     with pytest.raises(ToolError, match="No file"):
-        await call(client, "patch_state", session_key=client.key, patch={"sequence": bad})
-    moved = {
-        "source": "pypulseq_examples",
-        "type": "py",
-        "url": "https://old/write_gre.py",
-        "name": "write_gre.py",
-    }
-    with pytest.raises(ToolError, match="is not at"):
+        await call(client, "patch_state", session_key=client.key, patch={"sequence": {**GRE, "name": "x.py"}})
+    with pytest.raises(ToolError, match="not pinned"):
         await call(
-            client, "patch_state", session_key=client.key, patch={"sequence": {**moved, "func": "main"}}
+            client, "patch_state", session_key=client.key, patch={"sequence": {**GRE, "pinned": EXAMPLES}}
         )
+    r = await call(client, "patch_state", session_key=client.key, patch={"sequence": GRE})
+    assert r["state"]["sequence"] == GRE
     r = await call(client, "patch_state", session_key=client.key, patch={"sequence": None})
     assert r["state"]["sequence"] is None
 
@@ -267,7 +304,7 @@ async def test_another_sequence_starts_from_its_defaults(client):
         "patch_state",
         session_key=client.key,
         patch={
-            "sequence": {"func": "seq_mine", "sha256": PY, "name": "mine.py", "source": None, "url": None}
+            "sequence": {"func": "seq_mine", "sha256": PY, "name": "mine.py", "source": None, "pinned": None}
         },
     )
     assert r["state"]["sequence"]["params"] == {}
@@ -281,13 +318,18 @@ async def test_sequence_params(client, gateway):
     r = await call(
         client, "get_sequence_params", source="pypulseq_examples", name="write_gre.py", func="main"
     )
-    assert r["doc"] == "Create a GRE." and r["params"] == PARAMS and r["sequence"]["url"] == GRE_URL
+    assert r["doc"] == "Create a GRE." and r["params"] == PARAMS and r["sequence"] == GRE
     assert gateway.calls[-1] == (
-        "seq_get_params",
-        {"source": "pypulseq_examples", "url": GRE_URL, "func": "main"},
+        "seq_describe",
+        {"source": EXAMPLES_PINNED, "file": "write_gre.py", "func": "main"},
+    )
+    await call(client, "get_sequence_params", source="mrseq", name="epi2d_se.py", pinned=MRSEQ_PINNED)
+    assert gateway.calls[-1] == (
+        "seq_describe",
+        {"source": MRSEQ_PINNED, "file": "epi2d_se.py", "func": "main"},
     )
     await call(client, "get_sequence_params", sha256=PY, name="mine.py")
-    assert gateway.calls[-1] == ("seq_get_params", {"sha256": PY, "func": "seq_mine"})
+    assert gateway.calls[-1] == ("seq_describe", {"source": {"type": "cas", "path": PY}, "func": "seq_mine"})
     r = await call(client, "get_sequence_params", sha256=SEQ, name="my.seq")
     assert r["params"] == [] and r["doc"] is None
 
@@ -297,29 +339,15 @@ async def test_doc_format_goes_to_the_gateway(client, gateway):
     r = await call(client, "get_sequence_params", **args, doc_format="markdown")
     assert (r["doc"], r["summary"]) == ("#### Create a GRE.", "Create a GRE.")
     assert gateway.calls[-1] == (
-        "seq_get_params",
-        {"source": "pypulseq_examples", "url": GRE_URL, "func": "main", "doc_format": "markdown"},
+        "seq_describe",
+        {"source": EXAMPLES_PINNED, "file": "write_gre.py", "func": "main", "doc_format": "markdown"},
     )
-    files = await call(client, "list_sequences", source="pypulseq_examples", doc_format="markdown")
-    assert files[0]["docs"] == {"main": "**A GRE.**"}
-    assert gateway.calls[-1] == (
-        "seq_list_sequences",
-        {"source": "pypulseq_examples", "doc_format": "markdown"},
-    )
-    # The default is the gateway's: not sent, so the listing get_sequence_params
-    # resolved the file with is the one cached
-    await call(client, "list_sequences", source="pypulseq_examples", doc_format="summary")
-    listed = [a for t, a in gateway.calls if t == "seq_list_sequences"]
-    assert listed == [
-        {"source": "pypulseq_examples"},
-        {"source": "pypulseq_examples", "doc_format": "markdown"},
-    ]
 
 
 async def test_sequence_code(client, gateway):
     r = await call(client, "get_sequence_code", source="pypulseq_examples", name="write_gre.py")
-    assert r == {"name": "write_gre.py", "type": "py", "url": GRE_URL, "text": "def main(): ..."}
-    assert gateway.calls[-1] == ("seq_get_code", {"source": "pypulseq_examples", "url": GRE_URL})
+    assert r == {"name": "write_gre.py", "type": "py", "text": "def main(): ..."}
+    assert gateway.calls[-1] == ("seq_get_code", {"source": EXAMPLES_PINNED, "file": "write_gre.py"})
     with pytest.raises(ToolError, match="larger than 1 MB"):
         await call(client, "get_sequence_code", source="pypulseq_examples", name="broken.py")
     with pytest.raises(ToolError, match="No file"):
@@ -352,7 +380,7 @@ async def test_protocol_is_an_app(client):
         client, "select_sequence", session_key=client.key, source="pypulseq_examples", name="write_gre.py"
     )
     r = await call(client, "open_protocol", session_key=client.key)
-    assert r["key"] == client.key and r["state"]["sequence"]["url"] == GRE_URL
+    assert r["key"] == client.key and r["state"]["sequence"] == GRE
     with pytest.raises(ToolError, match="session's sequence"):
         await call(client, "open_protocol", session_key=client.key, sha256=PY)
 

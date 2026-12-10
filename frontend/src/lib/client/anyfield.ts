@@ -1,7 +1,7 @@
 import { phantomArgs, phantomKey } from "../phantom";
 import { isCasSequence, sequenceArgs } from "../sequence";
 import type { FileMode } from "../files";
-import type { AppliedProtocol, CasSequenceFunctions, MeasurementList, MeasurementResult, State, FovChange, History, Layout, LogEntry, LogEvent, PhantomChoice, PhantomCollection, PhantomMaps, PhantomTree, PhantomZip, ProjectSummary, ScanGrid, SequenceChoice, SequenceCode, SequenceFile, SequenceParams, SequenceSource, Session, SessionLog, SessionLogQuery, StatePatch, Vec3, FileAction, FolderListing } from "../types";
+import type { AppliedProtocol, CasSequenceFunctions, MeasurementList, MeasurementResult, State, FovChange, History, Layout, LogEntry, LogEvent, PhantomChoice, PhantomCollection, PhantomMaps, PhantomTree, PhantomZip, ProjectSummary, ScanGrid, SeqSource, SequenceChoice, SequenceCode, SequenceListing, SequenceParams, SequenceSources, SequenceSourcesText, Session, SessionLog, SessionLogQuery, StatePatch, Vec3, FileAction, FolderListing } from "../types";
 import type { UserSettings } from "../settings.svelte";
 import { DAY, Resource, type Loaded, type Policy } from "../state/resource.svelte";
 import { ServerStatus, type StatusAnswer } from "../state/status.svelte";
@@ -238,31 +238,29 @@ export class AnyfieldClient {
   phantoms = (collection: string) => this.resource<PhantomTree>("list_phantoms", { collection }, CATALOG);
 
   // Sequences (sources, files and parameters from the gateway)
-  sequenceSources = () => this.resource<SequenceSource[]>("list_sequence_sources", {}, CATALOG);
-  /** The default sequence sources as TOML text (the registry the sources come from). */
-  defaultSequenceSources = () =>
-    this.resource<string>("get_default_sequence_sources", {}, CATALOG, { map: (r) => (r as { toml: string }).toml });
-  /** The files of a source, their docstrings as Markdown; another origin of the
-   * source is another list. */
-  sequences = (source: SequenceSource) =>
-    this.resource<SequenceFile[]>("list_sequences", { source: source.source, doc_format: "markdown" }, CATALOG, {
-      key: `list_sequences:${JSON.stringify([source.source, source.origin, "markdown"])}`,
-    });
-  /** The source text of a file of a source (its URL is pinned: the key). */
-  getSequenceCode = (source: string, file: Pick<SequenceFile, "name" | "url">) =>
-    this.resource<SequenceCode>("get_sequence_code", { source, name: file.name }, PINNED, {
-      key: `get_sequence_code:${JSON.stringify([source, file.url])}`,
+  /** The sources of a sources.toml in the CAS (null: the default sources); what a hash names never changes. */
+  sequenceSources = (sha256: string | null) =>
+    this.resource<SequenceSources>("list_sequence_sources", sha256 ? { sources: sha256 } : {}, sha256 ? PINNED : CATALOG);
+  /** A sources.toml in the CAS as text (null: the default one, stored in the CAS). */
+  sequenceSourcesText = (sha256: string | null) =>
+    this.resource<SequenceSourcesText>("get_sequence_sources", sha256 ? { sources: sha256 } : {}, sha256 ? PINNED : CATALOG).value();
+  /** Store a sources.toml in the CAS and check it; its hash and sources (to choose with a patch of `sources`). */
+  saveSequenceSources = (toml: string) => this.call<SequenceSources>("save_sequence_sources", { toml });
+  /** The files of a source and the source pinned. A source of a branch moves: loaded again after a day. */
+  sequences = (source: SeqSource) => this.resource<SequenceListing>("list_sequences", { pinned: source }, CATALOG);
+  /** The source text of a file of a source (the source pinned: the key). */
+  getSequenceCode = (source: string, pinned: SeqSource, name: string) =>
+    this.resource<SequenceCode>("get_sequence_code", { source, name, pinned }, PINNED, {
+      key: `get_sequence_code:${JSON.stringify([pinned, name])}`,
     }).value();
-  /** The functions of a .py or .ipynb file in the CAS, their docstrings as Markdown. */
+  /** The functions of a .py or .ipynb file in the CAS. */
   listCasSequenceFunctions = (sha256: string) =>
-    this.resource<CasSequenceFunctions>("list_sequences", { sha256, doc_format: "markdown" }, PINNED, {
-      map: (r) => (r as CasSequenceFunctions[])[0] ?? { functions: [] },
-    }).value();
+    this.resource<CasSequenceFunctions>("list_sequences", { sha256 }, PINNED).value();
 
-  /** Docstring (Markdown) and parameters of a sequence (read from a pinned file or a hash). */
+  /** Docstring (Markdown) and parameters of a sequence (read from a pinned source or a hash). */
   getSequenceParams = (s: SequenceChoice): Promise<SequenceParams> =>
     this.resource<SequenceParams>("get_sequence_params", { ...sequenceArgs(s), doc_format: "markdown" }, PINNED, {
-      key: `get_sequence_params:${JSON.stringify([isCasSequence(s) ? s.sha256 : `${s.source}|${s.url}`, s.func ?? null, "markdown"])}`,
+      key: `get_sequence_params:${JSON.stringify([isCasSequence(s) ? s.sha256 : s.pinned, s.name, s.func ?? null, "markdown"])}`,
     }).value();
 
   /** The tissue names of a phantom (null: the default). */

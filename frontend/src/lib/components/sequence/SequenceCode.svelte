@@ -12,15 +12,16 @@
   import { casSequence, editedFunc, editedName, sequencePatch } from "../../sequence";
   import type { Selection } from "../../state/selection";
   import { toaster } from "../../toast";
-  import type { SequenceCode, SequenceFile } from "../../types";
+  import type { SeqSource, SequenceCode, SequenceFile } from "../../types";
   import CodeEditor, { type CodeLanguage } from "../CodeEditor.svelte";
 
   let {
     sel,
     source,
+    pinned,
     file,
     onclose,
-  }: { sel: Selection; source: string; file: SequenceFile | null; onclose: () => void } = $props();
+  }: { sel: Selection; source: string; pinned: SeqSource | null; file: SequenceFile | null; onclose: () => void } = $props();
 
   let code = $state<SequenceCode | null>(null);
   let text = $state("");
@@ -38,9 +39,9 @@
   $effect(() => {
     code = null;
     error = null;
-    if (!file) return;
+    if (!file || !pinned) return;
     let stale = false;
-    sel.client.getSequenceCode(source, file).then(
+    sel.client.getSequenceCode(source, pinned, file.name).then(
       (c) => {
         if (stale) return;
         code = c;
@@ -71,7 +72,7 @@
       const choice = casSequence({ sha256, name })!;
       if (choice.type !== "seq") {
         const { functions } = await sel.client.listCasSequenceFunctions(sha256);
-        choice.func = editedFunc(functions, sel.state?.sequence ?? null, code.url);
+        choice.func = editedFunc(functions, sel.state?.sequence ?? null, source, file.name);
       }
       sel.patch({ sequence: sequencePatch(choice) });
       toaster.success({ title: m.seq_code_saved(), description: name });

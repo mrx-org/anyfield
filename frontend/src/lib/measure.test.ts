@@ -83,7 +83,14 @@ describe("measurements", () => {
     const st: State = {
       ...structuredClone(DEFAULT_STATE),
       phantom: { sha256: "b".repeat(64), name: "p.zip" },
-      sequence: { source: "anyseq", type: "py", url: "u", name: "gre.py", func: "seq_gre", params: { TE: 1 } },
+      sequence: {
+        source: "anyseq",
+        pinned: { type: "file", path: "u", dependencies: [], python: "3.12" },
+        type: "py",
+        name: "gre.py",
+        func: "seq_gre",
+        params: { TE: 1 },
+      },
       scanner: scanner({ config: { name: "Scanner", mode: "measure", scanner: "x", token: "t" } }),
     };
     const protocol: MeasuredProtocol = {

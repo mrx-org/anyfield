@@ -1,6 +1,6 @@
-// Helpers for the two kinds of sequence: one of a sequence source (a file at a URL
-// or a module, and the function in it) or a file in the gateway's CAS.
-import type { CasSequence, SequenceChoice, SequenceFile, StatePatch, UserFile } from "./types";
+// Helpers for the two kinds of sequence: one of a sequence source (a file of the
+// source, pinned, and the function in it) or a file in the gateway's CAS.
+import type { CasSequence, SeqSource, SequenceChoice, SequenceFile, StatePatch, UserFile } from "./types";
 
 export const isCasSequence = (s: SequenceChoice): s is CasSequence => "sha256" in s;
 
@@ -26,26 +26,32 @@ export const casSequence = (f: Pick<UserFile, "sha256" | "name">): CasSequence |
  */
 export const sequencePatch = (s: SequenceChoice): NonNullable<StatePatch["sequence"]> =>
   isCasSequence(s)
-    ? { sha256: s.sha256, type: s.type, name: s.name, func: s.func ?? null, params: null, source: null, url: null }
-    : { source: s.source, type: s.type, url: s.url, name: s.name, func: s.func ?? null, params: null, sha256: null };
+    ? { sha256: s.sha256, type: s.type, name: s.name, func: s.func ?? null, params: null, source: null, pinned: null }
+    : { source: s.source, pinned: s.pinned, type: s.type, name: s.name, func: s.func ?? null, params: null, sha256: null };
 
 /** The same sequence (file and function)? */
 export function sameSequence(a: SequenceChoice | null | undefined, b: SequenceChoice | null | undefined): boolean {
   if (!a || !b) return !a && !b;
-  const where = (s: SequenceChoice) => (isCasSequence(s) ? `cas:${s.sha256}` : `${s.source}|${s.url}`);
+  const where = (s: SequenceChoice) => (isCasSequence(s) ? `cas:${s.sha256}` : `${s.source}|${sourceKey(s.pinned)}|${s.name}`);
   return where(a) === where(b) && (a.func ?? null) === (b.func ?? null);
 }
+
+/** A source object as a string, for comparing (its keys in a fixed order). */
+export const sourceKey = (s: SeqSource) => JSON.stringify([s.type, s.path, s.dependencies ?? [], s.python ?? "3.12"]);
+
+/** Where a source is, for display: its path (a URL, a module, a hash). */
+export const sourcePath = (s: SequenceChoice) => (isCasSequence(s) ? s.sha256 : s.pinned.path);
 
 /** The CAS name of an edited copy of a source file (the extension tells its kind). */
 export const editedName = (name: string) => (casSeqType(name) ? name : `${name}.py`);
 
 /**
- * The function to choose in an edited copy of the file at `url`: the one chosen
- * before if it was from that file and is still there, else the only one; null
- * leaves it to the user.
+ * The function to choose in an edited copy of the file `name` of the source `source`:
+ * the one chosen before if it was from that file and is still there, else the only
+ * one; null leaves it to the user.
  */
-export function editedFunc(functions: string[], previous: SequenceChoice | null, url: string): string | null {
-  const before = previous && !isCasSequence(previous) && previous.url === url ? previous.func : null;
+export function editedFunc(functions: string[], previous: SequenceChoice | null, source: string, name: string): string | null {
+  const before = previous && !isCasSequence(previous) && previous.source === source && previous.name === name ? previous.func : null;
   if (before && functions.includes(before)) return before;
   return functions.length === 1 ? functions[0] : null;
 }
@@ -57,8 +63,8 @@ export const sequenceSource = (s: SequenceChoice) => (isCasSequence(s) ? `CAS ·
 export const sequenceLabel = (s: SequenceChoice) => (s.func ? `${s.name} · ${s.func}` : s.name);
 
 /** How the sequence tools (select_sequence, get_sequence_params) name a sequence. */
-export const sequenceArgs = (s: SequenceChoice): Record<string, string> => ({
-  ...(isCasSequence(s) ? { sha256: s.sha256 } : { source: s.source }),
+export const sequenceArgs = (s: SequenceChoice): Record<string, unknown> => ({
+  ...(isCasSequence(s) ? { sha256: s.sha256 } : { source: s.source, pinned: s.pinned }),
   name: s.name,
   ...(s.func ? { func: s.func } : {}),
 });
@@ -88,12 +94,12 @@ export interface SeqNode {
 }
 
 /** The tree value of a sequence of a source: file, and function if any. */
-export const seqNodeId = (source: string, url: string, func?: string | null) =>
-  func ? `${source}|${url}|${func}` : `${source}|${url}`;
+export const seqNodeId = (source: string, file: string, func?: string | null) =>
+  func ? `${source}|${file}|${func}` : `${source}|${file}`;
 
 /**
  * A source's files as a tree: each file holds a node per sequence function (a .seq
- * file has none). A protocol hangs under the sequence it calls, which then is a
+ * file has none; sources have none today). A protocol hangs under the sequence it calls, which then is a
  * group with its default protocol (the sequence itself, its node value) first; a
  * protocol without sequence is a sequence of its own. The search keeps the shape
  * (levels and names come from the whole file) and drops what does not match.
@@ -105,7 +111,7 @@ export function sequenceTree(source: string, files: SequenceFile[], query = ""):
   for (const f of files) {
     const fileHit = hit(f.name);
     if (!f.functions.length) {
-      if (fileHit) nodes.push({ id: seqNodeId(source, f.url), name: f.name, kind: "file", file: f, func: null });
+      if (fileHit) nodes.push({ id: seqNodeId(source, f.name), name: f.name, kind: "file", file: f, func: null });
       continue;
     }
     const parentOf = f.protocols ?? {};
@@ -117,16 +123,16 @@ export function sequenceTree(source: string, files: SequenceFile[], query = ""):
     const seqNode = (fn: string): SeqNode | null => {
       const all = f.functions.filter((p) => parent(p) === fn);
       const whole = fileHit || hit(fn);
-      const id = seqNodeId(source, f.url, fn);
+      const id = seqNodeId(source, f.name, fn);
       if (!all.length) return whole ? { id, name: fn, kind: "seq", file: f, func: fn } : null;
-      const prot = (p: string): SeqNode => ({ id: seqNodeId(source, f.url, p), name: p, kind: "prot", file: f, func: p });
+      const prot = (p: string): SeqNode => ({ id: seqNodeId(source, f.name, p), name: p, kind: "prot", file: f, func: p });
       const shown = whole ? all : all.filter(hit);
       if (!whole && !shown.length) return null;
       const def: SeqNode[] = whole ? [{ id, name: fn, kind: "prot", file: f, func: fn, isDefault: true }] : [];
       return { id: `${id}|protocols`, name: fn, kind: "group", file: f, func: fn, children: [...def, ...shown.map(prot)] };
     };
     const children = sequences.map(seqNode).filter((n): n is SeqNode => !!n);
-    if (children.length) nodes.push({ id: seqNodeId(source, f.url), name: f.name, kind: "file", file: f, children });
+    if (children.length) nodes.push({ id: seqNodeId(source, f.name), name: f.name, kind: "file", file: f, children });
   }
   return nodes;
 }
@@ -134,10 +140,10 @@ export function sequenceTree(source: string, files: SequenceFile[], query = ""):
 /** A .seq file: a sequence itself, without functions. */
 const isSeqFile = (n: SeqNode) => n.kind === "file" && n.file?.type === "seq" && !n.file.functions.length;
 
-/** The sequence a node stands for; null for a file with functions (or one that cannot be read). */
-export function nodeChoice(source: string, n: SeqNode): SequenceChoice | null {
+/** The sequence a node of the source `source` (pinned: `pinned`) stands for; null for a file with functions (or one that cannot be read). */
+export function nodeChoice(source: string, pinned: SeqSource, n: SeqNode): SequenceChoice | null {
   if (!n.file || n.file.error || (n.kind !== "seq" && n.kind !== "prot" && !isSeqFile(n))) return null;
-  return { source, type: n.file.type, url: n.file.url, name: n.file.name, func: n.func ?? null };
+  return { source, pinned, type: n.file.type, name: n.file.name, func: n.func ?? null };
 }
 
 /** The first sequence that can be chosen (a default protocol is one, other protocols not), in the order shown. */

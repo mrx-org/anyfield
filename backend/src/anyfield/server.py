@@ -5,6 +5,7 @@ the same tools. Session management needs a login, the rest a session key."""
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated, Any
@@ -43,14 +44,16 @@ from .calllog import KV, CallLog, CallLogMiddleware, MemoryKV
 from .file_tools import UserFiles
 from .gateway import GATEWAY_URL, GatewayClient
 from .measurements import Measurements
-from .models import Layout, PhantomChoice, Project, Session, State, Vec3, merge_patch
+from .models import Layout, PhantomChoice, Project, Session, SourcesFile, State, Vec3, merge_patch
 from .phantoms import PROPERTY_KEYS, Catalog, PhantomMaps
 from .project_files import ProjectFiles
 from .projects import Projects, current_actor, session_view
 from .runner import Call, Runner, TaskRunner
-from .sequences import SequenceCatalog
+from .sequences import SequenceCatalog, read_cas
 from .status import GatewayStatus
 from .store import SessionStore
+
+log = logging.getLogger(__name__)
 
 FOV_APP_URI = "ui://anyfield/fov-planner.html"
 FOV_VIEWER_APP_URI = "ui://anyfield/fov-viewer.html"
@@ -120,7 +123,9 @@ def build(
     catalog = catalog or Catalog(call, store=gateway_cache)
     maps = maps or PhantomMaps(call)
     files = files or UserFiles(call, gateway.url if gateway else GATEWAY_URL)
-    sequences = sequences or SequenceCatalog(call, store=gateway_cache)
+    sequences = sequences or SequenceCatalog(
+        call, store=gateway_cache, read=read_cas(gateway.url) if gateway else None
+    )
     if measure_runner is None and (measure_call is not None or gateway is not None):
         # Untraced: it outlives the tool call that starts it
         measure_runner = TaskRunner(status.track(gateway.call_tool) if gateway else measure_call)
@@ -144,7 +149,17 @@ def build(
     )
     if project_files is None and gateway is not None and call is not None:
         project_files = ProjectFiles(call, gateway.url)
-    projects = Projects(store, project_files)
+
+    async def initial() -> State:
+        """A new project's state: the default sequence sources, stored in the CAS
+        (without them, e.g. no gateway, the state leaves them to the default)."""
+        try:
+            return State(sources=SourcesFile(sha256=await sequences.default_file()))
+        except Exception:  # a project is created anyway
+            log.warning("could not store the default sequence sources", exc_info=True)
+            return State()
+
+    projects = Projects(store, project_files, initial)
     call_log = call_log or CallLog(MemoryKV())
 
     async def project_of(key: str) -> str | None:
@@ -468,6 +483,7 @@ def build(
         phantom_tools.Ctx(base_url=base_url, change=change, public=public, opened=opened),
         catalog=sequences,
         files=files,
+        load=load,
         static_dir=static_dir,
     )
 

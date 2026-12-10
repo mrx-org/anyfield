@@ -118,16 +118,16 @@ export interface CasPhantom {
   sha256: string;
 }
 /**
- * A sequence of a sequence source (list_sequence_sources): a file and, unless it
- * is a .seq file, the sequence function in it.
+ * A sequence of a sequence source (list_sequence_sources): a file of the source,
+ * pinned, and the sequence function in it.
  */
 export interface SourceSequence {
   /**
-   * Sequence function in the file; none for .seq
+   * Sequence function or protocol in the file
    */
   func: string | null;
   /**
-   * File name, e.g. 'gre_seq.py'
+   * The file in the source (list_sequences `name`), e.g. 'gre_seq.py'
    */
   name: string;
   /**
@@ -136,18 +136,36 @@ export interface SourceSequence {
   params: {
     [k: string]: unknown;
   };
+  pinned: SeqSource;
   /**
-   * Name of the sequence source, e.g. 'anyseq'
+   * Name of the sequence source in the sources.toml, e.g. 'anyseq'
    */
   source: string;
   /**
-   * Kind of file: seq, py, ipynb, or module (a Python package)
+   * Kind of file: py, ipynb, or module (a Python package)
    */
   type: "seq" | "py" | "ipynb" | "module";
+}
+/**
+ * The source, pinned (list_sequences `source`: a GitHub ref replaced by its commit, a package by its version): it always means the same code
+ */
+export interface SeqSource {
   /**
-   * Where the file lives: its URL, for a module its dotted path
+   * PEP 508 requirements, for a file without its own PEP 723 block
    */
-  url: string;
+  dependencies: string[];
+  /**
+   * folder: https://github.com/<owner>/<repo>/tree/<ref>/<dir>; file: raw or blob URL; module: dotted module path; cas: the file's sha256
+   */
+  path: string;
+  /**
+   * Preferred sandbox Python
+   */
+  python: "3.11" | "3.12" | "3.13";
+  /**
+   * folder (a GitHub directory), file (one GitHub file), module (a module of a PyPI package) or cas (one uploaded file)
+   */
+  type: "folder" | "file" | "module" | "cas";
 }
 /**
  * A sequence file in the gateway's CAS (.seq, .py or .ipynb, e.g. an upload).
@@ -233,6 +251,10 @@ export interface State {
    * Chosen sequence (select_sequence); null: none yet
    */
   sequence: SourceSequence | CasSequence | null;
+  /**
+   * The sequence sources (a sources.toml in the CAS; save_sequence_sources); null: the default ones
+   */
+  sources: SourcesFile | null;
   /**
    * The phantom's tissues that are viewed (and later simulated), names from list_phantom_tissues; null: all
    */
@@ -354,6 +376,15 @@ export interface MeasureSettings {
    * The scanner's access token (scn_...) at the MRX gateway; a secret, masked in every log
    */
   token: string;
+}
+/**
+ * A sources.toml in the gateway's CAS: the sequence sources a session offers.
+ */
+export interface SourcesFile {
+  /**
+   * Hash of the sources.toml in the CAS
+   */
+  sha256: string;
 }
 /**
  * How the viewers show the phantom (each viewer picks its plane itself).
@@ -516,4 +547,27 @@ export interface SessionSummary {
   name: string;
   updated_at: number;
   web_url: string;
+}
+/**
+ * Where sequences come from, as the gateway's sequence tools take it (a source
+ * object): a GitHub folder, one GitHub file, a module of a PyPI package or one
+ * file in the CAS.
+ */
+export interface SeqSource1 {
+  /**
+   * PEP 508 requirements, for a file without its own PEP 723 block
+   */
+  dependencies: string[];
+  /**
+   * folder: https://github.com/<owner>/<repo>/tree/<ref>/<dir>; file: raw or blob URL; module: dotted module path; cas: the file's sha256
+   */
+  path: string;
+  /**
+   * Preferred sandbox Python
+   */
+  python: "3.11" | "3.12" | "3.13";
+  /**
+   * folder (a GitHub directory), file (one GitHub file), module (a module of a PyPI package) or cas (one uploaded file)
+   */
+  type: "folder" | "file" | "module" | "cas";
 }

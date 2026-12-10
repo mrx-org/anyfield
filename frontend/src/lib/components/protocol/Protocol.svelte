@@ -10,7 +10,7 @@
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
   import { paramInput, sameValue } from "../../params";
   import { untrack } from "svelte";
-  import { formatDefault, isCasSequence, sequenceLabel, sequenceSource } from "../../sequence";
+  import { formatDefault, isCasSequence, sequenceLabel, sequenceSource, sourcePath } from "../../sequence";
   import type { Selection } from "../../state/selection";
   import type { SequenceChoice, SequenceParam, SequenceParams } from "../../types";
   import Markdown from "../Markdown.svelte";
@@ -68,7 +68,7 @@
     {#if current}
       <div class="flex min-w-0 flex-col">
         <span class="truncate font-medium" title={sequenceLabel(current)}>{current.func ?? current.name}</span>
-        <span class="truncate text-xs text-muted" title={isCasSequence(current) ? current.sha256 : current.url}>
+        <span class="truncate text-xs text-muted" title={sourcePath(current)}>
           {sequenceSource(current)} · {current.name}
         </span>
       </div>

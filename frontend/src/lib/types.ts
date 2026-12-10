@@ -49,46 +49,65 @@ export type State = gen.State;
 /** A session: a named pointer (`head`) into its project's history, with the state there. */
 export type Session = Omit<gen.SessionView, "state"> & { state: State };
 
-/** A sequence source (`list_sequence_sources`): a folder, a single file or a Python package. */
+/** A source object: where sequences come from, as the gateway's sequence tools take it. */
+export type SeqSource = gen.SeqSource;
+
+/** A sequence source of a sources.toml (`list_sequence_sources`). */
 export interface SequenceSource {
-  source: string;
-  type: "folder" | "file" | "module";
-  /** URL or module path. */
-  origin: string;
+  /** Its name in the sources.toml. */
+  name: string;
   description?: string;
+  source: SeqSource;
+}
+
+/** The sources of a sources.toml in the CAS (`list_sequence_sources`). */
+export interface SequenceSources {
+  sha256: string;
+  sources: SequenceSource[];
+}
+
+/** A sources.toml in the CAS as text (`get_sequence_sources`). */
+export interface SequenceSourcesText {
+  sha256: string;
+  toml: string;
 }
 
 /** A file of a sequence source (`list_sequences`) with its sequence functions. */
 export interface SequenceFile {
+  /** The file in the source (a path in a folder, a module's file). */
   name: string;
   type: SeqType;
-  url: string;
-  /** None for a .seq file (it is a sequence itself). Protocols included, in file order. */
+  /** Protocols included, in file order. */
   functions: string[];
   /** The protocols among `functions` (prot_*: other defaults, calling a sequence
    * function): the sequence function each one calls, null if none of the file. */
   protocols?: Record<string, string | null>;
-  /** Docstring per function, as Markdown (functions without one are left out). */
+  /** First paragraph of the docstring per function (functions without one are left out). */
   docs?: Record<string, string>;
   /** Set if the gateway could not read the file. */
   error?: string;
 }
 
-/** The sequence functions of a .py or .ipynb file in the CAS (`list_sequences` with sha256). */
+/** The files of a source and the source pinned (`list_sequences`). */
+export interface SequenceListing {
+  source: SeqSource;
+  files: SequenceFile[];
+}
+
 /** The source text of a sequence file of a source (`get_sequence_code`). */
 export interface SequenceCode {
   name: string;
   type: SequenceFile["type"];
-  url: string;
   /** The file; a notebook's JSON. */
   text: string;
   /** A notebook's code cells as one Python script. */
   script?: string;
 }
 
+/** The sequence functions of a .py or .ipynb file in the CAS (`list_sequences` with sha256). */
 export interface CasSequenceFunctions {
   functions: string[];
-  /** Docstring per function, as Markdown. */
+  /** First paragraph of the docstring per function. */
   docs?: Record<string, string>;
 }
 
@@ -189,10 +208,12 @@ export type StatePatch = {
   view?: Partial<gen.View>;
   fov?: Partial<gen.Fov>;
   matrix?: Vec3;
+  /** The sequence sources: a sources.toml in the CAS; null: the default ones. */
+  sources?: gen.SourcesFile | null;
   /** Merge patch: give `null` for the fields of the other kind of sequence. */
   sequence?: {
     source?: string | null;
-    url?: string | null;
+    pinned?: SeqSource | null;
     sha256?: string | null;
     type?: SeqType;
     name?: string;
