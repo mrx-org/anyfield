@@ -97,7 +97,7 @@
       entries = mergeEntries(r.entries, entries, Infinity);
       older = r.older;
     } catch (e) {
-      error = message(e);
+      toaster.error({ title: m.log_older_failed(), description: message(e) });
     }
   }
 

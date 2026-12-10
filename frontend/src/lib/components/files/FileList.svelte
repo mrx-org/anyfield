@@ -94,8 +94,7 @@
     [...((searching ? searchRes?.data?.folders : listing?.folders) ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
   );
   const current = $derived(searching ? searchRes : folderRes);
-  let downloadError = $state<string | null>(null);
-  const error = $derived(downloadError ?? (current && !current.data ? current.error : null));
+  const error = $derived(current && !current.data ? current.error : null);
   /** Names of folders seen (a project's folder is named by its id). */
   let names = $state<Record<string, string>>({});
   $effect(() => {
@@ -223,7 +222,7 @@
     try {
       await sel.client.transport.openLink?.(f.url);
     } catch (e) {
-      downloadError = e instanceof Error ? e.message : String(e);
+      toaster.error({ title: m.files_download_failed(), description: e instanceof Error ? e.message : String(e) });
     }
   }
 

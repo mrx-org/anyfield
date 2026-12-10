@@ -6,6 +6,7 @@
   // project, branch off a new one, rename or delete this one. Switching needs the
   // shell (`sel.navigate`); without it those controls are hidden too. The state moved
   // to is outlined at once, until the history is loaded again and marks it as current.
+  // What a button did not do is a toast; only loading the history fails inline.
   import Redo2 from "@lucide/svelte/icons/redo-2";
   import GitBranch from "@lucide/svelte/icons/git-branch";
   import Pencil from "@lucide/svelte/icons/pencil";
@@ -17,6 +18,7 @@
   import { actorName, childrenOf, graphRows } from "../../history";
   import { formatDateTime } from "../../i18n.svelte";
   import { activity } from "../../state/activity.svelte";
+  import { toaster } from "../../toast";
   import type { Selection } from "../../state/selection";
   import type { History, Session } from "../../types";
 
@@ -76,7 +78,7 @@
       if (r) sel.accept?.(r);
       await load();
     } catch (e) {
-      error = message(e);
+      toaster.error({ title: m.history_action_failed(), description: message(e) });
     } finally {
       busy = false;
       target = null;
