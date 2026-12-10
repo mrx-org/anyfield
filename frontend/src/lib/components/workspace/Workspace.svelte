@@ -1,12 +1,13 @@
 <script lang="ts">
-  // The workspace: several tools in panels (dockview), arranged as the state's
-  // `layout` says (null: DEFAULT_LAYOUT). Dragging tabs, splitting, resizing and
-  // closing change the layout, sent once the user has let go; a layout changed
-  // elsewhere (by the AI, on another device) is shown here. All panels hang on the
-  // same Selection. Narrow (phone), the panels are tabs one after the other; the
-  // layout stays as it is.
+  // The workspace: several tools in panels (dockview). The arrangement belongs to
+  // the logged-in user and this session (`get_layout` / `set_layout`), not to the
+  // session state, so undo does not move panels. Null: DEFAULT_LAYOUT. Dragging
+  // tabs, splitting, resizing and closing change it, sent once the user has let go;
+  // a layout changed elsewhere (by the AI, on another device) is shown here. Without
+  // a login it stays in this browser. All panels hang on the same Selection. Narrow
+  // (phone), the panels are tabs one after the other; the layout stays as it is.
   import { m } from "../../../paraglide/messages.js";
-  import { Tabs } from "@skeletonlabs/skeleton-svelte";
+  import { Dialog, Menu, Portal, Tabs } from "@skeletonlabs/skeleton-svelte";
   import {
     createDockview,
     type DockviewApi,
@@ -17,22 +18,18 @@
   } from "dockview";
   import "dockview/dist/styles/dockview.css";
   import { mount, onDestroy, onMount, unmount } from "svelte";
+  import Check from "@lucide/svelte/icons/check";
+  import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import LogOut from "@lucide/svelte/icons/log-out";
   import Maximize2 from "@lucide/svelte/icons/maximize-2";
   import Minimize2 from "@lucide/svelte/icons/minimize-2";
-  import Languages from "@lucide/svelte/icons/languages";
-  import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
-  import MessageSquare from "@lucide/svelte/icons/message-square";
-  import MessageSquareOff from "@lucide/svelte/icons/message-square-off";
-  import Moon from "@lucide/svelte/icons/moon";
-  import Palette from "@lucide/svelte/icons/palette";
-  import Sun from "@lucide/svelte/icons/sun";
-  import SunMoon from "@lucide/svelte/icons/sun-moon";
-  import { i18n, LOCALE_NAMES, LOCALES, type Locale } from "../../i18n.svelte";
-  import { changePrefs, chatTheme, chooseTheme, CUSTOM, DEFAULT_THEME, mode, prefs, THEMES, type Mode } from "../../settings.svelte";
+  import Plus from "@lucide/svelte/icons/plus";
+  import User from "@lucide/svelte/icons/user";
+  import X from "@lucide/svelte/icons/x";
   import {
     DEFAULT_LAYOUT,
+    ensureIds,
     fromDockview,
-    layoutPatch,
     newPanelId,
     normalize,
     panelsOf,
@@ -40,18 +37,72 @@
     toDockview,
     withPanel,
   } from "../../layout";
+  import { LoginRedirect } from "../../client/mcp-http";
   import { setWorkspace } from "../../client/transport";
   import { RECO_TOOL } from "../../measure";
+  import Home from "../home/Home.svelte";
+  import { activity } from "../../state/activity.svelte";
+  import { LocalSelection } from "../../state/local.svelte";
   import type { Selection } from "../../state/selection";
   import { TOOLS } from "../../tools";
-  import type { Layout } from "../../types";
+  import type { Layout, ProjectSummary } from "../../types";
   import DockTab from "./DockTab.svelte";
 
-  let { sel }: { sel: Selection } = $props();
+  let {
+    sel,
+    layout: initial = null,
+    onlogout,
+    onhome,
+  }: { sel: Selection; layout?: Layout | null; onlogout?: () => void; onhome?: () => void } = $props();
 
-  const layout = $derived<Layout | null>(sel.state ? (sel.state.layout ?? DEFAULT_LAYOUT) : null);
-  const isDefault = $derived(!sel.state?.layout);
+  /** Stored arrangement. Null: the default. Unset until the first read, so dockview
+   * does not flash the default and then swap. */
+  let remote = $state<Layout | null>(null);
+  let ready = $state(false);
+  let layoutError = $state<string | null>(null);
+  /** Bumped on every local save, so a poll that started earlier cannot overwrite it. */
+  let epoch = 0;
+  let writing = false;
+  const layout = $derived<Layout | null>(ready ? (remote ?? DEFAULT_LAYOUT) : null);
+  let showHome = $state(false);
+  // Home lists projects on its own selection. Opening one uses the workspace's navigate.
+  // svelte-ignore state_referenced_locally
+  const homeSel = new LocalSelection(sel.client);
   const addable = $derived(Object.entries(TOOLS).filter(([, t]) => !t.needsSession || sel.sessionKey));
+  /** Tools that belong together share a submenu. Everything else stays one click away. */
+  const GROUP_AT: Record<string, "files" | "scanner" | "session"> = {
+    file_manager: "files",
+    file_list: "files",
+    file_upload: "files",
+    scanner: "scanner",
+    scanner_config: "scanner",
+    history: "session",
+    state: "session",
+    log_viewer: "session",
+  };
+  const groupLabel = {
+    files: () => m.workspace_group_files(),
+    scanner: () => m.workspace_group_scanner(),
+    session: () => m.workspace_group_session(),
+  };
+  const menuEntries = $derived.by(() => {
+    const names = addable.map(([name]) => name);
+    const out: ({ kind: "tool"; name: string } | { kind: "group"; id: "files" | "scanner" | "session"; names: string[] })[] = [];
+    const seen = new Set<string>();
+    for (const name of names) {
+      const id = GROUP_AT[name];
+      if (!id) {
+        out.push({ kind: "tool", name });
+        continue;
+      }
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const groupNames = names.filter((n) => GROUP_AT[n] === id);
+      if (groupNames.length < 2) out.push({ kind: "tool", name: groupNames[0] });
+      else out.push({ kind: "group", id, names: groupNames });
+    }
+    return out;
+  });
 
   let host = $state<HTMLDivElement>();
   let api = $state.raw<DockviewApi | null>(null);
@@ -61,6 +112,8 @@
   let shown: Layout | null = null;
   let applying = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const POLL_MS = 1000;
+  const HIDDEN_POLL_MS = 5000;
   // svelte-ignore state_referenced_locally
   let fullscreen = $state(sel.client.transport.fullscreen?.() ?? { available: false, active: false });
 
@@ -105,6 +158,159 @@
     }
   }
 
+  function localKey(): string | null {
+    return sel.sessionKey ? `anyfield.layout.${sel.sessionKey}` : null;
+  }
+
+  /** undefined: nothing stored here. null: the user chose the default. */
+  function readLocal(): Layout | null | undefined {
+    const key = localKey();
+    if (!key || typeof localStorage === "undefined") return undefined;
+    const raw = localStorage.getItem(key);
+    if (raw === null) return undefined;
+    if (raw === "null") return null;
+    try {
+      return JSON.parse(raw) as Layout;
+    } catch {
+      return undefined;
+    }
+  }
+
+  function writeLocal(value: Layout | null) {
+    const key = localKey();
+    if (!key || typeof localStorage === "undefined") return;
+    localStorage.setItem(key, value === null ? "null" : JSON.stringify(value));
+  }
+
+  function clearLocal() {
+    const key = localKey();
+    if (key && typeof localStorage !== "undefined") localStorage.removeItem(key);
+  }
+
+  function starting(value: Layout | null): Layout | null {
+    return value ? ensureIds(normalize(value)) : null;
+  }
+
+  async function pull() {
+    if (timer || writing) return;
+    const key = sel.sessionKey;
+    if (!key) return;
+    const seen = epoch;
+    try {
+      const r = await sel.client.getLayout(key);
+      if (timer || writing || seen !== epoch) return;
+      const local = r.saved ? undefined : readLocal();
+      const next = r.saved ? r.layout : local === undefined ? starting(initial ?? null) : local;
+      // A pending send still has the arrangement on screen. Drop it when a newer one arrived,
+      // so it cannot write the old one back over the one just read.
+      if (!sameLayout(remote ?? DEFAULT_LAYOUT, next ?? DEFAULT_LAYOUT) || (remote === null) !== (next === null)) {
+        clearTimeout(timer);
+        timer = undefined;
+        remote = next;
+      }
+      layoutError = null;
+      ready = true;
+    } catch (e) {
+      if (seen !== epoch) return;
+      layoutError = e instanceof Error ? e.message : String(e);
+      if (!ready) {
+        const local = readLocal();
+        remote = local === undefined ? null : local;
+        ready = true;
+      }
+    }
+  }
+
+  $effect(() => {
+    const go = sel.navigate;
+    homeSel.navigate = go
+      ? (key) => {
+          showHome = false;
+          go(key);
+        }
+      : null;
+  });
+
+  /** The project this session belongs to, with its sessions. */
+  let here = $state<ProjectSummary | null>(null);
+  /** All of the user's projects, when listing them does not send the browser to log in. */
+  let projectList = $state<ProjectSummary[] | null>(null);
+
+  function mayListProjects(): boolean {
+    const loggedIn = (sel.client.transport as { loggedIn?: boolean }).loggedIn;
+    if (typeof loggedIn !== "boolean") return true;
+    if (loggedIn) return true;
+    const host = location.hostname;
+    return host === "localhost" || host === "127.0.0.1" || host === "[::1]";
+  }
+
+  async function loadSessions() {
+    const key = sel.sessionKey;
+    if (!key) return;
+    try {
+      const project = await sel.client.listSessions(key);
+      if (sel.sessionKey === key) here = project;
+    } catch (e) {
+      if (!(e instanceof LoginRedirect)) layoutError = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  async function loadProjects() {
+    if (!sel.sessionKey || !mayListProjects()) return;
+    try {
+      const listed = sel.client.projects();
+      if (listed.data === undefined) await listed.refresh(false);
+      projectList = listed.data ?? null;
+    } catch (e) {
+      if (!(e instanceof LoginRedirect)) layoutError = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  $effect(() => {
+    if (!sel.sessionKey) return;
+    void loadSessions();
+    void loadProjects();
+    return activity.poll(() => loadSessions(), () => 5000);
+  });
+
+  const projects = $derived(projectList ?? (here ? [here] : []));
+  const currentSession = $derived(here?.sessions.find((s) => s.key === sel.sessionKey) ?? null);
+
+  function openSession(key: string) {
+    if (!key || key === sel.sessionKey) return;
+    const go = sel.navigate;
+    if (go) go(key);
+    else {
+      const session = here?.sessions.find((s) => s.key === key);
+      if (session) location.assign(session.web_url);
+    }
+  }
+
+  function openProject(id: string) {
+    if (!id || id === here?.id) return;
+    const project = projects.find((p) => p.id === id);
+    const session = project?.sessions[0];
+    if (session) openSession(session.key);
+  }
+
+  const menuPop = "workspace-menu max-h-80 min-w-40 overflow-y-auto rounded-container border border-surface-300-700 bg-surface-200-800 p-1 shadow-md";
+  const menuBtn = "btn btn-sm shrink-0 gap-1 bg-surface-200-800 hover:bg-surface-300-700";
+
+  // With a session: poll the stored layout. Without: the layout this view was opened with.
+  $effect(() => {
+    const key = sel.sessionKey;
+    if (!key) {
+      remote = starting(initial ?? null);
+      ready = true;
+      return;
+    }
+    ready = false;
+    return activity.poll(
+      () => pull(),
+      () => (typeof document !== "undefined" && document.visibilityState === "hidden" ? HIDDEN_POLL_MS : POLL_MS),
+    );
+  });
+
   onMount(() => {
     const media = matchMedia("(min-width: 768px)");
     wide = media.matches;
@@ -133,7 +339,7 @@
 
   onDestroy(() => clearTimeout(timer));
 
-  // A layout from the state that dockview does not show yet: show it
+  // A layout dockview does not show yet: show it
   $effect(() => {
     const l = layout;
     if (!api || !l || !wide || !host) return;
@@ -152,14 +358,44 @@
   // Dragging a sash fires on every pixel: send when it has settled
   function schedule() {
     clearTimeout(timer);
-    timer = setTimeout(commit, 300);
+    timer = setTimeout(() => {
+      timer = undefined;
+      commit();
+    }, 300);
   }
 
   function commit() {
     if (!api || !layout) return;
     const now = fromDockview(api.toJSON());
     shown = now;
-    if (!sameLayout(now, layout)) sel.patch({ layout: layoutPatch(now) });
+    if (!sameLayout(now, layout)) void save(now);
+  }
+
+  async function save(next: Layout | null) {
+    const mine = ++epoch;
+    remote = next;
+    ready = true;
+    const key = sel.sessionKey;
+    if (!key) {
+      const text = sel.state
+        ? `Workspace: ${JSON.stringify(sel.state)} Arrangement: ${JSON.stringify(next)}.`
+        : `Workspace arrangement: ${JSON.stringify(next)}.`;
+      void sel.client.transport.setChatContext?.(text);
+      return;
+    }
+    writing = true;
+    try {
+      const r = await sel.client.setLayout(key, next);
+      if (mine !== epoch) return;
+      remote = r.saved ? r.layout : next;
+      if (r.saved) clearLocal();
+      else writeLocal(next);
+      layoutError = null;
+    } catch (e) {
+      if (mine === epoch) layoutError = e instanceof Error ? e.message : String(e);
+    } finally {
+      if (mine === epoch) writing = false;
+    }
   }
 
   /** A new panel of `tool`: in dockview a tab of the active group (else of the first),
@@ -178,7 +414,7 @@
       });
     else {
       const panel = { id, tool, ...(Object.keys(options).length ? { options } : {}) };
-      sel.patch({ layout: layoutPatch(withPanel(layout, panel)) });
+      void save(withPanel(layout, panel));
     }
     tab = id;
   }
@@ -200,101 +436,160 @@
     fullscreen = sel.client.transport.fullscreen?.() ?? fullscreen;
   }
 
-  const modeTitle = $derived(
-    { light: m.settings_mode_light(), dark: m.settings_mode_dark(), auto: m.settings_mode_auto() }[mode()],
-  );
-  const chatTitle = $derived(chatTheme() ? m.settings_chat_theme_on() : m.settings_chat_theme_off());
-
   // Narrow: one tab per panel
   const narrowPanels = $derived(panelsOf(layout));
   let tab = $state<string>("");
   const current = $derived(narrowPanels.find((p) => p.id === tab) ?? narrowPanels[0]);
 </script>
 
+{#snippet toolItem(name: string)}
+  {@const t = TOOLS[name]}
+  <Menu.Item value={name} class="flex w-full items-center justify-start gap-2 text-left">
+    <t.icon class="size-4 shrink-0" aria-hidden="true" />
+    <Menu.ItemText>{t.label()}</Menu.ItemText>
+  </Menu.Item>
+{/snippet}
+
 <div class="flex h-full min-h-[32rem] flex-col text-sm text-text">
-  <div class="flex items-center gap-2 border-b border-border px-2 py-1">
-    <!-- One button per tool: adds it as a tab of the active area -->
-    <div class="flex min-w-0 items-center gap-0.5 overflow-x-auto" role="toolbar" aria-label={m.workspace_add_tool()}>
-      {#each addable as [name, t] (name)}
+  <div class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 border-b border-border px-2 py-1">
+    <!-- Adds a tool as a tab of the active area -->
+    <div class="flex min-w-0 items-center gap-2">
+    <Menu onSelect={(d) => TOOLS[d.value] && add(d.value)}>
+      <Menu.Trigger class={menuBtn}>
+        <Plus class="size-4" aria-hidden="true" />
+        {m.workspace_add_tool()}
+      </Menu.Trigger>
+      <Portal>
+        <Menu.Positioner>
+          <Menu.Content class="{menuPop} workspace-menu-tools">
+            {#each menuEntries as entry (entry.kind === "tool" ? entry.name : entry.id)}
+              {#if entry.kind === "tool"}
+                {@render toolItem(entry.name)}
+              {:else}
+                {@const lead = TOOLS[entry.names[0]]}
+                <Menu onSelect={(d) => TOOLS[d.value] && add(d.value)}>
+                  <Menu.TriggerItem value={`group:${entry.id}`} class="flex w-full items-center justify-start gap-2 text-left">
+                    <lead.icon class="size-4 shrink-0" aria-hidden="true" />
+                    <Menu.ItemText>{groupLabel[entry.id]()}</Menu.ItemText>
+                    <ChevronRight class="ml-auto size-4 opacity-60" aria-hidden="true" />
+                  </Menu.TriggerItem>
+                  <Portal>
+                    <Menu.Positioner>
+                      <Menu.Content class="{menuPop} workspace-menu-tools">
+                        {#each entry.names as name (name)}{@render toolItem(name)}{/each}
+                      </Menu.Content>
+                    </Menu.Positioner>
+                  </Portal>
+                </Menu>
+              {/if}
+            {/each}
+          </Menu.Content>
+        </Menu.Positioner>
+      </Portal>
+    </Menu>
+    {#if layoutError || sel.error}<span class="truncate text-xs text-error-500">{layoutError || sel.error}</span>{/if}
+    </div>
+    {#if sel.sessionKey}
+      <div class="flex items-center justify-center gap-2">
+        <Menu onSelect={(d) => openProject(d.value)}>
+          <Menu.Trigger class="{menuBtn} max-w-52" aria-label={m.workspace_project()}>
+            <span class="truncate">{here?.name ?? m.workspace_project()}</span>
+          </Menu.Trigger>
+          <Portal>
+            <Menu.Positioner>
+              <Menu.Content class={menuPop}>
+                {#each projects as project (project.id)}
+                  <Menu.Item value={project.id} class="flex items-center gap-2">
+                    <Menu.ItemText class="min-w-0 flex-1 truncate">{project.name}</Menu.ItemText>
+                    {#if project.id === here?.id}<Check class="size-4 shrink-0" aria-hidden="true" />{/if}
+                  </Menu.Item>
+                {/each}
+              </Menu.Content>
+            </Menu.Positioner>
+          </Portal>
+        </Menu>
+        <Menu onSelect={(d) => openSession(d.value)}>
+          <Menu.Trigger class="{menuBtn} max-w-52" aria-label={m.workspace_session()}>
+            {#if currentSession}<span class="size-2.5 shrink-0 rounded-full" style="background: {currentSession.color}" aria-hidden="true"></span>{/if}
+            <span class="truncate">{currentSession?.name ?? m.workspace_session()}</span>
+          </Menu.Trigger>
+          <Portal>
+            <Menu.Positioner>
+              <Menu.Content class={menuPop}>
+                {#each here?.sessions ?? [] as session (session.key)}
+                  <Menu.Item value={session.key} class="flex items-center gap-2">
+                    <span class="size-2.5 shrink-0 rounded-full" style="background: {session.color}" aria-hidden="true"></span>
+                    <Menu.ItemText class="min-w-0 flex-1 truncate">{session.name}</Menu.ItemText>
+                    {#if session.key === sel.sessionKey}<Check class="size-4 shrink-0" aria-hidden="true" />{/if}
+                  </Menu.Item>
+                {/each}
+              </Menu.Content>
+            </Menu.Positioner>
+          </Portal>
+        </Menu>
+      </div>
+    {:else}
+      <div></div>
+    {/if}
+    <div class="flex shrink-0 items-center justify-end gap-1">
+      {#if fullscreen.available}
         <button
           type="button"
-          class="btn-icon btn-icon-sm hover:preset-tonal shrink-0"
-          aria-label={m.workspace_add({ label: t.label() })}
-          title="{m.workspace_add({ label: t.label() })} ({name})"
-          onclick={() => add(name)}
+          class="btn-icon btn-icon-sm hover:preset-tonal"
+          aria-label={fullscreen.active ? m.workspace_exit_fullscreen() : m.workspace_fullscreen()}
+          title={fullscreen.active ? m.workspace_exit_fullscreen() : m.workspace_fullscreen()}
+          onclick={toggleFullscreen}
         >
-          <t.icon class="size-4" aria-hidden="true" />
+          {#if fullscreen.active}<Minimize2 class="size-4" aria-hidden="true" />{:else}<Maximize2 class="size-4" aria-hidden="true" />{/if}
         </button>
-      {/each}
+      {/if}
+      <button
+        type="button"
+        class="btn btn-sm hover:preset-tonal gap-1"
+        aria-haspopup="dialog"
+        onclick={() => (showHome = true)}
+      >
+        <User class="size-4" aria-hidden="true" />
+        {m.workspace_home()}
+      </button>
+      {#if onlogout}
+        <button type="button" class="btn-icon btn-icon-sm hover:preset-tonal" aria-label={m.app_logout()} title={m.app_logout()} onclick={onlogout}>
+          <LogOut class="size-4" aria-hidden="true" />
+        </button>
+      {/if}
     </div>
-    {#if !isDefault}
-      <button
-        type="button"
-        class="btn btn-sm hover:preset-tonal text-xs"
-        title={m.workspace_default_layout()}
-        onclick={() => sel.patch({ layout: null })}
-      >
-        <RotateCcw class="size-4" aria-hidden="true" /> {m.common_default()}
-      </button>
-    {/if}
-    {#if sel.error}<span class="truncate text-xs text-error-500">{sel.error}</span>{/if}
-    <!-- The user's settings (stored with a login, on the website also in the browser) -->
-    <div class="ml-auto flex shrink-0 items-center gap-1 text-muted">
-      <label class="flex items-center gap-1" title={m.common_language()}>
-        <Languages class="size-4" aria-hidden="true" />
-        <select
-          class="select w-auto py-0.5 text-xs"
-          aria-label={m.common_language()}
-          value={i18n.locale}
-          onchange={(e) => changePrefs({ locale: e.currentTarget.value as Locale })}
-        >
-          {#each LOCALES as l (l)}<option value={l}>{LOCALE_NAMES[l]}</option>{/each}
-        </select>
-      </label>
-      <label class="flex items-center gap-1" title={m.settings_theme()}>
-        <Palette class="size-4" aria-hidden="true" />
-        <select
-          class="select w-auto py-0.5 text-xs"
-          aria-label={m.settings_theme()}
-          value={prefs.settings.theme ?? DEFAULT_THEME}
-          onchange={(e) => chooseTheme(e.currentTarget.value)}
-        >
-          {#each THEMES as t (t)}<option value={t}>{t}</option>{/each}
-          <option value={CUSTOM}>{m.settings_theme_custom()}</option>
-        </select>
-      </label>
-      <button
-        type="button"
-        class="btn-icon btn-icon-sm hover:preset-tonal"
-        aria-label={modeTitle}
-        title={modeTitle}
-        onclick={() => changePrefs({ mode: ({ auto: "light", light: "dark", dark: "auto" } as Record<Mode, Mode>)[mode()] })}
-      >
-        {#if mode() === "light"}<Sun class="size-4" aria-hidden="true" />{:else if mode() === "dark"}<Moon class="size-4" aria-hidden="true" />{:else}<SunMoon class="size-4" aria-hidden="true" />{/if}
-      </button>
-      <button
-        type="button"
-        class="btn-icon btn-icon-sm hover:preset-tonal"
-        aria-label={chatTitle}
-        aria-pressed={chatTheme()}
-        title={chatTitle}
-        onclick={() => changePrefs({ chat_theme: !chatTheme() })}
-      >
-        {#if chatTheme()}<MessageSquare class="size-4" aria-hidden="true" />{:else}<MessageSquareOff class="size-4" aria-hidden="true" />{/if}
-      </button>
-    </div>
-    {#if fullscreen.available}
-      <button
-        type="button"
-        class="btn-icon btn-icon-sm hover:preset-tonal shrink-0"
-        aria-label={fullscreen.active ? m.workspace_exit_fullscreen() : m.workspace_fullscreen()}
-        title={fullscreen.active ? m.workspace_exit_fullscreen() : m.workspace_fullscreen()}
-        onclick={toggleFullscreen}
-      >
-        {#if fullscreen.active}<Minimize2 class="size-4" aria-hidden="true" />{:else}<Maximize2 class="size-4" aria-hidden="true" />{/if}
-      </button>
-    {/if}
   </div>
+
+  <!-- Home (open_home): settings and projects, over the workspace -->
+  <Dialog open={showHome} onOpenChange={(e) => (showHome = e.open)}>
+    <Portal>
+      <Dialog.Backdrop class="fixed inset-0 z-[var(--z-popup)] bg-surface-50/50 backdrop-blur-sm dark:bg-surface-950/50" />
+      <Dialog.Positioner class="fixed inset-0 z-[var(--z-popup)] flex items-center justify-center p-4">
+        <Dialog.Content class="card flex max-h-[85vh] w-full max-w-xl flex-col gap-2 overflow-hidden border border-border bg-bg p-3 shadow-overlay">
+          <header class="flex items-center">
+            <Dialog.Title class="text-sm font-semibold">{m.workspace_home()}</Dialog.Title>
+            <Dialog.CloseTrigger class="btn-icon btn-icon-sm hover:preset-tonal ml-auto" aria-label={m.common_close()}>
+              <X class="size-4" aria-hidden="true" />
+            </Dialog.CloseTrigger>
+          </header>
+          {#if showHome}
+            <div class="min-h-0 overflow-auto">
+              <Home
+                sel={homeSel}
+                {onhome}
+                onlogout={onlogout
+                  ? () => {
+                      showHome = false;
+                      onlogout();
+                    }
+                  : undefined}
+              />
+            </div>
+          {/if}
+        </Dialog.Content>
+      </Dialog.Positioner>
+    </Portal>
+  </Dialog>
 
   <!-- dockview stays mounted while narrow (hidden), so its panels need not be rebuilt -->
   <div class="relative min-h-0 flex-1 {wide ? '' : 'hidden'}">
@@ -306,7 +601,7 @@
     {/if}
   </div>
 
-  {#if !wide}
+  {#if !wide && ready}
     {#if narrowPanels.length}
       <Tabs value={current?.id ?? ""} onValueChange={(d) => (tab = d.value)}>
         <Tabs.List class="overflow-x-auto px-2 whitespace-nowrap">
@@ -333,6 +628,15 @@
 </div>
 
 <style>
+  /* Zag spaces a menu row apart. In this list the icon and the name stay together on the left. */
+  :global(.workspace-menu-tools [data-part="item"]) {
+    justify-content: flex-start;
+  }
+  /* The row under the pointer, a little darker than the quiet gray of the menu. */
+  :global([data-scope="menu"][data-part="content"].workspace-menu [data-part="item"][data-highlighted]) {
+    background: color-mix(in oklab, currentColor 8%, transparent);
+  }
+
   /* dockview in anyfield's colours (light and dark follow our tokens). The tabs are our
      own (DockTab) and look like Skeleton's tabs: no background of their own, the shown
      panel underlined in the accent (fainter in the other groups), a tonal hover. */

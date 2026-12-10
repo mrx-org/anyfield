@@ -213,10 +213,6 @@ export interface ProjectRef {
 export interface State {
   fov: Fov;
   /**
-   * Tools in the workspace and their arrangement; null: the default
-   */
-  layout: Layout | null;
-  /**
    * Resolution (x, y, z) of the planned scan
    *
    * @minItems 3
@@ -242,58 +238,6 @@ export interface State {
    */
   tissues: string[] | null;
   view: View;
-}
-/**
- * The workspace: a tree of splits and stacks of tabs (`root: null`: empty).
- */
-export interface Layout {
-  root: Split | Stack | null;
-}
-/**
- * Areas side by side (`row`) or one above the other (`column`).
- */
-export interface Split {
-  /**
-   * @minItems 2
-   */
-  children: (Split | Stack)[];
-  /**
-   * Fraction per child (sum 1); default: equal
-   */
-  sizes: number[] | null;
-  split: "row" | "column";
-}
-/**
- * An area of the workspace with tabs (one tab: just the tool).
- */
-export interface Stack {
-  /**
-   * Index of the tab in front
-   */
-  active: number;
-  /**
-   * @minItems 1
-   */
-  tabs: Panel[];
-}
-/**
- * A tab of the workspace: one tool (its name without `open_`) with its display options.
- */
-export interface Panel {
-  /**
-   * Unique short id; given by the server if left out
-   */
-  id: string | null;
-  /**
-   * Its options, e.g. {'mode': 'sequence'}
-   */
-  options: {
-    [k: string]: unknown;
-  };
-  /**
-   * e.g. 'phantom_browser', 'fov_viewer', 'file_list'
-   */
-  tool: string;
 }
 /**
  * A run of a configuration on a state. The state it measured is the node `node`
@@ -470,6 +414,58 @@ export interface JobProgress {
    * queued, downloading, ready, scheduled, measuring, converting, uploading (or an end)
    */
   status: string;
+}
+/**
+ * The workspace: a tree of splits and stacks of tabs (`root: null`: empty).
+ */
+export interface Layout {
+  root: Split | Stack | null;
+}
+/**
+ * Areas side by side (`row`) or one above the other (`column`).
+ */
+export interface Split {
+  /**
+   * @minItems 2
+   */
+  children: (Split | Stack)[];
+  /**
+   * Fraction per child (sum 1); default: equal
+   */
+  sizes: number[] | null;
+  split: "row" | "column";
+}
+/**
+ * An area of the workspace with tabs (one tab: just the tool).
+ */
+export interface Stack {
+  /**
+   * Index of the tab in front
+   */
+  active: number;
+  /**
+   * @minItems 1
+   */
+  tabs: Panel[];
+}
+/**
+ * A tab of the workspace: one tool (its name without `open_`) with its display options.
+ */
+export interface Panel {
+  /**
+   * Unique short id; given by the server if left out
+   */
+  id: string | null;
+  /**
+   * Its options, e.g. {'mode': 'sequence'}
+   */
+  options: {
+    [k: string]: unknown;
+  };
+  /**
+   * e.g. 'phantom_browser', 'fov_viewer', 'file_list'
+   */
+  tool: string;
 }
 /**
  * What list_measurements returns: newest first.

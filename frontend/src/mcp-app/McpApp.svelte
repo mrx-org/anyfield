@@ -53,6 +53,8 @@
   let sel = $state<Selection | null>(null);
   /** The tool call's arguments but the session key: options of the tool (e.g. mode). */
   let options = $state<Record<string, unknown>>({});
+  /** A layout `open_workspace` normalized and returned: wins over the raw argument. */
+  let openedLayout = $state<unknown>(undefined);
   let error = $state<string | null>(null);
   let sent = $state(false);
   let container = $state<McpUiHostContext["containerDimensions"]>(undefined);
@@ -111,13 +113,15 @@
     if (typeof key === "string" && key) openSession(key);
   };
   app.ontoolresult = (result) => {
-    const r = result.structuredContent as (Partial<Session> & { state?: State }) | undefined;
+    const r = result.structuredContent as (Partial<Session> & { state?: State; layout?: unknown }) | undefined;
     if (result.isError) {
       error = result.content?.map((c) => ("text" in c ? c.text : "")).join("\n") || "Error";
     } else if (r?.key) {
+      if (r && "layout" in r) openedLayout = r.layout;
       openSession(r.key);
       if (sel instanceof SessionStore) sel.accept(r as Session);
     } else {
+      if (r && "layout" in r) openedLayout = r.layout;
       openLocal(r?.state);
     }
   };
@@ -158,7 +162,7 @@
   <ToolFrame name={toolName} class="flex-1">
     {#if sel}
       <!-- Messages read the locale when called: a new language renders the tool anew -->
-      {#key i18n.locale}<div class="min-h-0 min-w-0 flex-1 overflow-y-auto"><Tool {sel} {...options} /></div>{/key}
+      {#key i18n.locale}<div class="min-h-0 min-w-0 flex-1 overflow-y-auto"><Tool {sel} {...options} {...openedLayout !== undefined ? { layout: openedLayout } : {}} /></div>{/key}
       {#if !sel.sessionKey && summary}
         <footer class="flex items-center gap-2 border-t border-border bg-panel px-3 py-2 text-xs">
           <span class="min-w-0 flex-1 truncate text-muted" title={sel.state ? summary(sel.state, options) : ""}>

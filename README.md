@@ -21,10 +21,10 @@ anyfield mit `resource=https://mcp.anyfield.net/mcp`.
 
 | Was | Wie |
 | -- | -- |
-| Projekte auflisten, anlegen, umbenennen, löschen | Login über WorkOS AuthKit (GitHub oder E-Mail). Der Server verlangt ihn erst, wenn eines dieser Tools aufgerufen wird. |
+| Projekte auflisten, anzeigen, anlegen, umbenennen, löschen | Login über WorkOS AuthKit (GitHub oder E-Mail). Der Server verlangt ihn erst, wenn eines dieser Tools aufgerufen wird. |
 | Alle anderen Tools | Ohne Login. Mit Session nur der Session-Key als Tool-Parameter `session_key`: Wer ihn kennt, darf die Session lesen und ändern, ihren Verlauf und die anderen Sessions des Projekts sehen und abzweigen; er lässt sich teilen. |
 
-Web-App: `/` (eigene Projekte mit ihren Sessions), `/s/{key}` (eine Session im Workspace).
+Web-App: `/` zeigt das Wort anyfield und darunter den Rahmen von `open_home`. Ohne Anmeldung ist darin nur der Knopf „Anmelden“, zentriert. Liegt schon ein Token (oder die Seite kommt vom Login zurück), steht dort „Anmeldung …“, bis `list_projects` antwortet; danach das Tool selbst (Einstellungen und Projekte). `/s/{key}` öffnet die Session ohne Login, ohne Kopfzeile und ohne Rahmen um den Workspace. „anyfield“ im Home geht zurück zu `/`.
 
 ## Projekte, Sessions, Verlauf
 
@@ -91,7 +91,7 @@ Verlauf), `app` und `instance` (welche anyfield-App, welche Seite), `ms`, `rev`,
 
 ## Feedback
 
-Nutzer:innen (Knopf „Feedback“ auf der Website, MCP App `open_feedback`) und KIs
+Nutzer:innen (Workspace-Panel und MCP App `open_feedback`) und KIs
 (`send_feedback`) schicken dem Team einen Freitext und optional eine Stimmung (1–5).
 Mitgesendet werden der Login (WorkOS-ID und E-Mail, ohne Login `visitor`), der Client
 (wie im Verlauf) und bei einer Session ein Snapshot: Key, Name, Projekt, Zustand, die
@@ -111,7 +111,7 @@ Ohne Login ist jeder `visitor`: Feedback ist dann anonym und nicht begrenzt (MRX
 
 ## Info, Impressum, Lizenzen
 
-Der Info-Knopf im Header der Website öffnet einen Dialog (`InfoDialog.svelte`) mit
+Der Info-Knopf im Home-Tool öffnet einen Dialog (`InfoDialog.svelte`) mit
 Danksagung, Impressum, Nutzungsbedingungen, Datenschutz und den Open-Source-Lizenzen.
 Der Text ist Markdown und bleibt englisch (Rechtstext, wie in v3):
 
@@ -127,16 +127,16 @@ Der Text ist Markdown und bleibt englisch (Rechtstext, wie in v3):
 
 | Tool | Tools |
 | -- | -- |
-| Projekte (Login) | `list_projects`, `create_project`, `rename_project`, `delete_project` |
+| Projekte (Login) | `list_projects`, `open_home`, `create_project`, `rename_project`, `delete_project` |
 | Sessions, Verlauf | `list_sessions`, `create_session` (abzweigen), `rename_session`, `delete_session`, `get_history`, `undo`, `redo`, `goto_state`, `open_history` |
 | Zustand | `get_state` (`at`: ein früherer Zustand), `patch_state` (JSON Merge Patch), `open_state` (JSON-Editor) |
 | Dateien | `list_user_files`, `create_file_upload_url`, `open_file_upload`, `open_file_list`, `open_file_manager` |
 | FOV-Planer | `set_fov`, `move_fov`, `rotate_fov`, `open_fov_planner`, `open_fov_viewer` |
 | Phantom (BIfTI) | `list_phantom_collections`, `list_phantoms`, `list_phantom_tissues`, `select_phantom`, `set_phantom_property`, `get_phantom_maps`, `get_phantom_zip`, `open_phantom_browser`, `open_nifti_viewer` |
-| Einstellungen | `get_user_settings`, `set_user_settings` (pro Nutzer, siehe unten), `open_theme_editor` (auch Workspace-Panel `theme_editor`) |
+| Einstellungen | `get_user_settings`, `set_user_settings` (pro Nutzer, siehe unten) |
 | Log | `get_session_log`, `log_event`, `open_log_viewer` (siehe oben) |
 | Feedback | `send_feedback`, `open_feedback` (auch Workspace-Panel `feedback`; siehe oben) |
-| Workspace | `open_workspace` (Anordnung im Zustandsfeld `layout`, geändert mit `patch_state`) |
+| Workspace | `open_workspace`, `get_layout`, `set_layout` (Anordnung pro Nutzer und Session, nicht im Zustand) |
 | Messen | `run_measurement`, `get_measurement`, `list_measurements`, `cancel_measurement`, `apply_measurement_protocol`, `open_scanner`, `open_scanner_config` (siehe unten) |
 | Sequenz | `list_sequence_sources`, `get_default_sequence_sources`, `list_sequences`, `get_sequence_params`, `get_sequence_code`, `select_sequence`, `open_sequence_browser`, `open_protocol` (alles vom Gateway, siehe unten) |
 
@@ -150,7 +150,6 @@ Der Session-Zustand ist ein kleines JSON nur mit der Auswahl, keine Daten:
   "fov": { "center_mm": [0, 0, 10], "rotation_deg": [0, 0, 20], "size_mm": [220, 220, 60] },
   "matrix": [128, 128, 1],
   "sequence": { "source": "anyseq", "type": "py", "url": "https://…/gre_seq.py", "name": "gre_seq.py", "func": "seq_gre", "params": { "TE": 0.005 } },
-  "layout": null,
   "scanner": {
     "config": { "name": "Simulation", "mode": "simulate" },
     "configs": { "Dry-Run": { "mode": "dry_run" }, "Simulation": { "mode": "simulate" } }
@@ -187,9 +186,12 @@ bei einer Reco Hintergrund und Schädel ab.
 arbeitet es auf der Session; ohne wählt der Nutzer lokal, jede Änderung geht als
 Kontext an das Modell (`updateModelContext`), „In den Chat“ schickt die Auswahl als
 Nachricht. `select_phantom` geht auch ohne Session (prüft nur die Wahl). Die Website
-zeigt unter `/s/{key}` den Workspace der Session (siehe unten).
+zeigt unter `/s/{key}` den Workspace der Session (siehe unten). `open_home` braucht
+ein Login und keine Session: Sprache, Farbschema, Hell/Dunkel und die Projekte des
+angemeldeten Nutzers, jede Session mit `web_url`. Dieselbe Ansicht hängt die Website
+auf `/` ein. Sie ist kein Workspace-Panel.
 
-Der Phantom-Browser hat zwei Reiter: **Katalog** (bifti-Registry) und **CAS**, die
+Der Phantom-Browser hat zwei Reiter: **Katalog** (bifti-Registry; darüber ein noch deaktiviertes Suchfeld und Aktualisieren) und **CAS**, die
 Dateiliste (`file_list`, siehe Datei-Tools) fest im Modus BIfTI, ohne Download; ein Klick
 wählt das Phantom. Ein geteiltes CAS-Phantom, das nicht in den eigenen Dateien liegt,
 steht dort nicht (MRX-90). Die KI findet BIfTIs mit `list_user_files(mode="bifti")`. Ob ein Zip ein
@@ -201,8 +203,11 @@ Phantom ist, zeigt sich erst beim Laden der Karten. Wer was listen darf (z. B. k
 die Datei liegt, bei einem Modul der Python-Pfad; `func` die Sequenzfunktion darin, bei
 `.seq` keine) oder eine Datei im CAS `{sha256, type, name, func}`. Gewählt wird sie im
 **Sequenz-Browser** (`sequence_browser`, `open_sequence_browser`) oder mit
-`select_sequence`. Er hat einen Reiter je Quelle (Dateien und ihre Funktionen als Baum,
-mit Suche, schmal horizontal scrollbar) und einen Reiter **CAS** (Dateiliste im Modus
+`select_sequence`. Name und Herkunft der gewählten Sequenz stehen in einem Panel,
+rechts daneben der Knopf **Quellen** (öffnet die Quellen als TOML) und ein Icon, das
+Quellen und die Dateien der offenen Quelle neu lädt. Er hat einen Reiter je Quelle
+(Dateien und ihre Funktionen als Baum, mit Suche und **Aktualisieren** daneben für die
+Dateien dieser Quelle, schmal horizontal scrollbar) und einen Reiter **CAS** (Dateiliste im Modus
 `sequence`: `.seq`, `.py`, `.ipynb`). Im Baum ist jede Datei aufklappbar, darunter ihre
 Sequenzfunktionen. Eine Sequenz mit Protokollen ist selbst nicht wählbar: unter ihr
 steht zuerst ihr Protokoll **Default** (die Sequenz mit ihren Defaults), dann die
@@ -319,9 +324,17 @@ Testserver und die Tests nehmen einen asyncio-Task (`runner.TaskRunner`).
 Der **Workspace** (`workspace`, `open_workspace`) zeigt mehrere Tools in Panels
 ([dockview](https://dockview.dev)): als Reiter gestapelt, nebeneinander oder
 untereinander. Der Nutzer zieht Reiter und Trennlinien, schließt Panels und fügt Tools
-hinzu; die Anordnung steht im Zustand unter `layout` (`null`: die Standard-Anordnung,
-Phantom- und Sequenz-Browser links, visueller FOV-Planer, rechts FOV-Planer und Protokoll). Die KI setzt sie
-mit `patch_state`, etwa um ein Ergebnis mit passenden Tools zu zeigen:
+über das Menü „Tool hinzufügen“ hinzu (Icon und Name). Dateien, Scanner und Session
+stehen jeweils in einem Untermenü, die übrigen Tools direkt in der Liste. Rechts in der Leiste öffnet ein
+Nutzer-Knopf Home (`open_home`) als Dialog, daneben Abmelden nur als Icon. In der Mitte wählen zwei Menüs das Projekt
+und die Session (die Session der zuletzt geänderten, wenn ein anderes Projekt gewählt wird).
+Die Menüs sind grau (`bg-surface-200-800`), nicht in der gefüllten Vordergrundfarbe.
+Die Anordnung gehört dem angemeldeten Nutzer und dieser Session
+(`w:<user>:<session>`, `get_layout` / `set_layout`), nicht dem Session-Zustand: Undo,
+Redo und `goto_state` verschieben keine Panels. `null` ist die Standard-Anordnung
+(Phantom- und Sequenz-Browser links, visueller FOV-Planer, rechts FOV-Planer und Protokoll).
+Die KI setzt sie mit `set_layout` oder übergibt sie an `open_workspace` (dann wird sie
+gespeichert und der Workspace geöffnet), etwa um ein Ergebnis mit passenden Tools zu zeigen:
 
 ```json
 "layout": { "root": { "split": "row", "sizes": [0.3, 0.7], "children": [
@@ -335,22 +348,22 @@ Ein Knoten ist ein Split (`split`: `row` nebeneinander, `column` untereinander;
 ist ein Tool (Name ohne `open_`) mit den Optionen seines `open_*`-Tools; alle Panels
 hängen an derselben Auswahl. Der Server prüft Tools und Optionen, vergibt fehlende `id`s,
 normiert `sizes` und fasst einen Split in einem Split derselben Richtung zusammen
-(`layout.py`). `{"root": null}` ist ein leerer Workspace. Die Seite schickt das Layout,
-wenn das Ziehen fertig ist; ein anderswo geändertes Layout baut die Panels neu auf. Schmal
-(Handy) zeigt der Workspace die Panels als Reiter, ohne das Layout zu ändern. Im Chat
-bietet er Vollbild an, wo der Host es kann. Die Workspace-App enthält alle Tools und ist
-die größte App (etwa 1,2 MB gzip); die einzelnen Apps importieren nur ihr Tool.
+(`layout.py`). `{"root": null}` ist ein leerer Workspace, `null` die Standard-Anordnung.
+Ohne Anmeldung speichert der Server nichts (`saved: false`); die Website behält die
+Anordnung dann nur in diesem Browser. Ohne Session ist ein mitgegebenes Layout nur die
+Startansicht (sie kommt neben dem Zustand zurück) und wird nicht gespeichert. Zwei Leute
+mit demselben Session-Link haben jeder ihre eigene Anordnung. Die Seite schickt das Layout,
+wenn das Ziehen fertig ist, und fragt es regelmäßig neu ab; ein anderswo geändertes Layout
+baut die Panels neu auf. Schmal (Handy) zeigt der Workspace die Panels als Reiter, ohne das
+Layout zu ändern. Im Chat bietet er Vollbild an, wo der Host es kann. Die Workspace-App
+enthält alle Tools und ist die größte App (etwa 1,2 MB gzip); die einzelnen Apps importieren
+nur ihr Tool.
 
 Ein Tool öffnet ein anderes über `Transport.openTool(tool, options)` (bzw.
 `client.openTool`): Im Workspace (Website, Workspace-App) kommt ein Panel dieses Tools
 mit denselben Optionen nach vorn, sonst wird es als Reiter im aktiven Bereich eingefügt.
 Eine einzelne MCP App ohne Workspace bittet stattdessen die KI im Chat darum („Open the
 <tool> tool: call open_<tool> with {…}“, mit dem Session-Key).
-
-Tools lassen sich verschachteln: Der Phantom-Browser enthält den NIfTI-Viewer mit dem
-Phantom (`open_nifti_viewer`) zum Aufklappen. Zugeklappt (Standard, pro Gerät) wird sie nicht
-gerendert und lädt keine Karten; so lässt sich das Phantom einer Session z. B. vom Handy
-aus wechseln, ohne es dort zu laden.
 
 Der **NIfTI-Viewer** (`nifti_viewer`, `open_nifti_viewer`, bis Schema 3 „Phantom-Vorschau“
 `phantom_preview`) ist derselbe Viewer wie der visuelle FOV-Planer, ohne FOV-Box und mit
@@ -386,8 +399,8 @@ Exchange bei AuthKit), ohne Login als `visitor`. Die Karten (PD, T1, T2, T2′, 
 B1±; über die Gewebe kombiniert) sind NIfTIs unter `<gateway>/files/<hash>`, die Browser
 und MCP Apps ohne Login laden. Mit `fov` und `matrix` liefert `get_phantom_maps` die
 Karten auf dem geplanten Scan-Raster (Reslicing); das FOV wird dafür aus dem
-Scanner-Rahmen der Karten in den RAS+-Rahmen des Phantoms zurückgedreht. Der FOV-Planer
-zeigt so die Vorschau im FOV.
+Scanner-Rahmen der Karten in den RAS+-Rahmen des Phantoms zurückgedreht. Der NIfTI-Viewer
+mit `grid: "fov"` zeigt das Phantom so.
 
 `get_phantom_zip` liefert das Phantom selbst als bifti-`.zip` mit allen Geweben, auf
 seinem `reslice_to`-Raster, falls es eines hat (`bifti_get_phantom` mit `reslice: true`,
@@ -401,23 +414,21 @@ Kanalmittels; im NIfTI-Kopf als Fenster das 2./98. Perzentil, wo Gewebe ist (der
 nimmt sein eigenes, siehe oben). Das Ergebnis geht als NIfTI im
 Speicher (Scanner-Rahmen, wie die Karten) an den Viewer. Ein Gewebe-Klick braucht so
 keinen Gateway-Aufruf. Wo kein Worker startet (Sandbox), rechnet die Seite selbst.
-NIfTI-Viewer und visueller FOV-Planer nutzen das; die Vorschau auf dem FOV-Raster
-(FOV-Planer) lässt weiter das Gateway reslicen (`get_phantom_maps` mit `fov`).
+NIfTI-Viewer und visueller FOV-Planer nutzen das. Auf dem geplanten Scan-Raster
+(`grid: "fov"`) resliced weiter das Gateway (`get_phantom_maps` mit `fov`).
 
 Den bifti-Leser liefert das npm-Paket `@mrx-org/bifti` (Quelle: `typescript/` in
 bifti-phantoms).
 
 FOV-Planung sind zwei Tools: der **FOV-Planer** (`fov_planner`) mit Slidern für Position,
-Rotation, Größe und Matrix (eine Affine mit Raster) und oben, zum Aufklappen, der
-Phantom-Vorschau auf diesem Raster („Vorschau - Resampled“, der NIfTI-Viewer mit `grid: "fov"`); und der **visuelle
+Rotation, Größe und Matrix (eine Affine mit Raster) und der **visuelle
 FOV-Planer** (`fov_viewer`, `open_fov_viewer`), das Phantom mit der FOV-Box, breit im
 2×2-Raster oder einer Ebene. Beide nutzen denselben Viewer-Baustein wie der NIfTI-Viewer:
 den Viewer-Kern `VolumeViewer` (NiiVue, ein Volumen aus einer URL oder im Speicher,
 Ansicht, Histogramm mit Fensterung, FOV-Box). Über dem Bild wählt ein Dropdown die
 Ansicht: 2×2 (Standard) oder eine Ebene. Unter 480 px Breite ist 2×2 darin gesperrt und
 eine Ebene zu sehen (wird es wieder breit, kommt 2×2 zurück). Als Panel füllt die Ansicht
-die Höhe, NiiVue passt das Bild ein (kein Scrollen); aufgeklappt in einem anderen Tool
-(Phantom-Browser, FOV-Planer) ist sie quadratisch. NiiVue hält Drag-Events auf seinem
+die Höhe, NiiVue passt das Bild ein (kein Scrollen). NiiVue hält Drag-Events auf seinem
 Canvas an; damit ein Tab auch über dem Bild auf die Ablagezonen des Workspace fällt, lässt
 der Canvas den Zeiger durch, solange gezogen wird.
 
@@ -441,8 +452,7 @@ was sich gegenüber dem geladenen Stand geändert hat, als Merge Patch an `patch
 Editor und der Text bleibt. „Reload“ verwirft die Änderungen und lädt den aktuellen
 Zustand; hat sich die Session seit dem Laden geändert, zeigt er ein Warn-Icon.
 „Auto-reload“ zeigt immer den aktuellen Stand, schreibgeschützt; „Update“ und „Reload“
-sind dann aus (pro Ansicht, nicht im Zustand). Auf der Website öffnet „Zustand (JSON)“
-denselben Editor als Modal.
+sind dann aus (pro Ansicht, nicht im Zustand). Im Workspace ist er ein Panel.
 
 Die **Datei-Tools** zeigen die Dateien des Nutzers im Speicher (CAS) des Gateways.
 anyfield hält keine Dateien, die Bytes gehen direkt zwischen Browser und Gateway:
@@ -465,7 +475,7 @@ anyfield hält keine Dateien, die Bytes gehen direkt zwischen Browser und Gatewa
   im Modus `sequence` ihre Sequenz (Knopf gefüllt). Das Gateway löscht eine Datei einen Tag
   nach ihrer letzten Nutzung.
 - `file_manager` (`open_file_manager`): beides untereinander; ein Upload lädt die Liste
-  neu. Auf der Website hinter „Dateien“ in der Kopfzeile.
+  neu. Im Workspace ist er ein Panel.
 
 Ohne Login laufen die Datei-Tools als gemeinsamer `visitor` (siehe MRX-90).
 
@@ -565,13 +575,14 @@ gibt es zwei Caches für Daten des Gateways:
 Frische geht über `_meta`, die Tools selbst bleiben gleich: ein Ergebnis aus dem Cache
 trägt `anyfield/freshness` (`fetched_at`, `stale`), ein Aufruf mit `anyfield/refresh`
 geht am Server-Cache vorbei. Nach einer `stale` Antwort fragt der Client sofort mit
-`refresh` nach. Der Knopf „Aktualisieren“ (`RefreshButton`) in Sequenz-Browser,
-Phantom-Browser und Dateiliste zeigt das: grau und drehend, solange geladen wird,
+`refresh` nach. Der Knopf „Aktualisieren“ (`RefreshButton`) in Sequenz-Browser
+(Icon neben **Quellen** für Quellen und offene Dateien, beschriftet je Quelle für deren
+Dateien), Phantom-Browser und Dateiliste zeigt das: grau und drehend, solange geladen wird,
 im Tooltip der Stand; ein Klick lädt am Cache vorbei.
 
 Hängt ein Aufruf länger als 1,5 s, fragt der Client `get_server_status`: antwortet
 anyfield nicht, startet anyfield selbst, sonst sagt die Antwort, ob das Gateway startet
-(Container-Zahl von Modal, wartende Gateway-Aufrufe). Die Kopfzeile zeigt dann „anyfield
+(Container-Zahl von Modal, wartende Gateway-Aufrufe). Eine MCP-App zeigt dann „anyfield
 startet …“ bzw. „Gateway startet …“ (`ServerStatus.svelte`). Jede Seite und App fragt
 beim Öffnen einmal; das weckt ein schlafendes Gateway, bevor es gebraucht wird.
 
@@ -606,22 +617,8 @@ liest sie. Ohne Login (der geteilte `visitor`) speichert der Server nichts und s
 (`saved: false`, `warning`). Die Website hält die Einstellungen zusätzlich im Browser
 (`localStorage`), also auch ohne Login. Nicht gesetzt (`null`): Sprache des Chats bzw.
 Browsers, sonst Englisch; Hell/Dunkel des Chats bzw. Systems; Chat-Farben an. Umschalten:
-in der Leiste des Workspace (Sprache, Farbschema, Hell/Dunkel/Auto, Chat-Farben).
+im Tool `open_home` (Sprache, Farbschema, Hell/Dunkel/Auto, Chat-Farben).
 Frontend: `src/lib/settings.svelte.ts`. Nicht im Session-Zustand.
-
-**Eigenes Theme** (`theme: "custom"`, Feld `custom_theme`): ein eingebautes Theme als
-Basis (`base`), davon einzelne Werte geändert, `null` heißt wie die Basis. Pro Palette
-(primary … surface) eine Grundfarbe `#rrggbb`; ihre 11 Stufen (50–950) rechnet
-`src/lib/customtheme.ts` in OKLCH aus (die Grundfarbe ist die 500, Chroma nimmt zu den
-Enden ab, Textfarbe je Stufe nach Helligkeit). Dazu Schrift (Systemschriften, eine MCP App
-darf keine Webfonts laden), `text_scaling`, `spacing` (Skeletons `--spacing`: alle Paddings
-und Lücken skalieren mit, gut für eine dichte Oberfläche), Ecken, Rahmenbreite und der
-Schatten über allem, was schwebt (Utility `shadow-overlay` in `app.css`). Light und Dark
-teilen sich die Paletten, wie bei Skeleton. Gesetzt werden die Werte als CSS-Variablen
-inline auf `<html>`. Bearbeitet wird es im Theme-Editor (`open_theme_editor`, Panel
-`theme_editor`): live auf der ganzen Seite, gespeichert kurz nach der letzten Änderung,
-Download und Upload als `theme.json` (dieselbe Form; in einer MCP App lädt der Chat herunter,
-`downloadFile`). Backend: `settings.CustomTheme` prüft dieselben Grenzen.
 
 Rückfragen (Umbenennen, Löschen bestätigen) laufen über einen eigenen Dialog
 (`askConfirm`, `askText` in `src/lib/dialog.svelte.ts`, angezeigt von
@@ -668,6 +665,11 @@ v3 → v4: Im Layout heißt `phantom_preview` jetzt `nifti_viewer`. Der Schritt 
 Zustand und steht darum auch in `STATE_STEPS`: Die Knoten des Verlaufs (`n:…`, unveränderlich,
 über ihren Hash adressiert) werden nicht umgeschrieben, sondern beim Lesen migriert
 (`migrate_node_json`, Undo, Redo, `goto_state`).
+
+v5 → v6: `layout` entfällt aus dem Zustand. Die Anordnung liegt pro Nutzer und Session
+unter `w:<user>:<session>`. Alte Layouts im Zustand werden verworfen (danach gilt die
+Standard-Anordnung), weil sie keinem einzelnen Nutzer gehörten. Der Schritt steht auch
+in `STATE_STEPS`, damit Verlaufsknoten das Feld beim Lesen verlieren.
 
 Beim Start jedes Containers (`modal_app.web`) schreibt `migrate_modal_store` alle
 Sessions in Dict und Volume auf die aktuelle Version um. Ein Marker im Dict

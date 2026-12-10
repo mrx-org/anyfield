@@ -4,6 +4,7 @@ the same tools. Session management needs a login, the rest a session key."""
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated, Any
@@ -36,7 +37,7 @@ from . import fov as fov_ops
 from . import layout as layout_ops
 from . import settings as user_settings
 from .args import ExpectedRev, OptionalSessionKey, SessionKey, Vec3Arg
-from .auth import AuthProvider, make_login_on_demand
+from .auth import AuthProvider, current_user, make_login_on_demand
 from .cache import FreshnessMiddleware
 from .calllog import KV, CallLog, CallLogMiddleware, MemoryKV
 from .file_tools import UserFiles
@@ -54,18 +55,25 @@ FOV_APP_URI = "ui://anyfield/fov-planner.html"
 FOV_VIEWER_APP_URI = "ui://anyfield/fov-viewer.html"
 STATE_APP_URI = "ui://anyfield/state.html"
 WORKSPACE_APP_URI = "ui://anyfield/workspace.html"
+LAYOUT_NOT_SAVED = (
+    "Not saved: the workspace layout is kept only for a logged-in user (this call has no login)."
+)
 WORKSPACE_DESCRIPTION = (
     "Show anyfield's workspace: several tools in panels (tabs, side by side or one above "
     "the other) that the user arranges, adds and closes; e.g. to present a result with the "
-    "viewer and the planner side by side. The arrangement is the state field `layout` (null: "
-    'the default one): {"root": node}, a node is a split {"split": "row"|"column", '
-    '"children": [nodes], "sizes": [fractions]} or a stack of tabs {"tabs": [{"id"?, "tool", '
-    '"options"?}], "active": index}. Tools: '
+    "viewer and the planner side by side. The arrangement belongs to the logged-in user and "
+    "this session (`get_layout`, `set_layout`); it is not part of the session state, so undo "
+    "and goto_state do not move panels. Shape of `layout` (null: the default arrangement): "
+    '{"root": node}, a node is a split {"split": "row"|"column", "children": [nodes], '
+    '"sizes": [fractions]} or a stack of tabs {"tabs": [{"id"?, "tool", "options"?}], '
+    '"active": index}. {"root": null} is an empty workspace. Tools: '
     + ", ".join(layout_ops.TOOLS)
     + ' (their open_* tool without `open_`; options as there, e.g. file_list {"mode": '
-    '"sequence"}). Panel ids are given by the server if left out. With a session set it with '
-    'patch_state {"layout": ...}; without one the arrangement the user ends up with comes back '
-    "to the chat. In clients without MCP Apps this returns the state."
+    '"sequence"}). Panel ids are given by the server if left out. With a session, pass '
+    "`layout` to store it for the logged-in user and open the workspace (or call set_layout, "
+    "then open_workspace). Without a session the layout is only the starting view, returned "
+    "next to the state, and is not stored. Without a login nothing is stored (`saved: false`). "
+    "In clients without MCP Apps this returns the session or the state."
 )
 MAX_MATRIX = 1024
 # The page is checked on every load (it names the assets of the current build); the
@@ -121,7 +129,9 @@ def build(
             "phantom, view it, plan the field of view (FOV) and choose a sequence. Every UI tool works "
             "without a session (the user's choice comes back to the chat) or with a `session_key`: then the choice is "
             "stored in the session's state, a small JSON (`get_state`, `patch_state`), and the user "
-            "sees changes in the browser within a second, and vice versa. A session belongs to a project "
+            "sees changes in the browser within a second, and vice versa. The workspace arrangement "
+            "is separate (`get_layout`, `set_layout`): per logged-in user and per session, not in "
+            "the state, so undo does not move panels. A session belongs to a project "
             "and points into its history, a tree of states: every change is committed automatically "
             "(undo, redo, goto_state, get_history; create_session branches off). Managing projects "
             "(list/create/rename/delete) needs a login; all other tools only need the session key. "
@@ -166,11 +176,6 @@ def build(
         if new.view.property not in PROPERTY_KEYS:
             raise ToolError(f"Unknown property {new.view.property!r}. Known: {', '.join(PROPERTY_KEYS)}")
         new = await seq_tools.check(sequences, old, new)
-        if new.layout is not None and new.layout != old.layout:
-            try:
-                new = new.model_copy(update={"layout": layout_ops.normalize(new.layout)})
-            except layout_ops.LayoutError as e:
-                raise ToolError(str(e)) from e
         return new.model_copy(update={"fov": fov})
 
     async def change(
@@ -189,7 +194,7 @@ def build(
 
     # --- Projects and their sessions, the history -----------------------------
 
-    project_tools.register(mcp, projects, call_log, base_url=base_url, full=full)
+    project_tools.register(mcp, projects, call_log, base_url=base_url, full=full, app_html=html)
     history_tools.register(mcp, projects, full=full, opened=lambda key: opened(key), app_html=html)
 
     # --- Session state (session key only) ------------------------------------
@@ -208,8 +213,9 @@ def build(
         ] = None,
     ) -> dict[str, Any]:
         """A session: name, its project, revision, the state it is at (`head`) with the
-        state itself (phantom, view, fov, matrix, sequence, layout) and the link to
-        open it in the browser. With `at`: any state of the project's history."""
+        state itself (phantom, view, fov, matrix, sequence) and the link to
+        open it in the browser. The workspace arrangement is `get_layout`, not part of
+        the state. With `at`: any state of the project's history."""
         session = await load(session_key)
         if at is not None:
             node = await projects.node(session.project, at)
@@ -239,7 +245,12 @@ def build(
         expected_rev: ExpectedRev = None,
     ) -> dict[str, Any]:
         """Change several parts of a session's state at once (a new state in its history).
-        Returns the session."""
+        The workspace arrangement is not part of the state: `set_layout`. Returns the session."""
+        if "layout" in patch:
+            raise ToolError(
+                "The workspace arrangement is not part of the session state. "
+                "Set it with set_layout, or pass it to open_workspace."
+            )
         session = await change(
             session_key,
             lambda st: State.model_validate(merge_patch(st.model_dump(), patch)),
@@ -278,36 +289,83 @@ def build(
         app_html=html,
     )
 
+    # --- Workspace arrangement (per user and session, not in the state) -----
+
+    def parsed_layout(layout: dict[str, Any] | None) -> dict[str, Any] | None:
+        """`layout` normalized, or None for the default arrangement. LayoutError as ToolError."""
+        if layout is None:
+            return None
+        try:
+            return layout_ops.normalize(Layout.model_validate(layout)).model_dump()
+        except (layout_ops.LayoutError, ValidationError) as e:
+            raise ToolError(str(e)) from e
+
+    async def write_layout(session_key: str, layout: dict[str, Any] | None) -> dict[str, Any]:
+        """Store this user's layout for the session. Without a login: normalized, not stored."""
+        await load(session_key)
+        normalized = parsed_layout(layout)
+        user = current_user()
+        if user is None:
+            return {"saved": False, "warning": LAYOUT_NOT_SAVED, "layout": normalized}
+        await store.put_workspace(
+            user.id, session_key, None if normalized is None else json.dumps(normalized)
+        )
+        return {"saved": True, "layout": normalized}
+
+    @mcp.tool(annotations={"readOnlyHint": True})
+    async def get_layout(session_key: SessionKey) -> dict[str, Any]:
+        """This user's arrangement of the workspace for this session. Not part of the
+        session state: undo and goto_state do not change it. `layout` null: the default
+        arrangement; `{"root": null}`: an empty workspace. `saved` is false without a
+        login (then nothing is stored and `layout` is null)."""
+        await load(session_key)
+        user = current_user()
+        if user is None:
+            return {"saved": False, "layout": None}
+        raw = await store.get_workspace(user.id, session_key)
+        return {"saved": True, "layout": None if raw is None else json.loads(raw)}
+
+    @mcp.tool
+    async def set_layout(
+        session_key: SessionKey,
+        layout: Annotated[
+            dict[str, Any] | None,
+            Field(
+                description="The arrangement (the shape `open_workspace` describes), or null for "
+                'the default. {"root": null} is an empty workspace'
+            ),
+        ],
+    ) -> dict[str, Any]:
+        """Replace this user's workspace arrangement for this session and return it
+        normalized (panel ids filled in). Does not change the session or its history.
+        Only with a login: without one nothing is saved (`saved: false`, `warning`)."""
+        return await write_layout(session_key, layout)
+
     # --- Workspace: several tools in panels ---------------------------------
 
-    @mcp.tool(
-        app=AppConfig(resource_uri=WORKSPACE_APP_URI),
-        annotations={"readOnlyHint": True},
-        description=WORKSPACE_DESCRIPTION,
-    )
+    @mcp.tool(app=AppConfig(resource_uri=WORKSPACE_APP_URI), description=WORKSPACE_DESCRIPTION)
     async def open_workspace(
         session_key: OptionalSessionKey = None,
         layout: Annotated[
             dict[str, Any] | None,
             Field(
-                description="Without a session: the layout to start with (as the state field "
-                "`layout`). With a session leave it out: the session's layout is shown, change it "
-                "with patch_state"
+                description="Arrangement to show (shape in the tool description). With a session "
+                "it is stored for the logged-in user and the workspace opens on it; without one "
+                "it is only the starting view and is not stored. Leave it out for the stored or "
+                "the default arrangement"
             ),
         ] = None,
     ) -> dict[str, Any]:
         # Description: WORKSPACE_DESCRIPTION (it names the tools)
         if session_key is not None:
+            result = await opened(session_key)
             if layout is not None:
-                raise ToolError("With a session the workspace shows its layout: set it with patch_state.")
-            return await opened(session_key)
-        state = State()
-        if layout is not None:
-            try:
-                state.layout = layout_ops.normalize(Layout.model_validate(layout))
-            except (layout_ops.LayoutError, ValidationError) as e:
-                raise ToolError(str(e)) from e
-        return {"key": None, "state": state.model_dump()}
+                saved = await write_layout(session_key, layout)
+                result = {**result, "layout": saved["layout"], "saved": saved["saved"]}
+                if not saved["saved"]:
+                    result["warning"] = saved["warning"]
+            return result
+        return {"key": None, "state": State().model_dump(), "layout": parsed_layout(layout)}
 
     app_html(mcp, WORKSPACE_APP_URI, "Workspace", "workspace-app.html", base_url, static_dir)
 
@@ -418,7 +476,7 @@ def build(
         app_html=html,
     )
 
-    user_settings.register(mcp, store, opened=opened, app_html=html)
+    user_settings.register(mcp, store)
 
     @mcp.tool(annotations={"readOnlyHint": True})
     async def get_server_status() -> dict[str, Any]:

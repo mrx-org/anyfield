@@ -1,6 +1,7 @@
 """Where projects, their nodes and sessions live: entries `p:<id>` (project),
 `n:<project>:<hash>` (node), `s:<key>` (session), `o:<owner>` (the owner's project ids),
-`u:<user>` (the user's settings).
+`u:<user>` (the user's settings), `w:<user>:<session>` (that user's workspace layout
+for that session; not part of the session or its history).
 
 `MemoryStore` for tests and local runs. `ModalStore` on Modal: a Modal Dict as
 the fast store every container sees, plus a Volume as durable copy, because a
@@ -72,13 +73,19 @@ class Entries:
         await self._put(f"n:{project_id}:{h}", None)
 
     async def get_settings(self, user: str):
-        from .settings import UserSettings
+        from .settings import parse_settings
 
         raw = await self._get(f"u:{user}")
-        return None if raw is None else UserSettings.model_validate_json(raw)
+        return None if raw is None else parse_settings(raw)
 
     async def put_settings(self, user: str, settings) -> None:
         await self._put(f"u:{user}", settings.model_dump_json())
+
+    async def get_workspace(self, user: str, session_key: str) -> str | None:
+        return await self._get(f"w:{user}:{session_key}")
+
+    async def put_workspace(self, user: str, session_key: str, raw: str | None) -> None:
+        await self._put(f"w:{user}:{session_key}", raw)
 
     async def owned_by(self, owner: str) -> list[str]:
         """The ids of the owner's projects."""
@@ -101,6 +108,8 @@ class SessionStore(Protocol):
     async def delete_node(self, project_id: str, h: str) -> None: ...
     async def get_settings(self, user: str) -> Any: ...
     async def put_settings(self, user: str, settings: Any) -> None: ...
+    async def get_workspace(self, user: str, session_key: str) -> str | None: ...
+    async def put_workspace(self, user: str, session_key: str, raw: str | None) -> None: ...
     async def owned_by(self, owner: str) -> list[str]: ...
     async def set_owned_by(self, owner: str, ids: list[str]) -> None: ...
 

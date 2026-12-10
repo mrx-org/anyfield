@@ -77,7 +77,7 @@ async def test_the_feedback_app_and_panel(fb_client):
     assert (await call(fb_client, "open_feedback"))["key"] is None
     layout = {"root": {"tabs": [{"tool": "feedback"}], "active": 0}}
     r = await call(fb_client, "open_workspace", layout=layout)
-    assert r["state"]["layout"]["root"]["tabs"][0]["tool"] == "feedback"
+    assert r["layout"]["root"]["tabs"][0]["tool"] == "feedback"
 
 
 class FakeVolume:
