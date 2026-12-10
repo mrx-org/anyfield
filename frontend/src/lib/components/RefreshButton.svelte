@@ -2,13 +2,14 @@
   // Shows that what a tool lists comes from the cache and how old it is, and loads it
   // again on a click (past every cache). While it loads (also by itself, in the
   // background) it is greyed and turns, and can still be clicked. Bound to one or
-  // more resources (e.g. the sources and the files of the open source).
+  // more resources (e.g. the sources and the files of the open source). `icon`
+  // draws only the symbol; the label stays the accessible name.
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
   import { m } from "../../paraglide/messages.js";
   import { formatAge } from "../i18n.svelte";
   import type { Refreshable } from "../state/resource.svelte";
 
-  let { resources }: { resources: (Refreshable | null | undefined)[] } = $props();
+  let { resources, icon = false }: { resources: (Refreshable | null | undefined)[]; icon?: boolean } = $props();
 
   const shown = $derived(resources.filter((r): r is Refreshable => !!r));
   const refreshing = $derived(shown.some((r) => r.refreshing));
@@ -27,11 +28,12 @@
 
 <button
   type="button"
-  class="btn btn-sm preset-tonal shrink-0 text-xs {refreshing ? 'opacity-60' : ''} {error ? 'text-error-500' : ''}"
+  class="{icon ? 'btn-icon px-2' : ''} btn btn-sm preset-tonal shrink-0 text-xs {refreshing ? 'opacity-60' : ''} {error ? 'text-error-500' : ''}"
   {title}
+  aria-label={icon ? (refreshing ? m.cache_updating() : m.cache_refresh()) : undefined}
   aria-busy={refreshing}
   onclick={refresh}
 >
   <RefreshCw class="size-4 {refreshing ? 'animate-spin' : ''}" aria-hidden="true" />
-  {refreshing ? m.cache_updating() : m.cache_refresh()}
+  {#if !icon}{refreshing ? m.cache_updating() : m.cache_refresh()}{/if}
 </button>

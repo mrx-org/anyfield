@@ -1,13 +1,12 @@
-// The user's settings for the UI: language, colour theme (a built-in one or the
-// user's own, "custom": customtheme.ts), light/dark, and whether an MCP App takes the
-// chat's colours. With a login they are stored per user on the
-// server (get_user_settings, set_user_settings) and apply on the website and in every
-// MCP App; the website also keeps them in this browser (localStorage), so that they
-// stay without a login too. null: not set, the default applies (language: the chat's
-// or browser's; theme: cerberus; light/dark: the chat's or system's; chat colours: on).
+// The user's settings for the UI: language, one of Skeleton's colour themes,
+// light/dark, and whether an MCP App takes the chat's colours. With a login they
+// are stored per user on the server (get_user_settings, set_user_settings) and
+// apply on the website and in every MCP App; the website also keeps them in this
+// browser (localStorage), so that they stay without a login too. null: not set,
+// the default applies (language: the chat's or browser's; theme: cerberus;
+// light/dark: the chat's or system's; chat colours: on).
 import { m } from "../paraglide/messages.js";
 import type { AnyfieldClient } from "./client/anyfield";
-import { parseCustomTheme, themeVars, type CustomTheme } from "./customtheme";
 import { pickLocale, useLocale, type Locale } from "./i18n.svelte";
 import { setDark } from "./theme.svelte";
 import { toaster } from "./toast";
@@ -18,21 +17,18 @@ export const THEMES = [
   "sahara", "seafoam", "terminus", "vintage", "vox", "wintry",
 ] as const; // prettier-ignore
 export type ThemeName = (typeof THEMES)[number];
-/** The user's own theme (settings.custom_theme). */
-export const CUSTOM = "custom";
 export type Mode = "light" | "dark" | "auto";
 export const DEFAULT_THEME: ThemeName = "cerberus";
 
 export interface UserSettings {
   locale: Locale | null;
-  theme: ThemeName | typeof CUSTOM | null;
+  /** A built-in Skeleton theme. null: cerberus. */
+  theme: ThemeName | null;
   mode: Mode | null;
   chat_theme: boolean | null;
-  /** The theme "custom"; kept while another theme is chosen. */
-  custom_theme: CustomTheme | null;
 }
-const KEYS = ["locale", "theme", "mode", "chat_theme", "custom_theme"] as const;
-const EMPTY: UserSettings = { locale: null, theme: null, mode: null, chat_theme: null, custom_theme: null };
+const KEYS = ["locale", "theme", "mode", "chat_theme"] as const;
+const EMPTY: UserSettings = { locale: null, theme: null, mode: null, chat_theme: null };
 
 class Prefs {
   settings = $state<UserSettings>({ ...EMPTY });
@@ -55,30 +51,11 @@ export function applyPrefs() {
   useLocale(pickLocale(s.locale, prefs.host.locale));
   if (typeof document === "undefined") return;
   const html = document.documentElement;
-  const custom = s.theme === CUSTOM ? (s.custom_theme ?? { base: DEFAULT_THEME }) : null;
-  html.dataset.theme = custom ? custom.base : (s.theme ?? DEFAULT_THEME);
-  setVars(html, custom ? themeVars(custom) : {});
+  html.dataset.theme = s.theme ?? DEFAULT_THEME;
   const m = mode();
   const systemDark = typeof matchMedia !== "undefined" && matchMedia("(prefers-color-scheme: dark)").matches;
   setDark(m === "dark" || (m === "auto" && (prefs.host.dark ?? systemDark)));
   html.classList.toggle("chat-theme", chatTheme());
-}
-
-/** The custom theme's variables, inline on <html> (they win over the base theme's).
- * Only the ones set here are removed again: the chat's colours are there too. */
-let customVars: string[] = [];
-function setVars(html: HTMLElement, vars: Record<string, string>) {
-  for (const k of customVars) if (!(k in vars)) html.style.removeProperty(k);
-  for (const [k, v] of Object.entries(vars)) html.style.setProperty(k, v);
-  customVars = Object.keys(vars);
-}
-
-function cleanCustom(raw: unknown): CustomTheme | null {
-  try {
-    return raw == null ? null : parseCustomTheme(raw, THEMES);
-  } catch {
-    return null;
-  }
 }
 
 const STORAGE_KEY = "anyfield.settings";
@@ -102,13 +79,16 @@ function writeLocal(s: UserSettings) {
   }
 }
 
-const clean = (s: Partial<UserSettings>): UserSettings => ({
-  locale: s.locale ?? null,
-  theme: s.theme && (s.theme === CUSTOM || (THEMES as readonly string[]).includes(s.theme)) ? s.theme : null,
-  mode: s.mode ?? null,
-  chat_theme: s.chat_theme ?? null,
-  custom_theme: cleanCustom(s.custom_theme),
-});
+/** A retired custom theme (`theme: "custom"`) becomes the built-in theme it was based on. */
+const clean = (s: Partial<UserSettings> & { custom_theme?: { base?: string } | null }): UserSettings => {
+  const stored = s.theme === ("custom" as UserSettings["theme"]) ? s.custom_theme?.base : s.theme;
+  return {
+    locale: s.locale ?? null,
+    theme: stored && (THEMES as readonly string[]).includes(stored) ? (stored as ThemeName) : null,
+    mode: s.mode ?? null,
+    chat_theme: s.chat_theme ?? null,
+  };
+};
 
 /** Load the settings: from this browser (`local`), then the user's from the server
  * (they win where set). Applies them right away and again once the server answered. */
@@ -130,22 +110,6 @@ export async function loadPrefs(client: AnyfieldClient, local: boolean) {
   } catch {
     // no server settings: the local (or default) ones stay
   }
-}
-
-/** Choose a theme (a built-in one or CUSTOM). The first time custom is chosen, it
- * starts as the theme shown so far. */
-export function chooseTheme(name: string) {
-  if (name !== CUSTOM) return changePrefs({ theme: name as ThemeName });
-  const s = prefs.settings;
-  const base = s.theme && s.theme !== CUSTOM ? s.theme : DEFAULT_THEME;
-  return changePrefs({ theme: CUSTOM, ...(s.custom_theme ? {} : { custom_theme: { base } }) });
-}
-
-/** Show changed settings at once, without keeping them (yet): e.g. while a slider is
- * dragged; `changePrefs` keeps them. */
-export function previewPrefs(patch: Partial<UserSettings>) {
-  prefs.settings = clean({ ...prefs.settings, ...patch });
-  applyPrefs();
 }
 
 /** Change settings (null: back to the default): shown at once, kept in this browser

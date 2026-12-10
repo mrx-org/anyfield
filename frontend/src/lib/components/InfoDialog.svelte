@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The info dialog (the header's info button): acknowledgements, legal notice, terms
+  // The info dialog (the home tool's info button): acknowledgements, legal notice, terms
   // of use, privacy and the open-source licences. The text is Markdown in lib/info:
   // info.md written by hand, licenses.md generated (`pnpm licenses:md`). It stays
   // English (legal text, as in v3); only the button and the title are translated.

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_LAYOUT, fromDockview, layoutPatch, normalize, panelsOf, sameLayout, toDockview, withPanel } from "./layout";
-import { applyPatch, DEFAULT_STATE } from "./state/patch";
+import { DEFAULT_LAYOUT, ensureIds, fromDockview, normalize, panelsOf, sameLayout, toDockview, withPanel } from "./layout";
 import type { Layout } from "./types";
 
 const title = (t: string) => t;
@@ -56,13 +55,13 @@ describe("normalize", () => {
   });
 });
 
-describe("layoutPatch", () => {
-  it("replaces a split root by a stack", () => {
-    const withSplit = applyPatch(DEFAULT_STATE, { layout: layoutPatch(DEFAULT_LAYOUT) });
-    expect(withSplit.layout).toEqual(DEFAULT_LAYOUT);
-    const stack: Layout = { root: { tabs: [{ id: "x", tool: "session" }] } };
-    expect(applyPatch(withSplit, { layout: layoutPatch(stack) }).layout).toEqual(stack);
-    expect(applyPatch(withSplit, { layout: layoutPatch(null) }).layout).toBeNull();
+describe("ensureIds", () => {
+  it("fills in missing panel ids and keeps those already set", () => {
+    const layout = ensureIds({ root: { tabs: [{ id: "kept", tool: "fov_viewer" }, { id: "", tool: "fov_planner" }] } });
+    const ids = panelsOf(layout).map((p) => p.id);
+    expect(ids[0]).toBe("kept");
+    expect(ids[1]).toBeTruthy();
+    expect(new Set(ids).size).toBe(2);
   });
 });
 

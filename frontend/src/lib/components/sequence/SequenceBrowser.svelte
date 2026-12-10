@@ -12,9 +12,11 @@
   // listing) in a tooltip, a file its URL. Sources and files come
   // from the MRX gateway's sequence tools; a CAS .py/.ipynb picked without function
   // gets its function picked here; its docstring and parameters are the protocol
-  // tool's. "Sources" opens the sources as TOML text to edit. Sources and files show
-  // at once from the browser's cache; the update button next to "Sources" shows them
-  // loading in the background and loads them again on a click.
+  // tool's. The chosen sequence's name and origin sit in a panel; "Sources" to its
+  // right opens the sources as TOML text to edit. The icon button beside it reloads
+  // the sources and the open source's files. Each source tab reloads its own files
+  // from the button next to the search. Sources and files show at once from the
+  // browser's cache; a click loads them again past the cache.
   // Bound to a Selection: a session or local (MCP App without session, result back
   // to the chat).
   import { m } from "../../../paraglide/messages.js";
@@ -205,51 +207,19 @@
   const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 </script>
 
-<div class="flex h-full flex-col gap-3 overflow-y-auto p-3 text-sm text-text">
-  <section class="flex flex-col gap-2">
-    <h2 class="text-xs font-semibold uppercase tracking-wide text-muted">{m.seq_heading()}</h2>
-    {#if current}
-      <div class="flex min-w-0 flex-col">
-        <span class="truncate font-medium" title={sequenceLabel(current)}>{current.func ?? current.name}</span>
-        <span class="truncate text-xs text-muted" title={isCasSequence(current) ? current.sha256 : current.url}>
-          {sequenceSource(current)} · {current.name}
-        </span>
-      </div>
-    {:else if sel.state}
-      <span class="text-xs text-muted">{m.seq_none()}</span>
-    {/if}
-    {#if sel.error}<p class="text-xs text-error-500">{sel.error}</p>{/if}
-
-    {#if current && needsFunc}
-      <!-- A CAS file picked without function: pick it here -->
-      <div class="flex flex-col gap-1">
-        <span class="text-xs text-muted">{m.seq_pick_func()}</span>
-        {#if casFunctions}
-          <div class="flex flex-wrap gap-1">
-            {#each casFunctions.functions as fn (fn)}
-              <Tip>
-                <button type="button" class="btn btn-sm preset-outlined-surface-300-700 text-xs" onclick={() => pickCasFunc(fn)}
-                  >{fn}</button
-                >
-                {#snippet content()}{@render docTip(casFunctions?.docs?.[fn])}{/snippet}
-              </Tip>
-            {:else}
-              <span class="text-xs text-muted">{m.seq_no_functions()}</span>
-            {/each}
-          </div>
-        {:else if !funcsError}
-          <span class="text-xs text-muted">{m.seq_loading()}</span>
-        {/if}
-      </div>
-    {/if}
-    {#if funcsError}<p class="text-xs text-error-500">{funcsError}</p>{/if}
-  </section>
-
+<div class="flex h-full flex-col gap-2 overflow-y-auto p-3 text-sm text-text">
   <div class="flex items-center gap-2">
-    {#if sourcesError}<p class="min-w-0 flex-1 text-xs text-error-500">{sourcesError}</p>{/if}
-    {#if !sources && !sourcesError}<p class="min-w-0 flex-1 text-xs text-muted">{m.seq_loading_sources()}</p>{/if}
-    <span class="ml-auto"></span>
-    <RefreshButton resources={[sourcesRes, filesRes]} />
+    <div class="card min-w-0 flex-1 px-3 py-1.5">
+      {#if current}
+        <p class="truncate font-medium" title={sequenceLabel(current)}>{current.func ?? current.name}</p>
+        <p class="truncate text-xs text-muted" title={isCasSequence(current) ? current.sha256 : current.url}>
+          {sequenceSource(current)} · {current.name}
+        </p>
+      {:else if sel.state}
+        <p class="text-xs text-muted">{m.seq_none()}</p>
+      {/if}
+    </div>
+    <RefreshButton icon resources={[sourcesRes, filesRes]} />
     <button
       type="button"
       class="btn btn-sm preset-tonal shrink-0 text-xs"
@@ -260,6 +230,38 @@
       {m.seq_sources()}
     </button>
   </div>
+  {#if sel.error}<p class="text-xs text-error-500">{sel.error}</p>{/if}
+  {#if sourcesError}<p class="text-xs text-error-500">{sourcesError}</p>{/if}
+  {#if !sources && !sourcesError}<p class="text-xs text-muted">{m.seq_loading_sources()}</p>{/if}
+
+  {#if (current && needsFunc) || funcsError}
+    <section class="flex flex-col gap-2">
+      {#if current && needsFunc}
+        <!-- A CAS file picked without function: pick it here -->
+        <div class="flex flex-col gap-1">
+          <span class="text-xs text-muted">{m.seq_pick_func()}</span>
+          {#if casFunctions}
+            <div class="flex flex-wrap gap-1">
+              {#each casFunctions.functions as fn (fn)}
+                <Tip>
+                  <button type="button" class="btn btn-sm preset-outlined-surface-300-700 text-xs" onclick={() => pickCasFunc(fn)}
+                    >{fn}</button
+                  >
+                  {#snippet content()}{@render docTip(casFunctions?.docs?.[fn])}{/snippet}
+                </Tip>
+              {:else}
+                <span class="text-xs text-muted">{m.seq_no_functions()}</span>
+              {/each}
+            </div>
+          {:else if !funcsError}
+            <span class="text-xs text-muted">{m.seq_loading()}</span>
+          {/if}
+        </div>
+      {/if}
+      {#if funcsError}<p class="text-xs text-error-500">{funcsError}</p>{/if}
+    </section>
+  {/if}
+
   <SourcesEditor client={sel.client} bind:open={sourcesOpen} />
   <SequenceDetail client={sel.client} source={detail?.source ?? ""} node={detail?.node ?? null} onclose={() => (detail = null)} />
   <SequenceCode {sel} source={code?.source ?? ""} file={code?.file ?? null} onclose={() => (code = null)} />
@@ -279,7 +281,10 @@
           {#if tab === s.source}
             <section class="flex flex-col gap-1">
               <span class="truncate text-xs text-muted" title={s.origin}>{s.description ?? s.origin}</span>
-              <input class="input text-xs" type="search" placeholder={m.seq_search()} bind:value={query} />
+              <div class="flex items-center gap-2">
+                <input class="input min-w-0 flex-1 text-xs" type="search" placeholder={m.seq_search()} bind:value={query} />
+                <RefreshButton resources={[filesRes]} />
+              </div>
               {#if filesError}<p class="text-xs text-error-500">{filesError}</p>{/if}
               {#if tree}
                 {#if !tree.rootNode.children?.length}

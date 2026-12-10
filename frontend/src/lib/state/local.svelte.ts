@@ -9,6 +9,8 @@ export class LocalSelection implements Selection {
   error = $state<string | null>(null);
   readonly sessionKey = null;
   readonly rev = null;
+  /** Set by the website shell so a tool can open `/s/{key}` without leaving the page. */
+  navigate: ((key: string) => void) | null = null;
 
   constructor(
     readonly client: AnyfieldClient,

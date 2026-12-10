@@ -1,6 +1,6 @@
-"""Projects and their sessions as tools. Projects (list, create, rename, delete) need
-a login (auth.LOGIN_TOOLS); the sessions of a project only a session key. The logic
-is in projects.py."""
+"""Projects and their sessions as tools. Projects (list, open, create, rename, delete)
+need a login (auth.LOGIN_TOOLS); the sessions of a project only a session key. The
+logic is in projects.py."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from collections.abc import Awaitable, Callable
 from typing import Annotated, Any
 
 from fastmcp import FastMCP
+from fastmcp.apps.config import AppConfig
 from pydantic import Field
 
 from .args import SessionKey
@@ -17,6 +18,7 @@ from .models import Project, Session
 from .projects import Projects, project_summary, session_view
 
 ProjectId = Annotated[str, Field(description="Project id (list_projects)")]
+HOME_APP_URI = "ui://anyfield/home.html"
 
 
 def register(
@@ -26,6 +28,7 @@ def register(
     *,
     base_url: str,
     full: Callable[[Session], Awaitable[dict[str, Any]]],
+    app_html: Callable[[str, str, str], None],
 ) -> None:
     def summary(p: Project) -> dict[str, Any]:
         return project_summary(p, base_url)
@@ -62,6 +65,17 @@ def register(
         user = require_user()
         project = await projects.delete_owned(project_id, user.id, lambda p: call_log.delete(p.id))
         return f"Deleted project '{project.name}'."
+
+    @mcp.tool(app=AppConfig(resource_uri=HOME_APP_URI), annotations={"readOnlyHint": True})
+    async def open_home() -> dict[str, Any]:
+        """Show the logged-in user's home: their settings and their projects, each
+        with its sessions (most recently changed first). A project without a session
+        gets one (`default`). Returns that list (`projects`); each session's
+        `web_url` opens it."""
+        user = require_user()
+        return {"projects": [summary(p) for p in await projects.owned_projects(user.id)]}
+
+    app_html(HOME_APP_URI, "Home", "home-app.html")
 
     # --- Sessions of a project (session key only) -----------------------------
 

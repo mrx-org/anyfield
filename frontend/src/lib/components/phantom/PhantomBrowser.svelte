@@ -4,18 +4,12 @@
   // biftis (.zip); a phantom someone shared that is not among them does not show
   // there (see MRX-90).
   // Bound to a Selection: a session or local (MCP App without session, result back
-  // to the chat). The phantom preview folds out at the top; folded (the
-  // default) it is not rendered, so changing the phantom loads no maps here.
+  // to the chat).
   // Collections and the phantoms of the collections opened show at once from the
   // browser's cache; the update button shows them loading in the background and loads
   // them again on a click.
   import { m } from "../../../paraglide/messages.js";
-  import {
-    Collapsible,
-    Tabs,
-    TreeView,
-    createTreeViewCollection,
-  } from "@skeletonlabs/skeleton-svelte";
+  import { Tabs, TreeView, createTreeViewCollection } from "@skeletonlabs/skeleton-svelte";
   import { untrack } from "svelte";
   import { isCas, phantomPatch, phantomSource } from "../../phantom";
   import { DEFAULT_PHANTOM } from "../../state/patch";
@@ -25,9 +19,7 @@
   import FileList from "../files/FileList.svelte";
   import RefreshButton from "../RefreshButton.svelte";
   import ToolFrame from "../ToolFrame.svelte";
-  import NiftiViewer from "../viewer/NiftiViewer.svelte";
   import TissueMenu from "./TissueMenu.svelte";
-  import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
 
   let { sel }: { sel: Selection } = $props();
@@ -71,9 +63,6 @@
   const loadError = $derived(
     collectionsRes.data ? (Object.values(opened).find((r) => !r.data && r.error)?.error ?? null) : collectionsRes.error,
   );
-  /** Preview folded out: per view (device), not in the state. */
-  let previewOpen = $state(false);
-
   const phantom = $derived(sel.state?.phantom ?? null);
   // The phantom chosen: for `phantom: null` the default one
   const current = $derived(sel.state ? (phantom ?? DEFAULT_PHANTOM) : null);
@@ -183,33 +172,19 @@
 
 </script>
 
-<div class="flex h-full flex-col gap-3 overflow-y-auto p-3 text-sm text-text">
+<div class="flex h-full flex-col gap-2 overflow-y-auto p-3 text-sm text-text">
   {#if sel.state}
-    <Collapsible open={previewOpen} onOpenChange={(d) => (previewOpen = d.open)}>
-      <Collapsible.Trigger class="btn btn-sm preset-outlined-surface-300-700 w-full justify-start text-xs">
-        <ChevronRight class="size-4 transition-transform {previewOpen ? 'rotate-90' : ''}" aria-hidden="true" />
-        {m.common_preview()}
-      </Collapsible.Trigger>
-      <Collapsible.Content class="mt-2">
-        <!-- Only rendered while open: folded, the preview loads nothing -->
-        {#if previewOpen}<ToolFrame name="nifti_viewer"><NiftiViewer {sel} embedded /></ToolFrame>{/if}
-      </Collapsible.Content>
-    </Collapsible>
-  {/if}
-  <section class="flex flex-col gap-2">
-    <h2 class="text-xs font-semibold uppercase tracking-wide text-muted">{m.phantom_heading()}</h2>
-    {#if sel.state}
-      <div class="flex items-baseline gap-2">
-        <span class="truncate font-medium" title={current?.name}>
-          {current?.name.replace(/\.(json|zip)$/, "")}{#if !phantom}<span
-              class="ml-1 text-xs font-normal text-muted">({m.common_default()})</span>{/if}
-        </span>
+    <div class="flex items-center gap-2">
+      <div class="card min-w-0 flex-1 px-3 py-1.5">
+        <p class="truncate font-medium" title={current?.name}>
+          {current?.name.replace(/\.(json|zip)$/, "")}{#if !phantom}<span class="ml-1 text-xs font-normal text-muted">({m.common_default()})</span>{/if}
+        </p>
+        {#if current}<p class="truncate text-xs text-muted" title={currentCas?.sha256}>{phantomSource(current)}</p>{/if}
       </div>
-      {#if current}<span class="-mt-1 truncate text-xs text-muted" title={currentCas?.sha256}>{phantomSource(current)}</span>{/if}
-      <TissueMenu {sel} />
-    {/if}
-    {#if sel.error}<p class="text-xs text-error-500">{sel.error}</p>{/if}
-  </section>
+      <div class="w-2/5 min-w-0 max-w-44 shrink-0"><TissueMenu {sel} /></div>
+    </div>
+  {/if}
+  {#if sel.error}<p class="text-xs text-error-500">{sel.error}</p>{/if}
 
   <Tabs value={tab} onValueChange={(d) => (tab = d.value as "catalog" | "cas")}>
     <Tabs.List class="text-xs">
@@ -220,11 +195,11 @@
   <Tabs.Content value="catalog">
   <section class="flex flex-col gap-1">
     <div class="flex items-center gap-2">
-      {#if loadError}<p class="min-w-0 flex-1 text-xs text-error-500">{loadError}</p>{/if}
-      {#if !loaded && !loadError}<p class="min-w-0 flex-1 text-xs text-muted">{m.phantom_loading_catalog()}</p>{/if}
-      <span class="ml-auto"></span>
+      <input class="input min-w-0 flex-1 text-xs" type="search" placeholder={m.phantom_search()} aria-label={m.phantom_search()} disabled />
       <RefreshButton resources={[collectionsRes, ...Object.values(opened)]} />
     </div>
+    {#if loadError}<p class="text-xs text-error-500">{loadError}</p>{/if}
+    {#if !loaded && !loadError}<p class="text-xs text-muted">{m.phantom_loading_catalog()}</p>{/if}
     <TreeView
       collection={tree}
       expandedValue={expanded}

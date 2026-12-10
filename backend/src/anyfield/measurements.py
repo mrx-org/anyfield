@@ -168,7 +168,7 @@ def protocol_of(state: State, m: Measurement, settings: dict[str, Any] | None = 
 
 def with_protocol(current: State, protocol: dict[str, Any]) -> State:
     """`current` with a measurement's protocol (protocol_of) in place of its choices
-    and its active configuration; measurements, layout, view and saved configurations stay."""
+    and its active configuration; measurements, view and saved configurations stay."""
     picked = State.model_validate({k: protocol[k] for k in PROTOCOL_FIELDS})
     update: dict[str, Any] = {k: getattr(picked, k) for k in PROTOCOL_FIELDS}
     update["scanner"] = current.scanner.model_copy(

@@ -43,9 +43,8 @@ export type CasSequence = Choice<gen.CasSequence>;
 
 export type SequenceChoice = SourceSequence | CasSequence;
 
-/** A session's state: the user's choices only, no data. `phantom: null` is the default phantom.
- * `layout` in the frontend's form (the server gives every panel an id). */
-export type State = Omit<gen.State, "layout"> & { layout: Layout | null };
+/** A session's state: the user's choices only, no data. `phantom: null` is the default phantom. */
+export type State = gen.State;
 
 /** A session: a named pointer (`head`) into its project's history, with the state there. */
 export type Session = Omit<gen.SessionView, "state"> & { state: State };
@@ -173,7 +172,7 @@ export interface Split {
 
 export type LayoutNode = Split | Stack;
 
-/** The workspace (state field `layout`); `root` null or missing: empty. */
+/** The workspace arrangement (per user and session, not part of the state); `root` null or missing: empty. */
 export interface Layout {
   root?: LayoutNode | null;
 }
@@ -201,8 +200,6 @@ export type StatePatch = {
     /** Per parameter: its value, or null back to the default. */
     params?: Record<string, unknown> | null;
   } | null;
-  /** Merge patch: `layoutPatch` nulls the fields of the other kind of root node. */
-  layout?: { root?: Record<string, unknown> | null } | null;
   /** Merge patch: give `null` for the fields of another mode; a saved configuration
    * `null` deletes it (lib/measure.ts builds these). */
   scanner?: {

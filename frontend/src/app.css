@@ -37,7 +37,17 @@
 /* anyfield's own tokens, mapped onto the Skeleton theme (light/dark pairings),
    so a theme change restyles everything. Not inline: utilities use the variables,
    so an MCP App can point them at the chat's colours (below). */
+/* Dongle (Google Fonts, SIL OFL): the wordmark on the start page and in open_home. */
+@font-face {
+  font-family: Dongle;
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./assets/dongle/Dongle-Regular.woff2") format("woff2");
+}
+
 @theme {
+  --font-dongle: Dongle, ui-sans-serif, system-ui, sans-serif;
   --color-bg: var(--color-surface-50-950);
   --color-panel: var(--color-surface-100-900);
   --color-border: var(--color-surface-200-800);
@@ -46,8 +56,7 @@
   --color-accent: var(--color-primary-500);
 }
 
-/* Shadow of what floats above (dialogs, popups, toasts): Tailwind's shadow-overlay, a
-   variable so that a custom theme can change it (lib/customtheme.ts). */
+/* Shadow of what floats above (dialogs, popups, toasts). */
 :root {
   --shadow-overlay: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
 }

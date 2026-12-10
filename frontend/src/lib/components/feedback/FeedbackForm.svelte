@@ -1,27 +1,19 @@
 <script lang="ts">
-  // Feedback to the anyfield team (send_feedback): a text and an optional mood (five
-  // faces, from angry to laughing; a second click clears it). With a session the
-  // server adds a snapshot of it; without one the local state goes along as context.
-  // Ctrl/Cmd+Enter sends. Nothing can be read back: after sending, only a thank-you.
-  import Angry from "@lucide/svelte/icons/angry";
-  import Frown from "@lucide/svelte/icons/frown";
-  import Laugh from "@lucide/svelte/icons/laugh";
-  import Meh from "@lucide/svelte/icons/meh";
+  // Feedback to the anyfield team (send_feedback): a text and an optional mood (a
+  // rating, 1 bad to 5 great; clicking the current star clears it). With a session
+  // the server adds a snapshot of it; without one the local state goes along as
+  // context. Ctrl/Cmd+Enter sends. Nothing can be read back: after sending, only a thank-you.
   import Send from "@lucide/svelte/icons/send";
-  import Smile from "@lucide/svelte/icons/smile";
+  import { RatingGroup } from "@skeletonlabs/skeleton-svelte";
   import { m } from "../../../paraglide/messages.js";
   import type { Selection } from "../../state/selection";
   import { toaster } from "../../toast";
 
   let { sel, onsent }: { sel: Selection; onsent?: () => void } = $props();
 
-  const MOODS = [
-    { value: 1, icon: Angry, label: m.feedback_mood_1 },
-    { value: 2, icon: Frown, label: m.feedback_mood_2 },
-    { value: 3, icon: Meh, label: m.feedback_mood_3 },
-    { value: 4, icon: Smile, label: m.feedback_mood_4 },
-    { value: 5, icon: Laugh, label: m.feedback_mood_5 },
-  ];
+  const MOODS = [m.feedback_mood_1, m.feedback_mood_2, m.feedback_mood_3, m.feedback_mood_4, m.feedback_mood_5];
+  /** What a star says to assistive tech: the mood at that step. */
+  const moodLabel = (index: number) => MOODS[index - 1]?.() ?? String(index);
 
   let text = $state("");
   let mood = $state<number | null>(null);
@@ -67,21 +59,28 @@
         }
       }}
     ></textarea>
-    <div class="flex flex-wrap items-center gap-1">
-      <span class="mr-1 text-muted">{m.feedback_mood()}</span>
-      {#each MOODS as mo (mo.value)}
-        <button
-          type="button"
-          class="btn-icon btn-icon-sm {mood === mo.value ? 'preset-filled-primary-500' : 'hover:preset-tonal'}"
-          aria-label={mo.label()}
-          title={mo.label()}
-          aria-pressed={mood === mo.value}
-          onclick={() => (mood = mood === mo.value ? null : mo.value)}
-        >
-          <mo.icon class="size-5" aria-hidden="true" />
-        </button>
-      {/each}
-    </div>
+    <RatingGroup
+      count={5}
+      value={mood ?? -1}
+      onValueChange={(e) => (mood = e.value >= 1 ? e.value : null)}
+      translations={{ ratingValueText: moodLabel }}
+    >
+      <div class="flex flex-wrap items-center gap-2">
+        <RatingGroup.Label class="text-muted">{m.feedback_mood()}</RatingGroup.Label>
+        <RatingGroup.Control class="flex">
+          {#each [1, 2, 3, 4, 5] as n (n)}
+            <RatingGroup.Item
+              index={n}
+              class="cursor-pointer text-muted data-highlighted:text-warning-500"
+              onclick={() => {
+                if (mood === n) mood = null;
+              }}
+            />
+          {/each}
+        </RatingGroup.Control>
+      </div>
+      <RatingGroup.HiddenInput />
+    </RatingGroup>
     <p class="text-xs text-muted">{m.feedback_privacy()}</p>
     <button type="button" class="btn btn-sm preset-filled-primary-500 self-end" disabled={!text.trim() || sending} onclick={send}>
       <Send class="size-4" aria-hidden="true" />

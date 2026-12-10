@@ -1,5 +1,5 @@
 // The tools a workspace panel can show: name (its MCP tool without `open_`, as in
-// the state's `layout`), a label and a Lucide icon for the "add tool" buttons, and
+// the workspace layout), a label and a Lucide icon for the "add tool" menu, and
 // the component. The
 // backend's list is `layout.TOOLS`. The MCP Apps each import their own component
 // instead: importing this would put every tool (and NiiVue) into every app.
@@ -18,7 +18,6 @@ import Magnet from "@lucide/svelte/icons/magnet";
 import MessageSquareHeart from "@lucide/svelte/icons/message-square-heart";
 import ScrollText from "@lucide/svelte/icons/scroll-text";
 import Settings from "@lucide/svelte/icons/settings";
-import SwatchBook from "@lucide/svelte/icons/swatch-book";
 import Upload from "@lucide/svelte/icons/upload";
 import FeedbackForm from "./components/feedback/FeedbackForm.svelte";
 import FileList from "./components/files/FileList.svelte";
@@ -34,7 +33,6 @@ import Scanner from "./components/scanner/Scanner.svelte";
 import ScannerConfig from "./components/scanner/ScannerConfig.svelte";
 import SequenceBrowser from "./components/sequence/SequenceBrowser.svelte";
 import SessionEditor from "./components/session/SessionEditor.svelte";
-import ThemeEditor from "./components/theme/ThemeEditor.svelte";
 import NiftiViewer from "./components/viewer/NiftiViewer.svelte";
 import { m } from "../paraglide/messages.js";
 import type { Selection } from "./state/selection";
@@ -72,5 +70,4 @@ export const TOOLS: Record<string, ToolDef> = {
   state: tool(m.tool_state, Braces, SessionEditor, true),
   log_viewer: tool(m.tool_log_viewer, ScrollText, LogViewer, true),
   feedback: tool(m.tool_feedback, MessageSquareHeart, FeedbackForm),
-  theme_editor: tool(m.tool_theme_editor, SwatchBook, ThemeEditor),
 };
