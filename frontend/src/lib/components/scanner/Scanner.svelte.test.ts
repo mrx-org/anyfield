@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { tick } from "svelte";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { m } from "../../../paraglide/messages.js";
 import type { AnyfieldClient } from "../../client/anyfield";
+import { toaster } from "../../toast";
 import { LocalSelection } from "../../state/local.svelte";
 import { DEFAULT_STATE } from "../../state/patch";
 import { SessionStore } from "../../state/session.svelte";
@@ -88,7 +89,10 @@ async function until(assert: () => void) {
 
 const runButton = () => screen.getByRole("button", { name: m.scanner_run() }) as HTMLButtonElement;
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 describe("Scanner list", () => {
   it("shows the online line when nothing has been measured", async () => {
@@ -162,10 +166,27 @@ describe("Scanner list", () => {
     await tick();
     expect(rows()).toEqual(["Simulation", "online"]);
 
+    const toast = vi.spyOn(toaster, "error");
     run.reject(new Error("nope"));
-    await until(() => expect(screen.getByText("nope")).toBeTruthy());
+    await until(() => expect(toast).toHaveBeenCalledWith({ title: m.scanner_run_failed(), description: "nope" }));
+    expect(screen.queryByText("nope")).toBeNull();
     expect(rows()).toEqual(["online"]);
     expect(runButton().disabled).toBe(false);
+  });
+
+  it("toasts the error of a measurement started here once, not in its box", async () => {
+    const failed = measurement({ id: "m1", config: "Simulation", status: "failed", error: "boom" });
+    const sel = new LocalSelection(
+      client({ runMeasurement: async () => ({ measurement: failed }) as MeasurementResult }),
+      structuredClone(DEFAULT_STATE),
+    );
+    const toast = vi.spyOn(toaster, "error");
+    render(Scanner, { sel });
+    await fireEvent.click(runButton());
+    await until(() => expect(rows()).toEqual(["online", "Simulation"]));
+    expect(toast).toHaveBeenCalledWith({ title: m.scanner_measurement_failed({ name: "Simulation" }), description: "boom" });
+    expect(toast).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("boom")).toBeNull();
   });
 
   it("shows cancelling until the server confirms", async () => {

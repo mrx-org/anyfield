@@ -12,7 +12,9 @@
   // raw signal .npy, image .nii.gz). With a session the measurements are those in its state; without
   // one those this app started, and the chat's context learns about them. Where the
   // scan job of a running scanner measurement is (queued, measuring, ...) comes with
-  // each poll (`progress`, not in the state) and shows next to its badge.
+  // each poll (`progress`, not in the state) and shows next to its badge. Errors and
+  // warnings are toasts, not in the boxes: a measurement's once, when it ends here
+  // (afterwards in its badge's tooltip).
   import { m } from "../../../paraglide/messages.js";
   import ArrowDown from "@lucide/svelte/icons/arrow-down";
   import Download from "@lucide/svelte/icons/download";
@@ -85,7 +87,6 @@
   const above = $derived(pending && !(pendingId && serverList.some((x) => x.id === pendingId)) ? pending : null);
   const running = $derived(list.some((x) => x.status === "running"));
   let starting = $state(false);
-  let error = $state<string | null>(null);
   let busy = $state<string | null>(null);
   const chat = $derived(!!sel.client.transport.openLink);
   let told = "";
@@ -110,8 +111,11 @@
     }
   }
 
+  const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+  const fail = (title: string, e: unknown) => toaster.error({ title, description: message(e) });
+
   onMount(() => {
-    if (!key) poll().catch((e) => (error = e instanceof Error ? e.message : String(e)));
+    if (!key) poll().catch((e) => fail(m.scanner_list_failed(), e));
   });
 
   // While one runs (activity.poll starts untracked and pauses while the page sleeps)
@@ -129,17 +133,15 @@
     });
   });
 
-  const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
   async function run() {
     const current = scanner;
     if (starting || !current || !sel.state) return;
     starting = true;
-    error = null;
     pendingId = null;
     pending = { config: current.config.name, mode: current.config.mode, started_at: Date.now() / 1000 };
     try {
       const r = await sel.client.runMeasurement(key, key ? undefined : ($state.snapshot(sel.state) as State));
+      watched.add(r.measurement.id);
       if (r.progress) progress = { ...progress, [r.measurement.id]: r.progress };
       if (key) await sel.refresh?.();
       else {
@@ -148,7 +150,7 @@
       }
       pendingId = r.measurement.id;
     } catch (e) {
-      error = message(e);
+      fail(m.scanner_run_failed(), e);
       pending = null;
       pendingId = null;
     } finally {
@@ -206,7 +208,7 @@
     try {
       await sel.client.transport.openLink?.(f.url);
     } catch (e) {
-      error = message(e);
+      fail(m.scanner_download_failed(), e);
     }
   }
 
@@ -215,7 +217,7 @@
   function showReco(f: FileRef) {
     const patch = sel.state ? recentPatch(sel.state, { url: f.url, title: f.file_name }) : null;
     if (patch) sel.patch(patch);
-    sel.client.openTool?.(RECO_TOOL, { url: f.url, title: f.file_name }).catch((e) => (error = message(e)));
+    sel.client.openTool?.(RECO_TOOL, { url: f.url, title: f.file_name }).catch((e) => fail(m.scanner_open_failed(), e));
   }
 
   // A measurement seen running here that is done shows its image. Not in an MCP App:
@@ -229,8 +231,31 @@
     }
   });
 
+  // A measurement started or seen running here tells its error and warnings once it
+  // ends, as toasts
+  const watched = new Set<string>();
+  $effect(() => {
+    for (const x of list) {
+      if (x.status === "running") watched.add(x.id);
+      else if (watched.delete(x.id)) untrack(() => tell(x));
+    }
+  });
+
+  function tell(x: Measurement) {
+    if (x.error) toaster.error({ title: m.scanner_measurement_failed({ name: x.config }), description: x.error });
+    if (x.warnings.length)
+      toaster.warning({ title: m.scanner_measurement_warnings({ name: x.config }), description: x.warnings.join("; ") });
+  }
+
+  /** A badge's tooltip: where the scan job is, or the error and warnings. */
+  function badgeTitle(x: Measurement, job: JobProgress | undefined): string | undefined {
+    if (job) return `${m.scanner_job()}: ${jobLabel(job.status)}${job.message ? ` (${job.message})` : ""}`;
+    const text = [x.error, ...x.warnings].filter(Boolean).join("\n");
+    return text || undefined;
+  }
+
   function configure() {
-    sel.client.openTool?.("scanner_config").catch((e) => (error = message(e)));
+    sel.client.openTool?.("scanner_config").catch((e) => fail(m.scanner_open_failed(), e));
   }
 </script>
 
@@ -272,7 +297,6 @@
         </button>
       {/if}
     </div>
-    {#if error}<p class="text-xs break-words text-error-500">{error}</p>{/if}
     {#if sel.error}<p class="text-xs text-error-500">{sel.error}</p>{/if}
 
     <section class="flex flex-col gap-2" aria-label={m.scanner_measurements()}>
@@ -306,16 +330,12 @@
             {/if}
             <span
               class="badge {BADGE[status]} shrink-0 gap-1 text-xs"
-              title={job ? `${m.scanner_job()}: ${jobLabel(job.status)}${job.message ? ` (${job.message})` : ""}` : undefined}
+              title={badgeTitle(x, job)}
             >
               {#if status === "running" || status === "cancelling"}<LoaderCircle class="size-3 animate-spin" aria-hidden="true" />{/if}
               {statusLabel(status)}
             </span>
           </div>
-          {#if x.error}<p class="text-xs break-words text-error-500">{x.error}</p>{/if}
-          {#if x.warnings.length}
-            <p class="text-xs break-words text-warning-500">{m.scanner_warnings()}: {x.warnings.join("; ")}</p>
-          {/if}
           <div class="flex flex-wrap items-center gap-1">
             {#if x.status === "running"}
               <button
