@@ -96,7 +96,7 @@
   "files_col_type": "Type",
   "files_col_size": "Taille",
   "files_col_uploaded": "Téléversé",
-  "files_search": "Rechercher (nom, type)",
+  "files_search": "Rechercher dans tous les dossiers (nom)",
   "files_mode": "Mode",
   "files_mode_all": "Tous les fichiers",
   "files_mode_bifti": "BIfTIs",

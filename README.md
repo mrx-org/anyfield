@@ -130,7 +130,7 @@ Der Text ist Markdown und bleibt englisch (Rechtstext, wie in v3):
 | Projekte (Login) | `list_projects`, `create_project`, `rename_project`, `delete_project` |
 | Sessions, Verlauf | `list_sessions`, `create_session` (abzweigen), `rename_session`, `delete_session`, `get_history`, `undo`, `redo`, `goto_state`, `open_history` |
 | Zustand | `get_state` (`at`: ein früherer Zustand), `patch_state` (JSON Merge Patch), `open_state` (JSON-Editor) |
-| Dateien | `list_user_files`, `list_user_folder`, `edit_user_files`, `create_file_upload_url`, `open_file_upload`, `open_file_list`, `open_file_manager` |
+| Dateien | `list_user_files`, `edit_user_files`, `create_file_upload_url`, `open_file_upload`, `open_file_list`, `open_file_manager` |
 | FOV-Planer | `set_fov`, `move_fov`, `rotate_fov`, `open_fov_planner`, `open_fov_viewer` |
 | Phantom (BIfTI) | `list_phantom_collections`, `list_phantoms`, `list_phantom_tissues`, `select_phantom`, `set_phantom_property`, `get_phantom_maps`, `get_phantom_zip`, `open_phantom_browser`, `open_nifti_viewer` |
 | Einstellungen | `get_user_settings`, `set_user_settings` (pro Nutzer, siehe unten), `open_theme_editor` (auch Workspace-Panel `theme_editor`) |
@@ -192,7 +192,7 @@ zeigt unter `/s/{key}` den Workspace der Session (siehe unten).
 Der Phantom-Browser hat zwei Reiter: **Katalog** (bifti-Registry) und **CAS**, die
 Dateiliste (`file_list`, siehe Datei-Tools) fest im Modus BIfTI, ohne Download; ein Klick
 wählt das Phantom. Ein geteiltes CAS-Phantom, das nicht in den eigenen Dateien liegt,
-steht dort nicht (MRX-90). Die KI findet BIfTIs mit `list_user_files(mode="bifti")`. Ob ein Zip ein
+steht dort nicht (MRX-90). Die KI findet BIfTIs mit `list_user_files(recursive=true, mode="bifti")`. Ob ein Zip ein
 Phantom ist, zeigt sich erst beim Laden der Karten. Wer was listen darf, regelt das Gateway.
 
 `sequence` ist die gewählte Sequenz, `null` für keine: entweder aus einer **Quelle**
@@ -448,13 +448,15 @@ anyfield hält keine Dateien, die Bytes gehen direkt zwischen Browser und Gatewa
 
 - `file_upload` (`open_file_upload`): Dateien in eine Box ziehen oder anklicken. Der
   Browser holt je Datei eine kurzlebige Upload-URL (`create_file_upload_url`, beim
-  Gateway `create_upload_url`) und lädt per POST dorthin hoch (CORS des Gateways
+  Gateway `files_upload_url`) und lädt per POST dorthin hoch (CORS des Gateways
   erlaubt kein PUT), mit Fortschritt. Danach Name und Hash; im Chat erfährt auch das
   Modell davon.
 - `file_list` (`open_file_list`): die Ordner des Nutzers beim Gateway (`files_list`,
   siehe unten) als Tabelle, nach jeder Spalte sortierbar, schmal horizontal scrollbar.
-  Oben ein Pfad zurück bis „Alle Ordner“; die Suche findet Dateien in allen Ordnern
-  (`list_user_files`). Erste Spalte lädt herunter
+  Oben ein Pfad zurück bis „Alle Ordner“. Die Suche fragt das Gateway nach Name oder
+  Pfad in allen Ordnern (`list_user_files` mit `recursive` und `query`, sobald das
+  Tippen pausiert); eine Datei an zwei Orten steht zweimal da. `list_user_files` gibt
+  wie das Gateway Seiten zurück (`next_cursor`), die Liste lädt alle. Erste Spalte lädt herunter
   (`<gateway>/files/<hash>`, ohne Login: der Hash ist die Berechtigung; im Chat über
   `openLink`, das iframe darf nicht selbst herunterladen). Ein Dropdown neben der Suche
   zeigt alle Dateien, nur BIfTIs (`.zip`) oder nur Sequenzdateien (`.seq`, `.py`,

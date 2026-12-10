@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fileLine, folderRoot, filterFiles, formatSize, formatTime, sortFiles } from "./files";
+import { fileLine, folderRoot, formatSize, formatTime, sortFiles } from "./files";
 import { useLocale } from "./i18n.svelte";
 import type { UserFile } from "./types";
 
@@ -42,11 +42,6 @@ describe("files", () => {
     expect(sortFiles(files, "uploaded_at", false).map((x) => x.name)).toEqual(["a", "c", "b"]);
   });
 
-  it("filters by name and type", () => {
-    const files = [f("brain.zip", 1, null, "application/zip"), f("gre.seq", 1, null, "text/plain")];
-    expect(filterFiles(files, "ZIP").map((x) => x.name)).toEqual(["brain.zip"]);
-    expect(filterFiles(files, " ")).toHaveLength(2);
-  });
 });
 
 describe("folderRoot", () => {

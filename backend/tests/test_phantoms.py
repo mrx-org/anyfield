@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 from fastmcp import Client
 from fastmcp.exceptions import ToolError
-from gateway_files import files_list
+from gateway_files import files_info, files_list
 
 from anyfield.file_tools import UserFiles
 from anyfield.models import Fov
@@ -104,6 +104,8 @@ class FakeGateway:
             return TREE
         if tool == "files_list":
             return files_list(FILES["result"], arguments)
+        if tool == "files_info":
+            return files_info(FILES["result"], arguments)
         if tool == "bifti_list_tissues":
             return {"file_name": "x.json", "tissues": ["CSF", "GM", "WM"]}
         if tool == "bifti_get_property_maps":
@@ -356,9 +358,12 @@ async def test_nifti_viewer_with_session_shows_the_session(client):
 
 
 async def test_cas_phantoms_are_the_zips_of_the_callers_files(gateway):
-    phantoms = await UserFiles(gateway, "https://gw.test").list(mode="bifti")
-    # Only zips, each hash once, newest first
-    assert [(p["sha256"], p["name"]) for p in phantoms] == [(CAS_ZIP, "mine.zip"), (OLD_ZIP, "old.zip")]
+    listed = await UserFiles(gateway, "https://gw.test").list("tmp", mode="bifti")
+    # Only zips (the gateway filters by `type`), each place of a file once
+    assert sorted((p["sha256"], p["name"]) for p in listed["files"]) == sorted(
+        [(CAS_ZIP, "mine.zip"), (CAS_ZIP, "mine-again.zip"), (OLD_ZIP, "old.zip")]
+    )
+    assert gateway.calls[-1][1]["type"] == "zip"
 
 
 async def test_select_a_cas_phantom_in_a_session(client, gateway):

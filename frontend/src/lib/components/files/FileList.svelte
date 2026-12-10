@@ -30,7 +30,7 @@
   import Trash from "@lucide/svelte/icons/trash";
   import { askConfirm, askText } from "../../dialog.svelte";
   import { toaster } from "../../toast";
-  import { FILE_MODES, filterFiles, folderRoot, formatSize, formatTime, sortFiles, type FileMode, type SortKey } from "../../files";
+  import { FILE_MODES, folderRoot, formatSize, formatTime, sortFiles, type FileMode, type SortKey } from "../../files";
   import { isCas, phantomPatch } from "../../phantom";
   import { untrack } from "svelte";
   import { casSequence, isCasSequence, sequencePatch } from "../../sequence";
@@ -73,18 +73,27 @@
   ];
   const columns = $derived(fixedMode === "bifti" ? ALL_COLUMNS.filter((c) => c.key !== "type") : ALL_COLUMNS);
 
-  /** The list of the mode (set in an effect: a resource starts loading). */
-  let filesRes = $state<Resource<UserFile[]> | null>(null);
-  /** The open folder (set in an effect, as `filesRes`). */
+  /** The search across every folder (set in an effect: a resource starts loading). */
+  let searchRes = $state<Resource<FolderListing> | null>(null);
+  /** The open folder (set in an effect, as `searchRes`). */
   let folderRes = $state<Resource<FolderListing> | null>(null);
   let folder = $state(untrack(() => startFolder));
   let query = $state("");
-  /** Searching: the files of every folder; else the open folder's. */
-  const searching = $derived(!!query.trim());
+  /** What the server searches for: the query once typing pauses. */
+  let searched = $state("");
+  $effect(() => {
+    const q = query.trim();
+    const timer = setTimeout(() => (searched = q), q ? 300 : 0);
+    return () => clearTimeout(timer);
+  });
+  /** Searching: the files of every folder that match; else the open folder's. */
+  const searching = $derived(!!searched);
   const listing = $derived(folderRes?.data ?? null);
-  const files = $derived(searching ? (filesRes?.data ?? null) : (listing?.files ?? null));
-  const folders = $derived(searching ? [] : [...(listing?.folders ?? [])].sort((a, b) => a.name.localeCompare(b.name)));
-  const current = $derived(searching ? filesRes : folderRes);
+  const files = $derived(searching ? (searchRes?.data?.files ?? null) : (listing?.files ?? null));
+  const folders = $derived(
+    [...((searching ? searchRes?.data?.folders : listing?.folders) ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
+  );
+  const current = $derived(searching ? searchRes : folderRes);
   let downloadError = $state<string | null>(null);
   const error = $derived(downloadError ?? (current && !current.data ? current.error : null));
   /** Names of folders seen (a project's folder is named by its id). */
@@ -129,15 +138,15 @@
   let sortKey = $state<SortKey>("uploaded_at");
   let ascending = $state(false);
 
-  const shown = $derived(sortFiles(filterFiles(files ?? [], query), sortKey, ascending));
+  const shown = $derived(sortFiles(files ?? [], sortKey, ascending));
   const chat = $derived(!!sel.client.transport.openLink);
 
   // The lists of the mode (filtered by the server)
   $effect(() => {
-    filesRes = sel.client.userFiles(mode);
+    searchRes = searched ? sel.client.userFiles("", mode, { query: searched }) : null;
   });
   $effect(() => {
-    folderRes = sel.client.userFolder(folder, mode);
+    folderRes = sel.client.userFiles(folder, mode);
   });
 
   // After an upload
@@ -146,7 +155,7 @@
   });
 
   function reloadAll() {
-    void filesRes?.refresh(true);
+    void searchRes?.refresh(true);
     void folderRes?.refresh(true);
   }
 
@@ -159,7 +168,7 @@
 
   function open(path: string) {
     folder = path;
-    query = "";
+    query = searched = "";
   }
 
   /** Runs an action of `edit_user_files`, then loads the lists again; errors as a notice. */
@@ -331,7 +340,7 @@
     </div>
     {#if !shown.length && !folders.length}
       <p class="p-2 text-xs text-muted">
-        {query ? m.files_no_match() : mode === "bifti" ? m.files_no_biftis() : m.files_no_sequences()}
+        {searched ? m.files_no_match() : mode === "bifti" ? m.files_no_biftis() : m.files_no_sequences()}
       </p>
     {/if}
   {:else if current?.refreshing}

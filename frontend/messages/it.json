@@ -96,7 +96,7 @@
   "files_col_type": "Tipo",
   "files_col_size": "Dimensione",
   "files_col_uploaded": "Caricato",
-  "files_search": "Cerca (nome, tipo)",
+  "files_search": "Cerca in tutte le cartelle (nome)",
   "files_mode": "Modalità",
   "files_mode_all": "Tutti i file",
   "files_mode_bifti": "BIfTI",

@@ -114,7 +114,7 @@ export interface SequenceParams {
   params: SequenceParam[];
 }
 
-/** A file of the user in the gateway's storage (`list_user_files`, `list_user_folder`). */
+/** A file of the user in the gateway's storage (`list_user_files`). */
 export interface UserFile {
   sha256: string;
   name: string;
@@ -133,17 +133,19 @@ export interface UserFile {
   expires?: string | null;
 }
 
-/** A folder of the user (`list_user_folder`); a project's `name` is the project's. */
+/** A folder of the user (`list_user_files`); a project's `name` is the project's. */
 export interface UserFolder {
   path: string;
   name: string;
 }
 
-/** One folder: its subfolders and its files (`list_user_folder`). */
+/** One folder: its subfolders and its files (`list_user_files`), with `recursive`
+ * everything below it. `next_cursor`: the next page, null on the last. */
 export interface FolderListing {
   folder: string;
   folders: UserFolder[];
   files: UserFile[];
+  next_cursor?: string | null;
 }
 
 /** What `edit_user_files` does. */

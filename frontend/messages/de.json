@@ -96,7 +96,7 @@
   "files_col_type": "Typ",
   "files_col_size": "Größe",
   "files_col_uploaded": "Hochgeladen",
-  "files_search": "Suchen (Name, Typ)",
+  "files_search": "In allen Ordnern suchen (Name)",
   "files_mode": "Modus",
   "files_mode_all": "Alle Dateien",
   "files_mode_bifti": "BIfTIs",

@@ -1,7 +1,7 @@
 import pytest
 from fastmcp import Client
 from fastmcp.exceptions import ToolError
-from gateway_files import files_list
+from gateway_files import files_info, files_list
 
 from anyfield.file_tools import UserFiles
 from anyfield.project_files import ProjectFiles, hashes_of
@@ -23,7 +23,7 @@ FILES = [
         "uploaded_at": "2026-11-20T10:00:00+00:00",
     },
     {"name": "b.seq", "type": "text/plain", "hash": S, "size": 5, "uploaded_at": "2026-11-22T10:00:00+00:00"},
-    # The same zip kept in my_files, older: the flat list shows that one
+    # The same zip kept in my_files, under a name of its own
     {
         "name": "brain.zip",
         "hash": Z,
@@ -41,10 +41,12 @@ class FakeGateway:
         self.calls.append((name, args))
         if name == "files_list":
             return files_list(FILES, args)
-        if name == "create_upload_url":
+        if name == "files_info":
+            return files_info(FILES, args)
+        if name == "files_upload_url":
             return {"url": f"{GATEWAY}/upload/tok/", "expires_in": 600}
         if name == "files_move":
-            return {"moved": [f"{args['to']}/{i.rsplit('/', 1)[-1]}" for i in args["items"]]}
+            return {"moved": len(args["items"])}
         if name in ("files_delete", "files_rename", "files_make_folder", "files_copy"):
             return {"ok": name}
         if name == "files_link_project":
@@ -53,9 +55,13 @@ class FakeGateway:
                 raise ToolError(
                     f"MRX gateway, files_link_project: Not in the CAS (any more): {', '.join(missing)} - x"
                 )
-            return {"project": f"projects/{args['project']}", "files": len(args["files"])}
+            return {
+                "path": f"projects/{args['project']}",
+                "name": args["project"],
+                "files": len(args["files"]),
+            }
         if name == "files_remove_project":
-            return {"project": f"projects/{args['project']}", "returned_to_tmp": 0}
+            return {"returned": 0}
         raise AssertionError(name)
 
 
@@ -67,36 +73,35 @@ async def test_file_tools():
     gw = FakeGateway()
     mcp = build(MemoryStore(), "https://anyfield.test", files=UserFiles(gw, GATEWAY))
     async with Client(mcp) as c:
-        files = (await call(c, "list_user_files"))["result"]
-        # Newest first, one row per hash: the copy in my_files rather than tmp's
-        assert [(f["sha256"], f["name"], f["folder"]) for f in files] == [
-            (S, "b.seq", "tmp"),
-            (Z, "brain.zip", "my_files/phantoms"),
-        ]
-        assert files[0]["url"] == f"{GATEWAY}/files/{S}"
-        biftis = (await call(c, "list_user_files", mode="bifti"))["result"]
-        assert [f["sha256"] for f in biftis] == [Z]
-        assert gw.calls[-1] == ("files_list", {"folder": "", "recursive": True})
-
-        top = await call(c, "list_user_folder")
+        top = await call(c, "list_user_files")
         assert [f["path"] for f in top["folders"]] == ["my_files", "projects", "tmp"] and top["files"] == []
-        tmp = await call(c, "list_user_folder", folder="tmp", mode="sequence")
+        assert top["next_cursor"] is None
+        tmp = await call(c, "list_user_files", folder="tmp", mode="sequence")
         assert [f["path"] for f in tmp["files"]] == [f"tmp/{S}"]
-        mine = await call(c, "list_user_folder", folder="my_files")
+        assert gw.calls[-1] == (
+            "files_list",
+            {"folder": "tmp", "recursive": False, "limit": 200, "type": "seq,py,ipynb"},
+        )
+        assert tmp["files"][0]["url"] == f"{GATEWAY}/files/{S}"
+        mine = await call(c, "list_user_files", folder="my_files")
         assert [f["path"] for f in mine["folders"]] == ["my_files/phantoms"]
 
+        # Searching: the top, recursive, with a query; every place of a file
+        found = await call(c, "list_user_files", recursive=True, query="zip", mode="bifti")
+        assert sorted(f["name"] for f in found["files"]) == ["a.zip", "brain.zip"]
+
         moved = await call(c, "edit_user_files", action="move", items=[f"tmp/{S}"], to="my_files")
-        assert moved == {"moved": [f"my_files/{S}"]}
+        assert moved == {"moved": 1}
         await call(c, "edit_user_files", action="rename", items=["my_files/phantoms"], name="Phantoms")
         assert gw.calls[-1] == ("files_rename", {"item": "my_files/phantoms", "name": "Phantoms"})
         await call(c, "edit_user_files", action="make_folder", items=["my_files/new"])
-        assert gw.calls[-1] == ("files_make_folder", {"path": "my_files/new"})
+        assert gw.calls[-1] == ("files_make_folder", {"folder": "my_files/new"})
         with pytest.raises(ToolError, match="needs `to`"):
             await call(c, "edit_user_files", action="copy", items=[f"tmp/{S}"])
 
         up = await call(c, "create_file_upload_url", file_name="my x.zip")
         assert up == {"url": f"{GATEWAY}/upload/tok/my%20x.zip", "expires_in": 600}
-        assert gw.calls[-1] == ("create_upload_url", {})
+        assert gw.calls[-1] == ("files_upload_url", {})
 
         tools = {t.name: t for t in await c.list_tools()}
         resources = {str(r.uri) for r in await c.list_resources()}
@@ -107,11 +112,16 @@ async def test_file_tools():
         ]:
             assert tools[tool].meta["ui"]["resourceUri"] == f"ui://anyfield/{app}.html"
             assert f"ui://anyfield/{app}.html" in resources
-        assert len((await call(c, "open_file_manager"))["files"]) == 2
+        manager = await call(c, "open_file_manager")
+        assert [f["path"] for f in manager["folders"]] == ["my_files", "projects", "tmp"]
 
-        r = await call(c, "open_file_list", mode="bifti", download=False, folder="my_files")
+        # The name of a file the caller has, for a phantom or sequence without one
+        assert await UserFiles(gw, GATEWAY).name_of(S) == "b.seq"
+        assert await UserFiles(gw, GATEWAY).name_of("f" * 64) is None
+
+        r = await call(c, "open_file_list", mode="bifti", download=False, folder="my_files/phantoms")
         assert [f["name"] for f in r["files"]] == ["brain.zip"] and r["key"] is None
-        assert r["folder"] == "my_files"
+        assert r["folder"] == "my_files/phantoms"
 
 
 async def test_file_list_with_a_session(as_user):
@@ -121,7 +131,7 @@ async def test_file_list_with_a_session(as_user):
         key = (await call(c, "create_project"))["key"]
         r = await call(c, "open_file_list", session_key=key, mode="bifti")
         # The session for the app (a click makes a bifti its phantom), and the files
-        assert r["key"] == key and "state" in r and len(r["files"]) == 1
+        assert r["key"] == key and "state" in r and r["folder"] == ""
 
 
 def test_hashes_of_a_state():

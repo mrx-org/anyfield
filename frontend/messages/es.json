@@ -96,7 +96,7 @@
   "files_col_type": "Tipo",
   "files_col_size": "Tamaño",
   "files_col_uploaded": "Subido",
-  "files_search": "Buscar (nombre, tipo)",
+  "files_search": "Buscar en todas las carpetas (nombre)",
   "files_mode": "Modo",
   "files_mode_all": "Todos los archivos",
   "files_mode_bifti": "BIfTIs",

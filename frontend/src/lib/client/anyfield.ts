@@ -1,9 +1,9 @@
 import { phantomArgs, phantomKey } from "../phantom";
 import { isCasSequence, sequenceArgs } from "../sequence";
 import type { FileMode } from "../files";
-import type { AppliedProtocol, CasSequenceFunctions, FileAction, FolderListing, MeasurementList, MeasurementResult, State, FovChange, History, LogEntry, LogEvent, PhantomChoice, PhantomCollection, PhantomMaps, PhantomTree, PhantomZip, ProjectSummary, ScanGrid, SequenceChoice, SequenceCode, SequenceFile, SequenceParams, SequenceSource, Session, SessionLog, SessionLogQuery, StatePatch, UserFile, Vec3 } from "../types";
+import type { AppliedProtocol, CasSequenceFunctions, FileAction, FolderListing, MeasurementList, MeasurementResult, State, FovChange, History, LogEntry, LogEvent, PhantomChoice, PhantomCollection, PhantomMaps, PhantomTree, PhantomZip, ProjectSummary, ScanGrid, SequenceChoice, SequenceCode, SequenceFile, SequenceParams, SequenceSource, Session, SessionLog, SessionLogQuery, StatePatch, Vec3 } from "../types";
 import type { UserSettings } from "../settings.svelte";
-import { DAY, MINUTE, Resource, type Loaded, type Policy } from "../state/resource.svelte";
+import { DAY, Resource, type Loaded, type Policy } from "../state/resource.svelte";
 import { ServerStatus, type StatusAnswer } from "../state/status.svelte";
 import { browserCache, type CacheStore } from "./cache";
 import type { Transport } from "./transport";
@@ -19,7 +19,6 @@ const CATALOG: Policy = { maxAge: DAY, persist: true };
 /** Pinned to a commit or a hash: never loaded again by itself. */
 const PINNED: Policy = { maxAge: Infinity, persist: true };
 /** The user's files: they change with an upload (which reloads them). */
-const FILES: Policy = { maxAge: 5 * MINUTE, persist: true };
 /** The user's own data that changes anytime: shown at once, loaded again on every open. */
 const USER_LIVE: Policy = { maxAge: 0, persist: true };
 /** Only for this page (the maps' URLs point into the gateway's CAS, which evicts). */
@@ -27,6 +26,8 @@ const PAGE: Policy = { maxAge: Infinity, persist: false };
 
 const FRESHNESS = "anyfield/freshness";
 const REFRESH = "anyfield/refresh";
+/** Files per page of `list_user_files` (the gateway's most). */
+const PAGE_SIZE = 1000;
 /** Cache keys of what belongs to the user (dropped on logout). */
 const USER = "u:";
 
@@ -176,14 +177,25 @@ export class AnyfieldClient {
     this.call<AppliedProtocol>("apply_measurement_protocol", { measurement_id: id, ...(key ? { session_key: key } : {}) });
 
   // The user's files in the gateway's storage
-  /** Every file in every folder, once each; `mode` bifti: only the phantoms. */
-  userFiles = (mode: FileMode = "all") =>
-    this.resource<UserFile[]>("list_user_files", { mode }, FILES, { key: `${USER}list_user_files:${mode}` });
-  /** One folder (`""`: the top, with tmp, my_files and projects). */
-  userFolder = (folder: string, mode: FileMode = "all") =>
-    this.resource<FolderListing>("list_user_folder", { folder, mode }, USER_LIVE, {
-      key: `${USER}list_user_folder:${mode}:${folder}`,
+  /** A folder of the user's files (`""`: the top, with tmp, my_files and projects),
+   * every page of it; `recursive` with a `query` searches everything below it. */
+  userFiles = (folder: string, mode: FileMode = "all", search?: { query: string }) => {
+    const args = { folder, mode, ...(search ? { recursive: true, query: search.query } : {}) };
+    return this.resource<FolderListing>("list_user_files", args, USER_LIVE, {
+      key: `${USER}list_user_files:${JSON.stringify(args)}`,
+      load: async (refresh) => {
+        const first = await this.fetch<FolderListing>("list_user_files", { ...args, limit: PAGE_SIZE }, refresh);
+        const all = { ...first.value, files: [...first.value.files] };
+        // The pages after the first: a folder rarely has that many files
+        for (let cursor = first.value.next_cursor; cursor; ) {
+          const next = await this.call<FolderListing>("list_user_files", { ...args, limit: PAGE_SIZE, cursor });
+          all.files.push(...next.files);
+          cursor = next.next_cursor;
+        }
+        return { ...first, value: { ...all, next_cursor: null } };
+      },
     });
+  };
   /** Sort the user's files (see `FileAction`); the gateway refuses what a folder does
    * not allow, with a message that says why. */
   editUserFiles = (action: FileAction, items: string[], to?: string, name?: string) =>

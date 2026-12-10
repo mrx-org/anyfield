@@ -4,7 +4,7 @@ sequence, selection of a source sequence or a CAS file, the sequence browser app
 import pytest
 from fastmcp import Client
 from fastmcp.exceptions import ToolError
-from gateway_files import files_list
+from gateway_files import files_info, files_list
 
 from anyfield.file_tools import UserFiles
 from anyfield.sequences import SequenceCatalog
@@ -14,6 +14,12 @@ from anyfield.store import MemoryStore
 SEQ = "d" * 64
 PY = "e" * 64
 TWO = "c" * 64
+USER_FILES = [
+    {"name": "my.seq", "hash": SEQ, "uploaded_at": "2026-11-02"},
+    {"name": "mine.py", "hash": PY, "uploaded_at": "2026-11-01"},
+    {"name": "two.ipynb", "hash": TWO, "uploaded_at": "2026-11-01"},
+    {"name": "x.zip", "hash": "f" * 64, "uploaded_at": "2026-11-03"},
+]
 GRE_URL = "https://raw.githubusercontent.com/pulseq/pypulseq/abc/examples/scripts/write_gre.py"
 
 SOURCES = [
@@ -65,15 +71,9 @@ class FakeGateway:
     async def __call__(self, tool, arguments):
         self.calls.append((tool, arguments))
         if tool == "files_list":
-            return files_list(
-                [
-                    {"name": "my.seq", "hash": SEQ, "uploaded_at": "2026-11-02"},
-                    {"name": "mine.py", "hash": PY, "uploaded_at": "2026-11-01"},
-                    {"name": "two.ipynb", "hash": TWO, "uploaded_at": "2026-11-01"},
-                    {"name": "x.zip", "hash": "f" * 64, "uploaded_at": "2026-11-03"},
-                ],
-                arguments,
-            )
+            return files_list(USER_FILES, arguments)
+        if tool == "files_info":
+            return files_info(USER_FILES, arguments)
         if tool == "seq_list_sources":
             return {"result": SOURCES}
         if tool == "seq_get_default_sources":
@@ -334,8 +334,8 @@ async def test_without_gateway(as_user):
 
 
 async def test_sequence_files_of_the_user(client):
-    files = await call(client, "list_user_files", mode="sequence")
-    assert [f["name"] for f in files] == ["my.seq", "mine.py", "two.ipynb"]
+    listed = await call(client, "list_user_files", folder="tmp", mode="sequence")
+    assert sorted(f["name"] for f in listed["files"]) == ["mine.py", "my.seq", "two.ipynb"]
 
 
 async def test_sequence_browser_is_an_app(client):

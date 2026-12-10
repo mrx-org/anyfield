@@ -3,10 +3,10 @@ tool of its own (three UI tools: upload, list, both as file manager). anyfield k
 no files; the bytes go straight between the browser and the gateway:
 
 - upload: `create_file_upload_url` hands out the gateway's short-lived upload URL
-  (`create_upload_url`, with the file name appended), the browser PUTs the file
+  (`files_upload_url`, with the file name appended), the browser PUTs the file
   there and gets its sha256 back; the gateway puts it into the user's `tmp`;
-- list: the gateway's `files_list`, one folder at a time (`list_user_folder`) or
-  every file at once (`list_user_files`);
+- list and search: the gateway's `files_list` (`list_user_files`): one folder, or
+  everything below it, filtered and in pages;
 - sort: the gateway's `files_move`, `files_copy`, `files_delete`, `files_rename`,
   `files_make_folder` (`edit_user_files`);
 - download: `<gateway>/files/<sha256>`, no login needed (the hash is the permission).
@@ -43,6 +43,9 @@ FolderArg = Annotated[
     str,
     Field(description="`tmp`, `my_files[/…]` or `projects[/<id>]`; empty for the top (the three folders)"),
 ]
+# The gateway's `type` filter per mode
+MODE_TYPES: dict[str, str] = {"bifti": "zip", "sequence": "seq,py,ipynb"}
+LIMIT = 200
 EditAction = Literal["move", "copy", "delete", "rename", "make_folder"]
 
 UPLOAD_APP_URI = "ui://anyfield/file-upload.html"
@@ -57,28 +60,6 @@ EDIT_TOOLS: dict[str, str] = {
     "rename": "files_rename",
     "make_folder": "files_make_folder",
 }
-# Which copy of a file the flat list shows, when it is in several folders
-ROOT_ORDER = {"my_files": 0, "projects": 1, "tmp": 2}
-
-
-def is_bifti(f: dict[str, Any]) -> bool:
-    """A bifti phantom as far as a listing can tell: a .zip (as `CasFiles`)."""
-    return str(f.get("name", "")).lower().endswith(".zip") or "zip" in str(f.get("type") or "")
-
-
-SEQUENCE_EXTENSIONS = (".seq", ".py", ".ipynb")
-
-
-def is_sequence(f: dict[str, Any]) -> bool:
-    """A sequence file as far as its name tells: .seq, .py or .ipynb."""
-    return str(f.get("name", "")).lower().endswith(SEQUENCE_EXTENSIONS)
-
-
-FILTERS = {"bifti": is_bifti, "sequence": is_sequence}
-
-
-def _root(f: dict[str, Any]) -> str:
-    return str(f.get("folder") or "").split("/", 1)[0]
 
 
 class UserFiles:
@@ -107,37 +88,49 @@ class UserFiles:
             "expires": f.get("expires"),
         }
 
-    async def folder(self, folder: str = "", mode: FileMode = "all") -> dict[str, Any]:
-        """One folder: `{folder, folders: [{path, name}], files}`, the files newest
-        first; `mode` keeps only the bifti phantoms or the sequence files."""
-        listed = await self._need()("files_list", {"folder": folder})
+    async def list(
+        self,
+        folder: str = "",
+        recursive: bool = False,
+        query: str | None = None,
+        mode: FileMode = "all",
+        limit: int = LIMIT,
+        cursor: str | None = None,
+    ) -> dict[str, Any]:
+        """A folder (the top by default) from the gateway's `files_list`: `{folder,
+        folders: [{path, name}], files, next_cursor}`, with `recursive` everything
+        below it; `query` and `mode` filter, in pages of `limit`."""
+        args: dict[str, Any] = {"folder": folder, "recursive": recursive, "limit": limit}
+        if query:
+            args["query"] = query
+        if mode in MODE_TYPES:
+            args["type"] = MODE_TYPES[mode]
+        if cursor:
+            args["cursor"] = cursor
+        listed = await self._need()("files_list", args)
         if not isinstance(listed, dict):
             raise ToolError("The MRX gateway returned no folder.")
-        keep = FILTERS.get(mode)
-        files = [self._file(f) for f in listed.get("files") or []]
-        files = [f for f in files if keep(f)] if keep else files
         return {
             "folder": str(listed.get("folder", folder)),
             "folders": [
                 {"path": str(d.get("path", "")), "name": str(d.get("name", ""))}
                 for d in listed.get("folders") or []
             ],
-            "files": sorted(files, key=lambda f: f["uploaded_at"] or "", reverse=True),
+            "files": [self._file(f) for f in listed.get("files") or []],
+            "next_cursor": listed.get("next_cursor"),
         }
 
-    async def list(self, mode: FileMode = "all") -> list[dict[str, Any]]:
-        """Every file in every folder, once per hash (from my_files before a project
-        before tmp), newest first; `mode` as in `folder`."""
-        listed = await self._need()("files_list", {"folder": "", "recursive": True})
-        files = [self._file(f) for f in (listed or {}).get("files") or []]
-        best: dict[str, dict[str, Any]] = {}
-        for f in sorted(files, key=lambda f: f["uploaded_at"] or "", reverse=True):
-            old = best.get(f["sha256"])
-            if f["sha256"] and (old is None or ROOT_ORDER.get(_root(f), 3) < ROOT_ORDER.get(_root(old), 3)):
-                best[f["sha256"]] = f
-        keep = FILTERS.get(mode)
-        result = [f for f in best.values() if keep(f)] if keep else list(best.values())
-        return sorted(result, key=lambda f: f["uploaded_at"] or "", reverse=True)
+    async def name_of(self, sha256: str) -> str | None:
+        """The name the caller gave a file (its first place, `files_info`); `None`
+        if it is in none of their folders."""
+        try:
+            info = await self._need()("files_info", {"item": sha256})
+        except ToolError:
+            return None
+        found = info.get("files") if isinstance(info, dict) else None
+        if not found:
+            return None
+        return str(found[0].get("name") or "") or None
 
     async def edit(
         self, action: EditAction, items: list[str], to: str | None = None, name: str | None = None
@@ -158,12 +151,12 @@ class UserFiles:
         else:
             if len(items) != 1:
                 raise ToolError("make_folder needs one item: the folder to create.")
-            args = {"path": items[0]}
+            args = {"folder": items[0]}
         return await self._need()(tool, args)
 
     async def upload_url(self, file_name: str) -> dict[str, Any]:
         # The gateway's URL names no file: the last path segment does
-        r = await self._need()("create_upload_url", {})
+        r = await self._need()("files_upload_url", {})
         if not isinstance(r, dict) or "url" not in r:
             raise ToolError("The MRX gateway returned no upload URL.")
         url = r["url"].rstrip("/") + "/" + quote(file_name, safe="")
@@ -184,25 +177,30 @@ def register(
     from .server import app_html
 
     @mcp.tool(annotations={"readOnlyHint": True})
-    async def list_user_files(mode: ModeArg = None) -> list[dict[str, Any]]:
-        """Every file in the caller's folders in the MRX gateway, once each, newest
-        first: `sha256` (pass it to tools), `name`, `type`, `size` (bytes),
-        `uploaded_at`, `url` to download it, `folder` and `path` (for
-        edit_user_files). Files in `tmp` (uploads, tool results) go a day after their
-        last use (`expires`), those in `my_files` and in projects stay.
-        `mode='bifti'` for the phantoms (pass one to select_phantom as `sha256`),
-        `mode='sequence'` for sequence files (select_sequence `sha256`). One folder
-        with its subfolders: list_user_folder."""
-        return await files.list(mode or "all")
-
-    @mcp.tool(annotations={"readOnlyHint": True})
-    async def list_user_folder(folder: FolderArg = "", mode: ModeArg = None) -> dict[str, Any]:
-        """One of the caller's folders: `folders` ({path, name}) and `files` (as in
-        list_user_files). The top has three: `tmp` (uploads and tool results, gone a
-        day after their last use unless moved to my_files), `my_files` (the user's
-        own, in folders of their own) and `projects` (one per anyfield project, with
-        the files it uses; kept by anyfield)."""
-        return await files.folder(folder, mode or "all")
+    async def list_user_files(
+        folder: FolderArg = "",
+        recursive: Annotated[
+            bool, Field(description="Everything below the folder, not only its children")
+        ] = False,
+        query: Annotated[
+            str | None,
+            Field(description="Only what has this in its name or path (a sha256: every place of it)"),
+        ] = None,
+        mode: ModeArg = None,
+        limit: Annotated[int, Field(description="Files per page", ge=1, le=1000)] = LIMIT,
+        cursor: Annotated[str | None, Field(description="`next_cursor` of the page before")] = None,
+    ) -> dict[str, Any]:
+        """The caller's files in the MRX gateway, by folder: `folders` ({path, name})
+        and `files` ({sha256 - pass it to tools, name, type, size, uploaded_at, url to
+        download it, folder, path - for edit_user_files, source, expires}). The top has
+        three: `tmp` (uploads and tool results, gone a day after their last use unless
+        moved to my_files), `my_files` (the user's own, in folders of their own) and
+        `projects` (one per anyfield project, with the files it uses; kept by
+        anyfield). To search, list the top `recursive` with a `query`; a file in two
+        places is listed twice. `mode='bifti'` for the phantoms (pass one to
+        select_phantom as `sha256`), `mode='sequence'` for sequence files
+        (select_sequence `sha256`). In pages: `next_cursor` is null on the last."""
+        return await files.list(folder, recursive, query, mode or "all", limit, cursor)
 
     @mcp.tool
     async def edit_user_files(
@@ -262,23 +260,23 @@ def register(
         ] = None,
     ) -> dict[str, Any]:
         """Show the user's files by folder (tmp, my_files, projects; see
-        list_user_folder) as a sortable table (name, type, size, uploaded) with
+        list_user_files) as a sortable table (name, type, size, uploaded) with
         download buttons; the search finds files in every folder. Clicking a name:
         without a session it sends `"name": <sha256>` to the chat; with a session it
         depends on the mode - in 'bifti' mode it makes the file the session's phantom,
         in 'sequence' mode its sequence, in 'all' mode nothing.
-        E.g. mode='bifti' to let the user pick one of their phantoms. Returns every
-        file (as list_user_files; with a session the session too)."""
-        listed = await files.list(mode=mode or "all")
-        return {**await opened(session_key), "files": listed, **({"folder": folder} if folder else {})}
+        E.g. mode='bifti' to let the user pick one of their phantoms. Returns the
+        folder it opens (as list_user_files; with a session the session too)."""
+        listed = await files.list(folder or "", mode=mode or "all")
+        return {**await opened(session_key), **listed}
 
     @mcp.tool(app=AppConfig(resource_uri=MANAGER_APP_URI), annotations={"readOnlyHint": True})
     async def open_file_manager() -> dict[str, Any]:
         """Show the file manager: the file upload above the file list (see
         open_file_upload and open_file_list), where the user also keeps files (moves
         them from tmp to my_files), sorts them into folders, renames and deletes them.
-        Returns the files too."""
-        return {**await opened(None), "files": await files.list()}
+        Returns the top folder too."""
+        return {**await opened(None), **await files.list()}
 
     app_html(mcp, UPLOAD_APP_URI, "File upload", "file-upload-app.html", base_url, static_dir)
     app_html(mcp, LIST_APP_URI, "File list", "file-list-app.html", base_url, static_dir)
