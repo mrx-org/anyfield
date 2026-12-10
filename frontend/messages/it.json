@@ -317,6 +317,7 @@
   "scanner_coming_later": "Vista della sequenza: in arrivo",
   "scanner_download_seq": "Scarica sequenza (.seq)",
   "scanner_download_py": "Scarica protocollo (.py)",
+  "scanner_download_npy": "Scarica il segnale grezzo (.npy)",
   "scanner_download_nii": "Scarica immagine (.nii.gz)",
   "scanner_show_reco": "Mostra immagine",
   "scanner_warnings": "Avvisi",

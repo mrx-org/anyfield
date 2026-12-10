@@ -317,6 +317,7 @@
   "scanner_coming_later": "Sequenzansicht: kommt später",
   "scanner_download_seq": "Sequenz herunterladen (.seq)",
   "scanner_download_py": "Protokoll herunterladen (.py)",
+  "scanner_download_npy": "Rohsignal herunterladen (.npy)",
   "scanner_download_nii": "Bild herunterladen (.nii.gz)",
   "scanner_show_reco": "Bild anzeigen",
   "scanner_warnings": "Warnungen",

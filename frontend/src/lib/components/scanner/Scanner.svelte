@@ -9,7 +9,7 @@
   // session's poll then shows it).
   // Per measurement: cancel while it runs, take its protocol over (a new change of the
   // current state), the sequence view (later) and the downloads (.seq, protocol .py,
-  // image .nii.gz). With a session the measurements are those in its state; without
+  // raw signal .npy, image .nii.gz). With a session the measurements are those in its state; without
   // one those this app started, and the chat's context learns about them. Where the
   // scan job of a running scanner measurement is (queued, measuring, ...) comes with
   // each poll (`progress`, not in the state) and shows next to its badge.
@@ -59,9 +59,10 @@
   const DOWNLOAD_LABEL: Record<DownloadKind, () => string> = {
     seq: m.scanner_download_seq,
     py: m.scanner_download_py,
+    npy: m.scanner_download_npy,
     nii: m.scanner_download_nii,
   };
-  const DOWNLOAD_EXT: Record<DownloadKind, string> = { seq: ".seq", py: ".py", nii: ".nii.gz" };
+  const DOWNLOAD_EXT: Record<DownloadKind, string> = { seq: ".seq", py: ".py", npy: ".npy", nii: ".nii.gz" };
 
   const key = $derived(sel.sessionKey);
   const scanner = $derived(sel.state?.scanner ?? null);

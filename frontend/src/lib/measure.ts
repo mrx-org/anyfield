@@ -111,14 +111,16 @@ export function protocolPatch(state: State, protocol: MeasuredProtocol): StatePa
   return diffPatch(from, to) as StatePatch;
 }
 
-export type DownloadKind = "seq" | "py" | "nii";
+export type DownloadKind = "seq" | "py" | "npy" | "nii";
 
 /** What of a measurement can be downloaded, in this order: the sequence (.seq), its
- * protocol (.py) and the image's magnitude (.nii.gz). Only what is there. */
+ * protocol (.py), the raw signal (.npy) and the image's magnitude (.nii.gz). Only what
+ * is there. */
 export function downloads(m: Measurement): { kind: DownloadKind; file: FileRef }[] {
   const roles: [DownloadKind, string][] = [
     ["seq", "seq"],
     ["py", "protocol"],
+    ["npy", "signal"],
     ["nii", "reco_magnitude"],
   ];
   return roles.flatMap(([kind, role]) => (m.files[role]?.url ? [{ kind, file: m.files[role] }] : []));
