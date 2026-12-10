@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byAi, gatewayCalls, gotoNode, isError, matchesText, mergeEntries } from "./log";
+import { byAi, gatewayCalls, isError, isRoutine, matchesText, mergeEntries } from "./log";
 import type { LogEntry } from "./types";
 
 const e = (id: string, time: number, more: Partial<LogEntry> = {}): LogEntry => ({
@@ -20,11 +20,12 @@ describe("gatewayCalls", () => {
   });
 });
 
-describe("gotoNode", () => {
-  it("offers the state a call led to, but not for patch_state", () => {
-    expect(gotoNode(e("a", 1, { node: "abc1234" }))).toBe("abc1234");
-    expect(gotoNode(e("b", 1, { tool: "patch_state", node: "abc1234" }))).toBeUndefined();
-    expect(gotoNode(e("c", 1))).toBeUndefined();
+describe("isRoutine", () => {
+  it("is a routine call that went well", () => {
+    expect(isRoutine(e("a", 1, { tool: "get_layout" }))).toBe(true);
+    expect(isRoutine(e("b", 1, { tool: "list_sessions" }))).toBe(true);
+    expect(isRoutine(e("c", 1, { tool: "list_sessions", error: "boom" }))).toBe(false);
+    expect(isRoutine(e("d", 1, { tool: "patch_state" }))).toBe(false);
   });
 });
 

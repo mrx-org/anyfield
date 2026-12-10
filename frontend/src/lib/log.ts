@@ -20,8 +20,11 @@ export const isError = (e: LogEntry) => !!e.error || e.event === "error";
 /** Whether an AI made it rather than anyfield's UI (the website or an anyfield MCP App). */
 export const byAi = (e: LogEntry) => !/^anyfield-/.test(e.actor);
 
-/** The state the details offer to go to: the one a call led to, but not for patch_state. */
-export const gotoNode = (e: LogEntry) => (e.tool === "patch_state" ? undefined : e.node);
+/** Calls the UI makes over and over (reading, not changing): hidden unless asked for. */
+export const ROUTINE_TOOLS = new Set(["list_sessions", "get_layout"]);
+
+/** Whether an entry is a routine call that went well (see `ROUTINE_TOOLS`). */
+export const isRoutine = (e: LogEntry) => e.kind === "call" && !isError(e) && ROUTINE_TOOLS.has(e.tool ?? "");
 
 /** How many MRX gateway calls an entry made (0: anyfield alone, or answered from its cache). */
 export const gatewayCalls = (e: LogEntry) => (e.gateway?.length ?? 0) + (e.gateway_more ?? 0);

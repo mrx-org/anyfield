@@ -3,16 +3,15 @@
   // tool call made for it (by the user in anyfield or by an AI) with what it changed,
   // how long it took, the gateway calls it made and its error; and events the UI
   // reported (log_event). A call that went on to the MRX gateway is marked (cloud, in
-  // the secondary colour). Live: polls with the cursor of the last answer. A click on
-  // an entry shows its details; "go to state" moves this session to the state a call
-  // led to (not for patch_state). Only with a session.
+  // the secondary colour). Live: polls with the cursor of the last answer. Routine
+  // calls the UI repeats (`ROUTINE_TOOLS`) are hidden unless asked for. A click on an
+  // entry shows its details. Only with a session.
   import Bot from "@lucide/svelte/icons/bot";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Cloud from "@lucide/svelte/icons/cloud";
   import CircleAlert from "@lucide/svelte/icons/circle-alert";
   import Copy from "@lucide/svelte/icons/copy";
-  import History from "@lucide/svelte/icons/history";
   import Info from "@lucide/svelte/icons/info";
   import MousePointerClick from "@lucide/svelte/icons/mouse-pointer-click";
   import Pause from "@lucide/svelte/icons/pause";
@@ -24,7 +23,7 @@
   import { actorName } from "../../history";
   import { formatNumber, formatTime } from "../../i18n.svelte";
   import { activity } from "../../state/activity.svelte";
-  import { byAi, gatewayCalls, gotoNode, isError, matchesText, mergeEntries, title } from "../../log";
+  import { byAi, gatewayCalls, isError, isRoutine, matchesText, mergeEntries, title } from "../../log";
   import type { Selection } from "../../state/selection";
   import { toaster } from "../../toast";
   import type { LogEntry } from "../../types";
@@ -42,12 +41,13 @@
   let live = $state(true);
   let allSessions = $state(false);
   let errorsOnly = $state(false);
+  let routine = $state(false);
   let query = $state("");
   let open = $state<string | null>(null);
   let sessions = $state(new Map<string, { name: string; color: string }>());
 
   const key = $derived(sel.sessionKey);
-  const shown = $derived(entries.filter((e) => matchesText(e, query)).reverse());
+  const shown = $derived(entries.filter((e) => (routine || !isRoutine(e)) && matchesText(e, query)).reverse());
   // A new load (filters changed) drops answers of the one before
   let generation = 0;
   let busy = false;
@@ -121,15 +121,6 @@
     );
   });
 
-  async function goto(node: string) {
-    if (!key) return;
-    try {
-      sel.accept?.(await sel.client.gotoState(key, node));
-    } catch (e) {
-      error = message(e);
-    }
-  }
-
   async function copy(e: LogEntry) {
     try {
       await navigator.clipboard.writeText(JSON.stringify(e, null, 2));
@@ -163,6 +154,10 @@
       <input type="checkbox" class="checkbox" bind:checked={errorsOnly} />
       {m.log_errors_only()}
     </label>
+    <label class="flex items-center gap-1" title={m.log_routine_title()}>
+      <input type="checkbox" class="checkbox" bind:checked={routine} />
+      {m.log_routine()}
+    </label>
     <input class="input min-w-0 flex-1 py-0.5 text-xs" type="search" placeholder={m.log_search()} bind:value={query} />
   </div>
 
@@ -180,7 +175,6 @@
         {@const expanded = open === e.id}
         {@const failed = isError(e)}
         {@const session = allSessions ? sessions.get(e.session) : undefined}
-        {@const node = gotoNode(e)}
         {@const viaGateway = gatewayCalls(e)}
         <li class="border-b border-border/50">
           <button
@@ -226,11 +220,6 @@
                 {#if e.end && e.end !== e.time}<span>{time(e.time)} – {time(e.end)}</span>{/if}
                 {#if e.rev !== undefined}<span>rev {e.rev}</span>{/if}
                 <span class="flex-1"></span>
-                {#if node}
-                  <button type="button" class="btn btn-sm preset-tonal" title={m.log_goto()} onclick={() => goto(node)}>
-                    <History class="size-3.5" aria-hidden="true" />{node.slice(0, 7)}
-                  </button>
-                {/if}
                 <button type="button" class="btn-icon btn-icon-sm hover:preset-tonal" title={m.log_copy()} aria-label={m.log_copy()} onclick={() => copy(e)}>
                   <Copy class="size-3.5" aria-hidden="true" />
                 </button>
@@ -280,5 +269,4 @@
   {#if loaded && older !== null}
     <button type="button" class="btn btn-sm preset-tonal self-start" onclick={loadOlder}>{m.log_older()}</button>
   {/if}
-  <p class="text-[10px] text-muted">{m.log_hint()}</p>
 </div>
