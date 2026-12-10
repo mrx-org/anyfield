@@ -1,7 +1,7 @@
 """Settings of a logged-in user: language, one of Skeleton's colour themes,
 light/dark and whether MCP Apps take the chat's colours. Stored per user
 (`u:<user id>`), used by the website and every MCP App as their defaults.
-Without a login (the shared `visitor`) nothing is stored: the tools say so.
+Without a login nothing is stored: the tools say so.
 
 Older records may still say `theme: "custom"` with a `custom_theme`. That editor
 is gone: reading falls back to the theme it was based on, or the default.

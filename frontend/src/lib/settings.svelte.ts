@@ -90,13 +90,16 @@ const clean = (s: Partial<UserSettings> & { custom_theme?: { base?: string } | n
   };
 };
 
-/** Load the settings: from this browser (`local`), then the user's from the server
- * (they win where set). Applies them right away and again once the server answered. */
-export async function loadPrefs(client: AnyfieldClient, local: boolean) {
+/** Load the settings: from this browser (`local`), then - with `server` - the user's
+ * from the server (they win where set). Applies them right away and again once the
+ * server answered. The website asks the server only once logged in: without a login
+ * the call would send the browser to log in. */
+export async function loadPrefs(client: AnyfieldClient, local: boolean, server = true) {
   prefs.client = client;
   prefs.local = local;
   if (local) prefs.settings = clean(readLocal());
   applyPrefs();
+  if (!server) return;
   try {
     const r = await client.getUserSettings();
     prefs.saved = r.saved;

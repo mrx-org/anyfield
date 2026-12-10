@@ -1,6 +1,8 @@
 <script lang="ts">
   // Standalone web app: `/` is the projects tool once you are logged in, otherwise
-  // only a login button. `/s/{key}` opens a session (the key is enough, no login).
+  // a login button and the info (legal notice), which need no login. `/s/{key}` opens
+  // a session: without a login the page goes to log in first and comes back.
+  import Info from "@lucide/svelte/icons/info";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { onMount } from "svelte";
   import { AnyfieldClient } from "../lib/client/anyfield";
@@ -10,6 +12,7 @@
   import { LocalSelection } from "../lib/state/local.svelte";
   import ToolFrame from "../lib/components/ToolFrame.svelte";
   import Dialogs from "../lib/components/Dialogs.svelte";
+  import InfoDialog from "../lib/components/InfoDialog.svelte";
   import Paused from "../lib/components/Paused.svelte";
   import Toaster from "../lib/components/Toaster.svelte";
   import { SessionStore } from "../lib/state/session.svelte";
@@ -38,6 +41,11 @@
   let ready = $state(false);
   let error = $state<string | null>(null);
   let confirming = false;
+  /** A call went through (a token, or the local test server): the user's settings
+   * load and a session page starts. */
+  let authorized = $state(false);
+  let authorizing = false;
+  let showInfo = $state(false);
 
   const sessionKey = $derived(path.match(/^\/s\/([^/]+)/)?.[1] ?? null);
   let store = $state<SessionStore | null>(null);
@@ -48,8 +56,14 @@
   // The session this page shows: named in every tool call, for its log
   $effect(() => bindSession(client, sessionKey));
 
+  // A session page: log in first (the browser leaves and comes back here), then start
   $effect(() => {
-    if (!sessionKey) return;
+    if (!ready || !sessionKey || authorized) return;
+    void authorize();
+  });
+
+  $effect(() => {
+    if (!sessionKey || !authorized) return;
     const s = new SessionStore(client, sessionKey);
     // The history tool switches to another session of the project: open its page
     s.navigate = (key) => go(`/s/${key}`);
@@ -81,11 +95,29 @@
     // Joins the load `projects()` just started, so the token is checked once
     await listed.refresh(false);
     confirming = false;
-    if (!listed.error) phase = "in";
-    else if (listed.error !== new LoginRedirect().message) {
+    if (!listed.error) {
+      phase = "in";
+      void authorize();
+    } else if (listed.error !== new LoginRedirect().message) {
       error = listed.error;
       phase = "out";
     }
+  }
+
+  /** Make sure of a login (see `ensureLogin`), then load the user's settings. */
+  async function authorize() {
+    if (authorized || authorizing) return;
+    authorizing = true;
+    try {
+      await transport.ensureLogin();
+    } catch (e) {
+      if (!(e instanceof LoginRedirect)) error = e instanceof Error ? e.message : String(e);
+      return;
+    } finally {
+      authorizing = false;
+    }
+    authorized = true;
+    void loadPrefs(client, true);
   }
 
   function login() {
@@ -97,6 +129,8 @@
   function logout() {
     transport.logout();
     client.forgetUser();
+    authorized = false;
+    store = null;
     phase = "out";
     go("/");
   }
@@ -118,8 +152,8 @@
       ready = true;
       // The code was not a login (or it failed): the spinner would never finish
       if (!transport.loggedIn && phase === "checking") phase = "out";
-      // The settings: this browser's, then the user's (with a login)
-      await loadPrefs(client, true);
+      // This browser's settings; the user's once logged in (`authorize`)
+      await loadPrefs(client, true, false);
     })();
     return () => {
       removeEventListener("popstate", onPop);
@@ -136,6 +170,16 @@
     <main class="min-h-0 flex-1">
       {#key store}<Workspace sel={store} onlogout={logout} onhome={() => go("/")} />{/key}
     </main>
+  {:else if sessionKey}
+    <!-- On the way to the login, or back from it -->
+    <main class="flex flex-1 flex-col items-center justify-center gap-2 p-6" aria-busy={!error}>
+      {#if error}
+        <p class="text-center text-sm text-red-400">{error}</p>
+      {:else}
+        <LoaderCircle class="size-6 animate-spin text-muted" aria-hidden="true" />
+        <p class="text-sm text-muted">{m.app_logging_in()}</p>
+      {/if}
+    </main>
   {:else}
     <main class="mx-auto flex w-full max-w-xl flex-col items-center gap-2 p-6">
       <h1 class="font-dongle text-center text-8xl leading-none text-text">anyfield</h1>
@@ -143,7 +187,7 @@
         {#if phase === "in"}
           <Home sel={projectsSel} onlogout={logout} onhome={() => go("/")} />
         {:else}
-          <div class="flex min-h-36 items-center justify-center p-6">
+          <div class="flex min-h-36 items-center justify-center gap-2 p-6">
             <button
               class="btn preset-outlined-surface-300-700"
               onclick={login}
@@ -153,7 +197,18 @@
               {#if phase === "checking"}<LoaderCircle class="size-4 animate-spin" aria-hidden="true" />{/if}
               {phase === "checking" ? m.app_logging_in() : m.app_login()}
             </button>
+            <button
+              type="button"
+              class="btn-icon hover:preset-tonal"
+              onclick={() => (showInfo = true)}
+              aria-haspopup="dialog"
+              aria-label={m.info_title()}
+              title={m.info_title()}
+            >
+              <Info class="size-4" aria-hidden="true" />
+            </button>
           </div>
+          <InfoDialog bind:open={showInfo} />
         {/if}
         {#if error}<p class="px-2 pb-2 text-center text-sm text-red-400">{error}</p>{/if}
       </ToolFrame>

@@ -255,7 +255,7 @@
   "feedback_mood_3": "Così così",
   "feedback_mood_4": "Bene",
   "feedback_mood_5": "Benissimo",
-  "feedback_privacy": "Vengono inviati anche: il tuo login (o «visitor»), da dove invii e, con una sessione aperta, il suo stato, gli ultimi passi e gli errori. Usato solo per migliorare anyfield; qui non è possibile rileggerlo.",
+  "feedback_privacy": "Vengono inviati anche: il tuo login, da dove invii e, con una sessione aperta, il suo stato, gli ultimi passi e gli errori. Usato solo per migliorare anyfield; qui non è possibile rileggerlo.",
   "feedback_send": "Invia",
   "feedback_thanks": "Grazie per il tuo feedback!",
   "feedback_another": "Invia altro feedback",

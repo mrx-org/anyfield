@@ -1,5 +1,5 @@
 """Projects and their sessions as tools. Projects (list, open, create, rename, delete)
-need a login (auth.LOGIN_TOOLS); the sessions of a project only a session key. The
+belong to the logged-in user; the sessions of a project need only a session key. The
 logic is in projects.py."""
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ def register(
     def summary(p: Project) -> dict[str, Any]:
         return project_summary(p, base_url)
 
-    # --- Projects (login required, see auth.LOGIN_TOOLS) ----------------------
+    # --- Projects (the user's own) -------------------------------------------
 
     @mcp.tool(annotations={"readOnlyHint": True})
     async def list_projects() -> list[dict[str, Any]]:

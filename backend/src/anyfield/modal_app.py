@@ -4,9 +4,9 @@ Runs `web` in region eu-west. Public URL: PUBLIC_URL (pages, login and
 `/mcp`). A Cloudflare worker forwards it to the modal.run URL that `modal
 deploy` reports, with X-Original-Host (Modal drops X-Forwarded-Host/-Proto);
 pages requested for any other host redirect to PUBLIC_URL.
-Login through WorkOS AuthKit: needs the Modal secrets `workos-anyfield`
-(WORKOS_AUTHKIT_DOMAIN, WORKOS_CLIENT_ID, WORKOS_CLIENT_SECRET) and
-`mrx-visitor` (MRX_VISITOR_KEY, shared with the gateway). `<PUBLIC_URL>/mcp`
+Login through WorkOS AuthKit: needs the Modal secret `workos-anyfield`
+(WORKOS_AUTHKIT_DOMAIN, WORKOS_CLIENT_ID, WORKOS_CLIENT_SECRET), which
+also exchanges a user's token for the gateway. `<PUBLIC_URL>/mcp`
 must be a Resource Indicator in WorkOS, PUBLIC_URL a CORS origin.
 """
 
@@ -60,7 +60,7 @@ async def measure_job(gateway_url: str, token: str, args: dict) -> dict:
 
 @app.function(
     image=image,
-    secrets=[modal.Secret.from_name("workos-anyfield"), modal.Secret.from_name("mrx-visitor")],
+    secrets=[modal.Secret.from_name("workos-anyfield")],
     volumes={str(STATE_PATH): state_volume},
     region=REGION,  # where containers run
     routing_region=REGION,  # where requests enter Modal
