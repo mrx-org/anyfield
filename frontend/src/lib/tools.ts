@@ -4,6 +4,7 @@
 // backend's list is `layout.TOOLS`. The MCP Apps each import their own component
 // instead: importing this would put every tool (and NiiVue) into every app.
 import type { Component } from "svelte";
+import Atom from "@lucide/svelte/icons/atom";
 import AudioWaveform from "@lucide/svelte/icons/audio-waveform";
 import Braces from "@lucide/svelte/icons/braces";
 import Brain from "@lucide/svelte/icons/brain";
@@ -14,7 +15,6 @@ import ScanEye from "@lucide/svelte/icons/scan-eye";
 import SlidersHorizontal from "@lucide/svelte/icons/sliders-horizontal";
 import GitGraph from "@lucide/svelte/icons/git-graph";
 import ListChecks from "@lucide/svelte/icons/list-checks";
-import Magnet from "@lucide/svelte/icons/magnet";
 import MessageSquareHeart from "@lucide/svelte/icons/message-square-heart";
 import ScrollText from "@lucide/svelte/icons/scroll-text";
 import Settings from "@lucide/svelte/icons/settings";
@@ -61,7 +61,7 @@ export const TOOLS: Record<string, ToolDef> = {
   fov_planner: tool(m.tool_fov_planner, SlidersHorizontal, FovPlanner),
   sequence_browser: tool(m.tool_sequence_browser, AudioWaveform, SequenceBrowser),
   protocol: tool(m.tool_protocol, ListChecks, Protocol),
-  scanner: tool(m.tool_scanner, Magnet, Scanner),
+  scanner: tool(m.tool_scanner, Atom, Scanner),
   scanner_config: tool(m.tool_scanner_config, Settings, ScannerConfig),
   file_manager: tool(m.tool_file_manager, FolderOpen, FileManager),
   file_list: tool(m.tool_file_list, Files, FileList),
