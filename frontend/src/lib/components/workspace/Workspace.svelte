@@ -132,12 +132,19 @@
   class ToolPanel implements IContentRenderer {
     readonly element = document.createElement("div");
     private instance: Record<string, unknown> | null = null;
+    private visibility: { dispose(): void } | null = null;
     private tool: string;
     constructor(tool: string) {
       this.tool = tool;
       this.element.className = "h-full w-full overflow-auto bg-bg text-text";
     }
     init(params: GroupPanelPartInitParameters) {
+      // Hidden tabs stay in the document with visibility: hidden (renderer "always"),
+      // which a child can undo (Zag's slider thumb sets visibility: visible): also
+      // opacity 0, which no child can.
+      const show = (visible: boolean) => (this.element.style.opacity = visible ? "" : "0");
+      show(params.api.isVisible);
+      this.visibility = params.api.onDidVisibilityChange((e) => show(e.isVisible));
       const def = TOOLS[this.tool];
       if (!def || (def.needsSession && !sel.sessionKey)) {
         this.element.className += " p-3 text-xs text-muted";
@@ -148,6 +155,8 @@
       this.instance = mount(def.component, { target: this.element, props: { sel, ...options } });
     }
     dispose() {
+      this.visibility?.dispose();
+      this.visibility = null;
       if (this.instance) void unmount(this.instance);
       this.instance = null;
     }
