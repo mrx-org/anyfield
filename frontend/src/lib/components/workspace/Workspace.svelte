@@ -302,6 +302,10 @@
       createTabComponent: () => new ToolTab(),
       theme: { name: "anyfield", className: "dockview-theme-dark anyfield-dock" },
       disableFloatingGroups: true,
+      // Hidden tabs stay in the document (visibility: hidden) instead of being removed:
+      // components measure themselves when mounted (e.g. Skeleton's slider its thumb,
+      // else hidden for good) and found nothing in a panel mounted behind another tab.
+      defaultRenderer: "always",
     });
     const sub = dock.onDidLayoutChange(() => {
       if (!applying) schedule();
