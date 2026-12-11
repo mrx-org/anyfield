@@ -43,3 +43,13 @@ export const stageLabel = (status: string): string =>
       uploading: m.scanner_job_uploading,
     } as Record<JobStatus | JobStage, () => string>
   )[status as JobStatus | JobStage]?.() ?? status);
+
+/** The stages of a measurement's own job (a dry run, a simulation), in order. */
+const STAGE_ORDER = ["preparing", "building", "simulating", "reconstructing"];
+
+/** How far a job in `stage` is, in percent: each stage of STAGE_ORDER one step,
+ * the last step left for the result. null for a stage outside that order. */
+export function stageShare(stage: string): number | null {
+  const i = STAGE_ORDER.indexOf(stage);
+  return i < 0 ? null : Math.round(((i + 1) / (STAGE_ORDER.length + 1)) * 100);
+}

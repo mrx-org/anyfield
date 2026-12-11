@@ -10,6 +10,7 @@ import { DEFAULT_STATE } from "../../state/patch";
 import { SessionStore } from "../../state/session.svelte";
 import type { Measurement, MeasurementResult, Session, State } from "../../types";
 import Scanner from "./Scanner.svelte";
+import { stageShare } from "./labels";
 
 function client(parts: Partial<AnyfieldClient> = {}): AnyfieldClient {
   return {
@@ -210,6 +211,18 @@ describe("Scanner list", () => {
     expect(screen.getByText(m.scanner_status_running()).closest("[title]")?.getAttribute("title")).toBe(
       `${m.scanner_stage_simulating()} (simulating and extracting the trajectory)`,
     );
+    // Third of four stages: the circle is 3/5 full, the last fifth is the result
+    const circle = screen.getByRole("progressbar", { name: m.scanner_stage_simulating() });
+    expect(circle.getAttribute("aria-valuenow")).toBe("60");
+  });
+
+  it("shows a stage it cannot place as an open circle", () => {
+    expect([stageShare("preparing"), stageShare("reconstructing"), stageShare("queued"), stageShare("starting")]).toEqual([
+      20,
+      80,
+      null,
+      null,
+    ]);
   });
 
   it("shows a spinner where the protocol goes while it is still coming", async () => {

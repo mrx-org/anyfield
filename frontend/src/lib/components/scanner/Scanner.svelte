@@ -46,6 +46,7 @@
   import { toaster } from "../../toast";
   import type { FileRef, JobProgress, Measurement, Session, State } from "../../types";
   import ModeIcon from "./ModeIcon.svelte";
+  import StageProgress from "./StageProgress.svelte";
   import { modeLabel, stageLabel, statusLabel, type ListedStatus } from "./labels";
 
   // Other props (e.g. `state` of open_scanner without a session) are the selection's
@@ -313,7 +314,7 @@
           <span class="shrink-0 text-xs text-muted">{formatDateTime(new Date(above.started_at * 1000))}</span>
           <span class="max-w-32 shrink truncate text-xs text-muted">{stageLabel("starting")}</span>
           <span class="badge {BADGE.running} shrink-0 gap-1 text-xs">
-            <LoaderCircle class="size-3 animate-spin" aria-hidden="true" />
+            <StageProgress stage="starting" />
             {statusLabel("running")}
           </span>
         </article>
@@ -334,7 +335,8 @@
               class="badge {BADGE[status]} shrink-0 gap-1 text-xs"
               title={badgeTitle(x, job)}
             >
-              {#if status === "running" || status === "cancelling"}<LoaderCircle class="size-3 animate-spin" aria-hidden="true" />{/if}
+              {#if status === "running"}<StageProgress stage={job?.status ?? "starting"} />
+              {:else if status === "cancelling"}<LoaderCircle class="size-3 animate-spin" aria-hidden="true" />{/if}
               {statusLabel(status)}
             </span>
           </div>
