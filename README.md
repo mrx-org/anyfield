@@ -562,7 +562,7 @@ eigenen Projekt-Ordner.
 backend/   Python (uv), FastMCP, Modal
   src/anyfield/server.py     Tools, Routen
   src/anyfield/auth.py       Login (AuthKit) nur für Session-Verwaltung
-  src/anyfield/gateway.py    Gateway-Tools im Namen des Nutzers (Token Exchange)
+  src/anyfield/gateway.py    Gateway-Tools im Namen des Nutzers (Token Exchange; eine MCP-Verbindung je Token, wiederverwendet)
   src/anyfield/store.py      Modal Dict + Volume (Dict-Einträge verfallen nach 7 Tagen)
   src/anyfield/migrations.py Migrationen gespeicherter Sessions (Schema-Versionen)
   src/anyfield/projects.py   Projekte, Sessions, Schreibpfad mit Verlauf (Undo, Redo, Abzweigen)

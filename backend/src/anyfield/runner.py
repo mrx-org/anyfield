@@ -284,4 +284,7 @@ async def modal_job(gateway_url: str, token: str, spec: dict[str, Any], kv: KV, 
         prot, sha = await sequences.protocol(seq, context)
         return FileRef(sha256=sha, url=f"{gateway_url}/files/{sha}", file_name=prot.file_name, mime=PY_MIME)
 
-    return await run_job(JobTools(call, kv, sequences.params, protocol_file), spec)
+    try:
+        return await run_job(JobTools(call, kv, sequences.params, protocol_file), spec)
+    finally:
+        await client.aclose()

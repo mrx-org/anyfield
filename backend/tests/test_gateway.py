@@ -1,5 +1,6 @@
 """Calls to the gateway: token exchange at AuthKit for a user, nothing without one (but a dev API key)."""
 
+import asyncio
 from types import SimpleNamespace
 from urllib.parse import parse_qs
 
@@ -106,3 +107,85 @@ def test_answer_keeps_resource_links_of_structured_results():
     assert answer_of("t", [SimpleNamespace(type="text", text='{"a": 1}')], None, False) == {"a": 1}
     with pytest.raises(ToolError, match="t: broken"):
         answer_of("t", [SimpleNamespace(type="text", text="broken")], None, True)
+
+
+class Gateway:
+    """An in-memory gateway, and every MCP client anyfield opens to it."""
+
+    def __init__(self) -> None:
+        from fastmcp import Client, FastMCP
+
+        server = FastMCP("gateway")
+        self.running = 0
+        self.most = 0
+
+        @server.tool
+        async def echo(text: str) -> dict:
+            self.running += 1
+            self.most = max(self.most, self.running)
+            await asyncio.sleep(0.01)
+            self.running -= 1
+            return {"text": text}
+
+        @server.tool
+        def fail() -> str:
+            raise ValueError("no")
+
+        self.clients: list[tuple[str, Client]] = []
+
+        def connect(url: str, auth: str) -> Client:
+            client = Client(server)
+            self.clients.append((auth, client))
+            return client
+
+        self.connect = connect
+
+
+@pytest.fixture
+def gw(monkeypatch):
+    from anyfield import gateway as gateway_module
+
+    fake = Gateway()
+    monkeypatch.setattr(gateway_module, "Client", fake.connect)
+    return fake
+
+
+async def test_calls_with_one_token_share_one_connection(gw):
+    client = GatewayClient("https://gateway.test")
+    assert await client.call_tool_with("t1", "echo", {"text": "a"}) == {"text": "a"}
+    assert await client.call_tool_with("t1", "echo", {"text": "b"}) == {"text": "b"}
+    answers = await asyncio.gather(*(client.call_tool_with("t1", "echo", {"text": str(i)}) for i in range(5)))
+    assert [a["text"] for a in answers] == ["0", "1", "2", "3", "4"]
+    assert gw.most > 1  # at the same time, over the one connection
+    await client.call_tool_with("t2", "echo", {"text": "c"})
+    assert [token for token, _ in gw.clients] == ["t1", "t2"]
+    await client.aclose()
+    assert not any(c.is_connected() for _, c in gw.clients)
+
+
+async def test_a_failed_tool_keeps_the_connection(gw):
+    client = GatewayClient("https://gateway.test")
+    with pytest.raises(ToolError, match="fail"):
+        await client.call_tool_with("t1", "fail")
+    await client.call_tool_with("t1", "echo", {"text": "a"})
+    assert len(gw.clients) == 1
+    await client.aclose()
+
+
+async def test_a_broken_or_idle_connection_is_replaced(gw, monkeypatch):
+    from anyfield import gateway as gateway_module
+
+    client = GatewayClient("https://gateway.test")
+    await client.call_tool_with("t1", "echo", {"text": "a"})
+    await gw.clients[0][1].close()  # the gateway went away
+    await client.call_tool_with("t1", "echo", {"text": "b"})
+    assert len(gw.clients) == 2
+
+    monkeypatch.setattr(gateway_module, "IDLE_CLOSE", 0.0)
+    await asyncio.sleep(0.001)
+    await client.call_tool_with("t2", "echo", {"text": "c"})
+    await asyncio.sleep(0.05)
+    assert not gw.clients[1][1].is_connected()  # t1's, idle: closed
+    await client.call_tool_with("t1", "echo", {"text": "d"})
+    assert len(gw.clients) == 4
+    await client.aclose()

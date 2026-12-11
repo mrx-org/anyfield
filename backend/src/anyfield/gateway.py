@@ -7,10 +7,17 @@ Without a login there is no gateway call: the gateway knows no anonymous user.
 Only the local test server may set a personal API key (`MRX_GATEWAY_KEY`) that
 every call goes out with. See `docs/security.md` in the mcp-gateway, section
 "anyfield".
+
+A call reuses the connection of the last call with the same gateway token
+(`_Connection`): connect, TLS and the MCP handshake (initialize, initialized)
+happen once per token, not per call. A connection nobody used for
+`IDLE_CLOSE` seconds is closed; one whose call failed is dropped.
 """
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import hashlib
 import json
 import os
@@ -32,6 +39,37 @@ ACCESS_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:access_token"
 # An exchanged token is replaced this long before it expires (AuthKit: 5 min)
 EXPIRY_MARGIN = 30  # seconds
 MAX_CACHED = 1000
+# A connection to the gateway nobody used for this long is closed
+IDLE_CLOSE = 60.0  # seconds
+
+
+class _Connection:
+    """An MCP connection to the gateway with one token, shared by the calls
+    that use it at the same time. Connected once, in a task of its own, so a
+    caller that gives up does not cancel the others' connect."""
+
+    def __init__(self, url: str, token: str) -> None:
+        self.client = Client(url, auth=token)
+        self.loop = asyncio.get_running_loop()
+        self.ready = asyncio.ensure_future(self.client.__aenter__())
+        self.active = 0
+        self.last = time.monotonic()
+
+    @property
+    def broken(self) -> bool:
+        """Its connect failed or its session ended (the gateway went away)."""
+        if not self.ready.done():
+            return False
+        if self.ready.cancelled() or self.ready.exception() is not None:
+            return True
+        task = self.client._session_state.session_task
+        return task is None or task.done()
+
+    async def close(self) -> None:
+        with contextlib.suppress(Exception):
+            if not self.ready.done():
+                self.ready.cancel()
+            await self.client.close()
 
 
 class GatewayClient:
@@ -53,6 +91,9 @@ class GatewayClient:
         self.http = http
         # sha256 of the user's token -> (gateway token, monotonic expiry)
         self._tokens: dict[str, tuple[str, float]] = {}
+        # gateway token -> its open connection
+        self._connections: dict[str, _Connection] = {}
+        self._closing: set[asyncio.Task[None]] = set()
 
     @classmethod
     def from_env(cls) -> GatewayClient | None:
@@ -133,11 +174,61 @@ class GatewayClient:
         progress: ProgressHandler | None = None,
     ) -> Any:
         """As `call_tool`, with a gateway token got before (e.g. in another container)."""
-        async with Client(f"{self.url}/mcp", auth=token) as client:
-            result = await client.call_tool(
+        connection = self._connection(token)
+        connection.active += 1
+        try:
+            await asyncio.shield(connection.ready)
+            result = await connection.client.call_tool(
                 name, arguments or {}, raise_on_error=False, progress_handler=progress
             )
+        except BaseException:
+            # The next call connects afresh rather than trying this one again
+            self._forget(token, connection)
+            raise
+        finally:
+            connection.active -= 1
+            connection.last = time.monotonic()
+            if connection.active == 0 and self._connections.get(token) is not connection:
+                self._close(connection)
         return answer_of(name, result.content, result.structured_content, result.is_error)
+
+    def _connection(self, token: str) -> _Connection:
+        """The open connection for `token`, else a new one. Closes the ones
+        nobody used for `IDLE_CLOSE` seconds."""
+        loop = asyncio.get_running_loop()
+        now = time.monotonic()
+        for key, c in list(self._connections.items()):
+            if c.loop is not loop:
+                # Of an event loop that is gone (tests): nothing to close it on
+                del self._connections[key]
+            elif c.active == 0 and (c.broken or now - c.last > IDLE_CLOSE):
+                self._forget(key, c)
+                self._close(c)
+        connection = self._connections.get(token)
+        if connection is None or connection.broken:
+            if connection is not None:
+                # Its calls close it when they are done
+                self._forget(token, connection)
+                if connection.active == 0:
+                    self._close(connection)
+            connection = self._connections[token] = _Connection(f"{self.url}/mcp", token)
+        return connection
+
+    def _forget(self, token: str, connection: _Connection) -> None:
+        if self._connections.get(token) is connection:
+            del self._connections[token]
+
+    def _close(self, connection: _Connection) -> None:
+        """Close `connection` in the background."""
+        task = asyncio.ensure_future(connection.close())
+        self._closing.add(task)
+        task.add_done_callback(self._closing.discard)
+
+    async def aclose(self) -> None:
+        """Close every connection (at the end of a job)."""
+        connections, self._connections = list(self._connections.values()), {}
+        await asyncio.gather(*(c.close() for c in connections))
+        await asyncio.gather(*self._closing)
 
     async def _post(self, url: str, **kwargs: Any) -> httpx.Response:
         if self.http is not None:
