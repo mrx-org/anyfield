@@ -158,11 +158,9 @@
     void folderRes?.refresh(true);
   }
 
+  /** The top folders keep their names as in storage (tmp, my_files, projects), in every language. */
   function rootLabel(path: string): string | null {
-    if (path === "tmp") return m.files_root_tmp();
-    if (path === "my_files") return m.files_root_my_files();
-    if (path === "projects") return m.files_root_projects();
-    return null;
+    return path === "tmp" || path === "my_files" || path === "projects" ? path : null;
   }
 
   function open(path: string) {
