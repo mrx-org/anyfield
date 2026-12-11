@@ -319,20 +319,31 @@
 
   onDestroy(() => clearTimeout(timer));
 
-  // A layout dockview does not show yet: show it
+  // A layout dockview does not show yet: show it. Applied in a microtask, outside the
+  // effect, so restored panels mount like added ones (`add`, from a click). Restored
+  // panels were seen to stop following the session (sliders stuck, NIfTI viewer not
+  // switching) until closed and added again; not reproduced, this rules out the one
+  // difference between the two ways.
   $effect(() => {
     const l = layout;
     if (!api || !l || !wide || !host) return;
     if (shown && sameLayout(shown, l)) return;
-    applying = true;
-    try {
-      const n = normalize(l);
-      if (n.root) api.fromJSON(toDockview(n, host.clientWidth || 800, host.clientHeight || 600, (t) => t));
-      else api.clear();
-      shown = n;
-    } finally {
-      applying = false;
-    }
+    const n = normalize(l);
+    const width = host.clientWidth || 800;
+    const height = host.clientHeight || 600;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled || !api) return;
+      applying = true;
+      try {
+        if (n.root) api.fromJSON(toDockview(n, width, height, (t) => t));
+        else api.clear();
+        shown = n;
+      } finally {
+        applying = false;
+      }
+    });
+    return () => (cancelled = true);
   });
 
   // Dragging a sash fires on every pixel: send when it has settled
