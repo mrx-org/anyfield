@@ -19,6 +19,7 @@ from typing import Any
 
 import httpx
 from fastmcp import Client
+from fastmcp.client.progress import ProgressHandler
 from fastmcp.exceptions import ToolError
 from fastmcp.server.dependencies import get_access_token
 
@@ -110,21 +111,32 @@ class GatewayClient:
         self._tokens[key] = (body["access_token"], now + max(expires_in - EXPIRY_MARGIN, 0))
         return body["access_token"]
 
-    async def call_tool(self, name: str, arguments: dict[str, Any] | None = None) -> Any:
+    async def call_tool(
+        self, name: str, arguments: dict[str, Any] | None = None, progress: ProgressHandler | None = None
+    ) -> Any:
         """Call a gateway tool for the caller of the current request (see
         `token`). Returns the tool's structured result (or its text parsed as
-        JSON); raises `ToolError` if it failed."""
-        return await self.call_tool_with(await self.current_token(), name, arguments)
+        JSON); raises `ToolError` if it failed. `progress` gets the tool's progress
+        notifications."""
+        return await self.call_tool_with(await self.current_token(), name, arguments, progress)
 
     async def current_token(self) -> str:
         """The gateway token for the caller of the current request (see `token`)."""
         access = get_access_token()
         return await self.token(access.token if access is not None else None)
 
-    async def call_tool_with(self, token: str, name: str, arguments: dict[str, Any] | None = None) -> Any:
+    async def call_tool_with(
+        self,
+        token: str,
+        name: str,
+        arguments: dict[str, Any] | None = None,
+        progress: ProgressHandler | None = None,
+    ) -> Any:
         """As `call_tool`, with a gateway token got before (e.g. in another container)."""
         async with Client(f"{self.url}/mcp", auth=token) as client:
-            result = await client.call_tool(name, arguments or {}, raise_on_error=False)
+            result = await client.call_tool(
+                name, arguments or {}, raise_on_error=False, progress_handler=progress
+            )
         return answer_of(name, result.content, result.structured_content, result.is_error)
 
     async def _post(self, url: str, **kwargs: Any) -> httpx.Response:

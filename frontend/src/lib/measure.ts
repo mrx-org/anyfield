@@ -20,6 +20,10 @@ export const RUNNABLE: ReadonlySet<ScanMode> = new Set(["dry_run", "simulate", "
 /** Where a scan job (mode measure) can be while it runs, in this order (the gateway's `measure_result`). */
 export const JOB_STATUSES = ["queued", "downloading", "ready", "scheduled", "measuring", "converting", "uploading"] as const;
 export type JobStatus = (typeof JOB_STATUSES)[number];
+/** The stages of a dry run's or a simulation's job (backend runner.py), in this order;
+ * `starting`: run_measurement has not answered yet (only in the UI). */
+export const JOB_STAGES = ["starting", "preparing", "building", "submitting", "simulating", "reconstructing"] as const;
+export type JobStage = (typeof JOB_STAGES)[number];
 
 /** Why a configuration cannot run: its mode is planned, or a scanner measurement has no
  * token. null: it can. */
@@ -138,7 +142,8 @@ export function measurementsSummary(ms: Measurement[], progress: Record<string, 
       .map(([role, f]) => `${role} ${f.file_name} (${f.url})`)
       .join(", ");
     const job = m.status === "running" ? progress[m.id] : undefined;
-    const status = job ? `${m.status} (scan job: ${job.status}${job.message ? `, ${job.message}` : ""})` : m.status;
+    const where = job ? `${m.job ? "scan job: " : ""}${job.status}${job.message ? `, ${job.message}` : ""}` : "";
+    const status = job ? `${m.status} (${where})` : m.pending.length ? `${m.status} (coming: ${m.pending.join(", ")})` : m.status;
     const detail = m.error ? `: ${m.error}` : files ? `: ${files}` : "";
     return `- ${m.id} (${m.config}, ${m.mode}) ${status}${detail}`;
   };

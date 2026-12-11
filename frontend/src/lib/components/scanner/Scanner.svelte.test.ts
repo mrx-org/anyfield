@@ -29,6 +29,7 @@ function measurement(over: Partial<Measurement> & Pick<Measurement, "id" | "conf
     warnings: [],
     error: null,
     job: null,
+    pending: [],
     ...over,
   };
 }
@@ -61,13 +62,14 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-/** Names of the measurement rows, with the online line between them. */
+/** Names of the measurement rows; a scan whose start has not been answered yet as "<name> (starting)". */
 function rows(): string[] {
   const section = screen.getByRole("region", { name: m.scanner_measurements() });
   const out: string[] = [];
   for (const el of section.children) {
-    if (el.tagName === "ARTICLE") out.push(el.querySelector(".font-medium")?.textContent?.trim() ?? "");
-    else if (el.textContent?.includes(m.scanner_online())) out.push("online");
+    if (el.tagName !== "ARTICLE") continue;
+    const name = el.querySelector(".font-medium")?.textContent?.trim() ?? "";
+    out.push(el.getAttribute("aria-busy") === "true" ? `${name} (starting)` : name);
   }
   return out;
 }
@@ -95,14 +97,14 @@ afterEach(() => {
 });
 
 describe("Scanner list", () => {
-  it("shows the online line when nothing has been measured", async () => {
+  it("says so when nothing has been measured", async () => {
     render(Scanner, { sel: new LocalSelection(client(), structuredClone(DEFAULT_STATE)) });
     await tick();
-    expect(rows()).toEqual(["online"]);
+    expect(rows()).toEqual([]);
     expect(screen.getByText(m.scanner_no_measurements())).toBeTruthy();
   });
 
-  it("puts a new scan above the line and moves it below once the session has it", async () => {
+  it("shows a new scan at once and puts the real row in its place once the session has it", async () => {
     const run = deferred<MeasurementResult>();
     const earlier = measurement({ id: "m_old", config: "Earlier", status: "done", started_at: 1 });
     const created = measurement({ id: "m_new", config: "Simulation", status: "running", started_at: 2 });
@@ -116,26 +118,28 @@ describe("Scanner list", () => {
     );
     sel.accept(session(stateWith([earlier]), 1));
     render(Scanner, { sel });
-    expect(rows()).toEqual(["online", "Earlier"]);
+    expect(rows()).toEqual(["Earlier"]);
 
     await fireEvent.click(runButton());
     await tick();
-    expect(rows()).toEqual(["Simulation", "online", "Earlier"]);
-    expect(screen.queryByText(m.scanner_status_running())).toBeNull();
+    expect(rows()).toEqual(["Simulation (starting)", "Earlier"]);
+    expect(screen.getByText(m.scanner_stage_starting())).toBeTruthy();
+    expect(screen.getByText(m.scanner_status_running())).toBeTruthy();
     expect(runButton().disabled).toBe(true);
 
-    run.resolve({ measurement: created, rev: 2, progress: null });
+    run.resolve({ measurement: created, rev: 2, progress: { status: "preparing", message: null } });
     await until(() => expect(runButton().disabled).toBe(false));
     // The tool answered, but the session state does not have the scan yet.
-    expect(rows()).toEqual(["Simulation", "online", "Earlier"]);
+    expect(rows()).toEqual(["Simulation (starting)", "Earlier"]);
 
     answer = session(stateWith([created, earlier]), 2);
     sel.accept(answer);
-    await until(() => expect(rows()).toEqual(["online", "Simulation", "Earlier"]));
+    await until(() => expect(rows()).toEqual(["Simulation", "Earlier"]));
     expect(screen.getByText(m.scanner_status_running())).toBeTruthy();
+    expect(screen.getByText(m.scanner_stage_preparing())).toBeTruthy();
   });
 
-  it("moves the scan below the line when the answer is the list", async () => {
+  it("puts the real row in place when the answer is the list", async () => {
     const run = deferred<MeasurementResult>();
     const earlier = measurement({ id: "m_old", config: "Earlier", status: "done", started_at: 1 });
     const created = measurement({ id: "m_new", config: "Simulation", status: "running", started_at: 2 });
@@ -147,30 +151,30 @@ describe("Scanner list", () => {
       structuredClone(DEFAULT_STATE),
     );
     render(Scanner, { sel });
-    await until(() => expect(rows()).toEqual(["online", "Earlier"]));
+    await until(() => expect(rows()).toEqual(["Earlier"]));
 
     await fireEvent.click(runButton());
     await tick();
-    expect(rows()).toEqual(["Simulation", "online", "Earlier"]);
+    expect(rows()).toEqual(["Simulation (starting)", "Earlier"]);
 
     run.resolve({ measurement: created, rev: null, progress: null });
-    await until(() => expect(rows()).toEqual(["online", "Simulation", "Earlier"]));
+    await until(() => expect(rows()).toEqual(["Simulation", "Earlier"]));
   });
 
-  it("drops the row above the line when the scan does not start", async () => {
+  it("drops the starting row when the scan does not start", async () => {
     const run = deferred<MeasurementResult>();
     const sel = new LocalSelection(client({ runMeasurement: () => run.promise }), structuredClone(DEFAULT_STATE));
     render(Scanner, { sel });
 
     await fireEvent.click(runButton());
     await tick();
-    expect(rows()).toEqual(["Simulation", "online"]);
+    expect(rows()).toEqual(["Simulation (starting)"]);
 
     const toast = vi.spyOn(toaster, "error");
     run.reject(new Error("nope"));
     await until(() => expect(toast).toHaveBeenCalledWith({ title: m.scanner_run_failed(), description: "nope" }));
     expect(screen.queryByText("nope")).toBeNull();
-    expect(rows()).toEqual(["online"]);
+    expect(rows()).toEqual([]);
     expect(runButton().disabled).toBe(false);
   });
 
@@ -183,10 +187,39 @@ describe("Scanner list", () => {
     const toast = vi.spyOn(toaster, "error");
     render(Scanner, { sel });
     await fireEvent.click(runButton());
-    await until(() => expect(rows()).toEqual(["online", "Simulation"]));
+    await until(() => expect(rows()).toEqual(["Simulation"]));
     expect(toast).toHaveBeenCalledWith({ title: m.scanner_measurement_failed({ name: "Simulation" }), description: "boom" });
     expect(toast).toHaveBeenCalledTimes(1);
     expect(screen.queryByText("boom")).toBeNull();
+  });
+
+  it("shows where a running job is", async () => {
+    const running = measurement({ id: "m1", config: "Simulation", status: "running" });
+    const sel = new LocalSelection(
+      client({
+        listMeasurements: async () => ({
+          measurements: [running],
+          rev: null,
+          progress: { m1: { status: "simulating", message: "simulating and extracting the trajectory" } },
+        }),
+      }),
+      structuredClone(DEFAULT_STATE),
+    );
+    render(Scanner, { sel });
+    await until(() => expect(screen.getByText(m.scanner_stage_simulating())).toBeTruthy());
+    expect(screen.getByText(m.scanner_status_running()).closest("[title]")?.getAttribute("title")).toBe(
+      `${m.scanner_stage_simulating()} (simulating and extracting the trajectory)`,
+    );
+  });
+
+  it("shows a spinner where the protocol goes while it is still coming", async () => {
+    const seq = { sha256: "a".repeat(64), url: "https://gw/files/a", file_name: "a.seq", mime: "text/plain" };
+    const done = measurement({ id: "m1", config: "Dry-Run", status: "done", files: { seq }, pending: ["protocol"] });
+    const listed = vi.fn(async () => ({ measurements: [done], rev: null }));
+    render(Scanner, { sel: new LocalSelection(client({ listMeasurements: listed }), structuredClone(DEFAULT_STATE)) });
+    await until(() => expect(screen.getByRole("status", { name: m.scanner_protocol_pending() })).toBeTruthy());
+    expect(screen.queryByRole("link", { name: m.scanner_download_py() })).toBeNull();
+    expect(screen.getByRole("link", { name: m.scanner_download_seq() })).toBeTruthy();
   });
 
   it("shows cancelling until the server confirms", async () => {

@@ -8,8 +8,10 @@ no session: where one would be left without, a session `default` is created on i
 newest leaf.
 
 With `files` (project_files.py) the gateway keeps every file in the CAS the project's
-states refer to: linked before a new state is stored, again in the background the
-first time a project is opened in a container, released when the project is deleted.
+states refer to: linked before a new state is stored (or right after it, in the
+background, where the gateway keeps them a day anyway: a measurement's results),
+again in the background the first time a project is opened in a container,
+released when the project is deleted.
 """
 
 from __future__ import annotations
@@ -304,11 +306,16 @@ class Projects:
         expected_rev: int | None = None,
         *,
         mergeable: bool = True,
+        link_later: bool = False,
     ) -> Session:
         """Apply `fn` to the session's state (validated by `check`) and commit it: a new
         node after the head, or the head replaced (same change by the same actor
         within MERGE_S, the head a leaf no other session points at). Not
-        `mergeable`: always a new node (a measurement points at its node)."""
+        `mergeable`: always a new node (a measurement points at its node).
+        `link_later`: the new files go to the project in the background, after the
+        state is stored (files the gateway keeps in the user's `tmp` for a day
+        anyway, e.g. a measurement's results); a link that fails is made up for by
+        the next reconcile."""
         s = await self.session(key)
         async with self.lock(s.project):
             s = await self.session(key)
@@ -350,7 +357,10 @@ class Projects:
             # The files first: a link without its state only keeps a file a while
             # longer, a state without its link loses the file a day later
             if self.files is not None:
-                await self.files.link_change(project.id, old_d, new_d)
+                if link_later:
+                    self.files.link_change_later(project.id, old_d, new_d)
+                else:
+                    await self.files.link_change(project.id, old_d, new_d)
             await self.store.put_node(
                 project.id, Node(hash=h, parent=parent, state=new, change=keys, actor=actor, time=now)
             )

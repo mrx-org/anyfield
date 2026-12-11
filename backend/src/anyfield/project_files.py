@@ -130,6 +130,23 @@ class ProjectFiles:
         if added:
             await self.link(project_id, added)
 
+    def link_change_later(self, project_id: str, old: Any, new: Any) -> None:
+        """`link_change` in the background (logged, never raised)."""
+        if not self.active():
+            return
+        self._background(self.link_change(project_id, old, new))
+
+    def _background(self, work: Awaitable[Any]) -> None:
+        async def go() -> None:
+            try:
+                await work
+            except Exception:
+                log.warning("background link failed", exc_info=True)
+
+        task = asyncio.get_running_loop().create_task(go())
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
     async def remove(self, project_id: str) -> None:
         """The project is deleted: its files go back to the user's tmp at the gateway."""
         if not self.active():

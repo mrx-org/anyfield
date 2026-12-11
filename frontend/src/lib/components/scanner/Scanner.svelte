@@ -1,22 +1,23 @@
 <script lang="ts">
   // The scanner: run the active configuration (run_measurement) with a preset of the
   // saved ones (the gear opens the scanner configuration), and the measurements,
-  // newest first, with their mode and state. A scan just started sits above the
-  // "online" line until its id is in the list (the session's state, or without a
-  // session the answer); then that row goes and the real one shows below the line.
-  // Cancelling shows as soon as cancel is sent, until the server answers. While one
-  // runs, list_measurements is polled (it writes the end into the session; the
-  // session's poll then shows it).
+  // newest first, with their mode and state. A scan just started shows at once, as a
+  // row of its own at the top, until its id is in the list (the session's state, or
+  // without a session the answer); then the real row takes its place. Cancelling
+  // shows as soon as cancel is sent, until the server answers. While one runs (or
+  // its protocol script is still coming), list_measurements is polled (it writes
+  // the end into the session; the session's poll then shows it).
   // Per measurement: cancel while it runs, take its protocol over (a new change of the
   // current state), the sequence view (later) and the downloads (.seq, protocol .py,
   // raw signal .npy, image .nii.gz). With a session the measurements are those in its state; without
-  // one those this app started, and the chat's context learns about them. Where the
-  // scan job of a running scanner measurement is (queued, measuring, ...) comes with
-  // each poll (`progress`, not in the state) and shows next to its badge. Errors and
+  // one those this app started, and the chat's context learns about them. Where a
+  // running measurement is (its job: preparing, building, simulating, reconstructing;
+  // a scan job: queued, measuring, ...) comes with each poll (`progress`, not in the
+  // state) and shows next to its badge. A protocol script still coming shows as a
+  // spinner where its download goes. Errors and
   // warnings are toasts, not in the boxes: a measurement's once, when it ends here
   // (afterwards in its badge's tooltip).
   import { m } from "../../../paraglide/messages.js";
-  import ArrowDown from "@lucide/svelte/icons/arrow-down";
   import Download from "@lucide/svelte/icons/download";
   import Eye from "@lucide/svelte/icons/eye";
   import Image from "@lucide/svelte/icons/image";
@@ -45,7 +46,7 @@
   import { toaster } from "../../toast";
   import type { FileRef, JobProgress, Measurement, Session, State } from "../../types";
   import ModeIcon from "./ModeIcon.svelte";
-  import { jobLabel, modeLabel, statusLabel, type ListedStatus } from "./labels";
+  import { modeLabel, stageLabel, statusLabel, type ListedStatus } from "./labels";
 
   // Other props (e.g. `state` of open_scanner without a session) are the selection's
   let { sel }: { sel: Selection } & Record<string, unknown> = $props();
@@ -73,11 +74,11 @@
   const runnable = $derived(blocker === null);
   /** Without a session: what this app started (list_measurements). */
   let local = $state<Measurement[]>([]);
-  /** Where the scan jobs of running measurements are, by id (from the last poll). */
+  /** Where running measurements are, by id (from the last poll). */
   let progress = $state<Record<string, JobProgress>>({});
-  /** A scan whose run_measurement has not landed in the list yet. Shown above the line. */
+  /** A scan whose run_measurement has not landed in the list yet. Shown at the top. */
   let pending = $state<{ config: string; mode: ScanMode; started_at: number } | null>(null);
-  /** Its id, once the server has answered. The row moves below the line when the list has it. */
+  /** Its id, once the server has answered. The real row takes its place when the list has it. */
   let pendingId = $state<string | null>(null);
   /** Ids whose cancel is sent and not yet confirmed. */
   let cancelling = $state<Record<string, true>>({});
@@ -85,7 +86,8 @@
   const list = $derived(newestFirst(serverList));
   /** The pending row, until its id is in the list. */
   const above = $derived(pending && !(pendingId && serverList.some((x) => x.id === pendingId)) ? pending : null);
-  const running = $derived(list.some((x) => x.status === "running"));
+  /** Polled while one runs or waits for a file (its protocol script). */
+  const running = $derived(list.some((x) => x.status === "running" || x.pending.length > 0));
   let starting = $state(false);
   let busy = $state<string | null>(null);
   const chat = $derived(!!sel.client.transport.openLink);
@@ -247,9 +249,12 @@
       toaster.warning({ title: m.scanner_measurement_warnings({ name: x.config }), description: x.warnings.join("; ") });
   }
 
-  /** A badge's tooltip: where the scan job is, or the error and warnings. */
+  /** A badge's tooltip: where it is (its scan job, or its job's stage), or the error and warnings. */
   function badgeTitle(x: Measurement, job: JobProgress | undefined): string | undefined {
-    if (job) return `${m.scanner_job()}: ${jobLabel(job.status)}${job.message ? ` (${job.message})` : ""}`;
+    if (job) {
+      const where = `${stageLabel(job.status)}${job.message ? ` (${job.message})` : ""}`;
+      return x.job ? `${m.scanner_job()}: ${where}` : where;
+    }
     const text = [x.error, ...x.warnings].filter(Boolean).join("\n");
     return text || undefined;
   }
@@ -306,16 +311,13 @@
           <ModeIcon mode={above.mode} class="size-4 shrink-0 text-muted" />
           <span class="min-w-0 flex-1 truncate font-medium" title="{above.config} · {modeLabel(above.mode)}">{above.config}</span>
           <span class="shrink-0 text-xs text-muted">{formatDateTime(new Date(above.started_at * 1000))}</span>
+          <span class="max-w-32 shrink truncate text-xs text-muted">{stageLabel("starting")}</span>
+          <span class="badge {BADGE.running} shrink-0 gap-1 text-xs">
+            <LoaderCircle class="size-3 animate-spin" aria-hidden="true" />
+            {statusLabel("running")}
+          </span>
         </article>
       {/if}
-      <div class="flex items-center gap-2 text-xs text-muted" role="separator">
-        <span class="h-px flex-1 bg-border"></span>
-        <span class="flex shrink-0 items-center gap-1">
-          {m.scanner_online()}
-          <ArrowDown class="size-3.5" aria-hidden="true" />
-        </span>
-        <span class="h-px flex-1 bg-border"></span>
-      </div>
       {#each list as x (x.id)}
         {@const files = downloads(x)}
         {@const status = cancelling[x.id] ? "cancelling" : x.status}
@@ -326,7 +328,7 @@
             <span class="min-w-0 flex-1 truncate font-medium" title="{x.config} · {modeLabel(x.mode)}">{x.config}</span>
             <span class="shrink-0 text-xs text-muted">{formatDateTime(new Date(x.started_at * 1000))}</span>
             {#if job}
-              <span class="max-w-32 shrink truncate text-xs text-muted" title={job.message ?? jobLabel(job.status)}>{jobLabel(job.status)}</span>
+              <span class="max-w-32 shrink truncate text-xs text-muted" title={job.message ?? stageLabel(job.status)}>{stageLabel(job.status)}</span>
             {/if}
             <span
               class="badge {BADGE[status]} shrink-0 gap-1 text-xs"
@@ -399,6 +401,16 @@
                 </a>
               {/if}
             {/each}
+            {#if x.pending.includes("protocol")}
+              <span
+                class="btn btn-sm px-2 font-mono text-xs opacity-60"
+                role="status"
+                aria-label={m.scanner_protocol_pending()}
+                title={m.scanner_protocol_pending()}
+              >
+                <LoaderCircle class="size-3.5 animate-spin" aria-hidden="true" />.py
+              </span>
+            {/if}
           </div>
         </article>
       {:else}

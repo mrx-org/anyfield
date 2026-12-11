@@ -4,26 +4,35 @@
 Every measurement has a record in a KV (`mr:<id>`, a Modal Dict, seen by every
 container): the `Measurement`, the session it belongs to (if any), the app
 instance that started it and the runner's handle (runner.py). With a session the
-measurement is also in the session's state (`measurements`), written twice: when
-it starts (`running`) and when it ends (`done`, `failed`, `cancelled`). In between
-it is polled without writing. The end is written by the first poll that sees it
+measurement is also in the session's state (`measurements`), written when it
+starts (`running`), when it ends (`done`, `failed`, `cancelled`) and, if its
+protocol script comes after its end (`pending`), once more for that. In between
+it is polled without writing. Each write is made by the first poll that sees it
 (`get_measurement`, `list_measurements`, from the UI or an AI), and only if the
-measurement is still `running` in the session's current state: after an undo to
-before its start nothing is written. A dry run is quick and runs within the call:
-one write, already ended. Without a session only the record exists; the app
-instance that started it finds it with `list_measurements`.
+measurement is still open in the session's current state (running or pending):
+after an undo to before its start nothing is written. The files of such a write go
+to the project in the background (projects.py), so the end shows at once. Without
+a session only the record exists; the app instance that started it finds it with
+`list_measurements`.
 
-A simulation runs as a job of the runner (runner.py). A measurement at a scanner
-(mode `measure`) is a scan job at the gateway: `measure` builds the sequence and
-queues the job (the start, with `job` and the file seq),
-and a poll asks the gateway `measure_result` (at most every POLL_S per measurement,
-within the request; the record keeps when it last asked). Where the job is between
-(queued, measuring, ...) is the poll's `progress`, not written to the state. The
-scanner token goes only to the gateway's `measure` (as its argument `scanner`): it
-is masked in the log and never stored in a record or a measurement.
+A dry run or a simulation is a job of the runner (runner.py): `run_measurement`
+makes no gateway call and answers at once, the job prepares the sequence's grid,
+runs the gateway's `measure` pipeline and, beside it, stores the protocol script.
+A poll reads what the job reported: its stage (preparing, building, simulating,
+reconstructing; the poll's `progress`, not written to the state), its end as soon
+as the pipeline is done, the protocol script whenever it is stored.
 
-Every measurement starts with its protocol script (file `protocol`, protocol.py):
-the sequence with its parameters and the measured choices as a standalone `.py`,
+A measurement at a scanner (mode `measure`) runs within the call: `measure` builds
+the sequence and queues a scan job at the gateway (the start, with `job` and the
+file seq), the protocol script is stored beside it. A poll asks the gateway
+`measure_result` (at most every POLL_S per measurement, within the request; the
+record keeps when it last asked). Where the job is between (queued, measuring,
+...) is the poll's `progress`, not written to the state. The scanner token goes
+only to the gateway's `measure` (as its argument `scanner`): it is masked in the
+log and never stored in a record or a measurement.
+
+Every measurement has its protocol script (file `protocol`, protocol.py): the
+sequence with its parameters and the measured choices as a standalone `.py`,
 written by anyfield and stored in the CAS. Without it the measurement still runs,
 with a warning.
 
@@ -36,6 +45,7 @@ as a new change (the choices and the configuration it ran with, named
 
 from __future__ import annotations
 
+import asyncio
 import secrets
 import time
 from collections.abc import Awaitable, Callable
@@ -47,8 +57,8 @@ from pydantic import TypeAdapter, ValidationError
 from .calllog import KV
 from .models import FileRef, Measurement, ScannerConfig, Sequence, Session, State
 from .projects import Projects
-from .runner import Call, Outcome, Runner, run
-from .scanner import SECRET_KEYS, check_runnable, mask_text, measure_args, protocol_context, sequence_grid
+from .runner import Call, Outcome, Params, ProtocolFile, Runner, grid_note, protocol_ref, report_key, run
+from .scanner import SECRET_KEYS, check_runnable, mask_text, measure_args, protocol_context
 
 # Measurements kept in a session's state (the oldest ended ones go first)
 MAX_IN_STATE = 50
@@ -69,10 +79,8 @@ PROTOCOL_FIELDS = ("phantom", "tissues", "fov", "matrix", "sequence")
 _CONFIG = TypeAdapter(ScannerConfig)
 
 Change = Callable[..., Awaitable[Session]]
-# A sequence's parameters (sequences.SequenceCatalog.params): `{params: [{name, default}]}`
-Params = Callable[[Sequence], Awaitable[dict[str, Any]]]
-# A sequence's protocol script with a context (`_anyfield_json`), stored in the CAS
-ProtocolFile = Callable[[Sequence, dict[str, Any]], Awaitable[FileRef]]
+# The protocol script: a job that ended without saying how it went
+NO_PROTOCOL = "No protocol script: the job ended without it."
 
 
 def new_id() -> str:
@@ -198,22 +206,50 @@ def put_in(state: State, m: Measurement) -> State:
     return state.model_copy(update={"measurements": ms})
 
 
+def open_entry(x: Measurement, m: Measurement) -> bool:
+    """Whether `x`, an entry in a state, is `m` as it was before: still running or
+    waiting for a file, and not what `m` is now."""
+    return x.id == m.id and (x.status == "running" or bool(x.pending)) and x != m
+
+
+def with_protocol_report(m: Measurement, report: dict[str, Any] | None) -> Measurement:
+    """`m` with its protocol script as a job reported it (`{file}` or `{error}`), no
+    longer pending; None: no protocol script (unchanged, nothing pending)."""
+    pending = [p for p in m.pending if p != "protocol"]
+    if report is None:
+        return m.model_copy(update={"pending": pending})
+    if isinstance(report.get("file"), dict):
+        try:
+            ref = FileRef.model_validate(report["file"])
+        except ValidationError:
+            ref = None
+        if ref is not None:
+            return m.model_copy(update={"pending": pending, "files": {**m.files, "protocol": ref}})
+    error = report.get("error") or "no file"
+    return m.model_copy(
+        update={"pending": pending, "warnings": [*m.warnings, f"No protocol script: {error}"]}
+    )
+
+
 def replace_running(state: State, m: Measurement) -> State:
-    """The state with `m` instead of its entry, if that is still running; else unchanged."""
+    """The state with `m` instead of its entry, if that is still open (`open_entry`);
+    else unchanged."""
     ms = list(state.measurements)
     for i, x in enumerate(ms):
-        if x.id == m.id and x.status == "running":
+        if open_entry(x, m):
             ms[i] = m
             return state.model_copy(update={"measurements": ms})
     return state
 
 
 class Measurements:
-    """`kv`: the records. `runner`: where a long call runs. `call`: the gateway (for
-    the dry run, within the request). `change(key, fn, mergeable=False)`: a change
-    of a session's state (server.change). `params`: a sequence's parameters, for
-    the grid a measurement runs on (use_sequence_grid). `protocol_file`: a sequence's
-    protocol script, stored (the file `protocol` of every measurement)."""
+    """`kv`: the records (and the jobs' reports). `runner`: where a job runs.
+    `call`: the gateway (for a measurement at a scanner, within the request).
+    `change(key, fn, mergeable=False, link_later=False)`: a change of a session's
+    state (server.change). `params`: a sequence's parameters, for the grid a
+    measurement at a scanner runs on (runner.grid_note). `protocol_file`: a
+    sequence's protocol script, stored (the file `protocol` of every measurement);
+    without it the jobs make none either."""
 
     def __init__(
         self,
@@ -262,80 +298,58 @@ class Measurements:
         check_runnable(mode)
         token = settings.get("token") if mode == "measure" else None
         args = measure_args(state, mode, token)
-        note = await self.use_sequence_grid(state, args)
         m = Measurement(
-            id=new_id(),
-            mode=mode,
-            config=config_name,
-            status="running",
-            started_at=time.time(),
-            node=node,
-            warnings=[note] if note else [],
+            id=new_id(), mode=mode, config=config_name, status="running", started_at=time.time(), node=node
         )
-        m = await self.with_protocol(m, state, args, without_secrets(ran_with(state, mode, config_name)))
+        ran = without_secrets(ran_with(state, mode, config_name))
+        context = None
+        if self.protocol_file is not None and state.sequence is not None:
+            context = protocol_context(state, {"name": config_name, **ran})
         handle = job = None
-        if mode == "dry_run":
-            m = ended(m, await run(self.call, args))
-        elif mode == "measure":
-            m, job = self._job_started(m, await run(self.call, args), args, token or "")
+        progress: dict[str, Any] | None = None
+        if mode == "measure":
+            # At a scanner: within the call (the scanner token goes to no job)
+            note = await grid_note(self.params, state.sequence, args)
+            m = m.model_copy(update={"warnings": [note] if note else []})
+            protocol, outcome = await asyncio.gather(
+                self._protocol(state.sequence, context, args), run(self.call, args)
+            )
+            m = with_protocol_report(m.model_copy(update={"pending": ["protocol"]}), protocol)
+            m, job = self._job_started(m, outcome, args, token or "")
         else:
-            handle = await self.runner.start(args)
+            # A job does the rest (runner.py): the measurement is in the list at once
+            if context is not None:
+                m = m.model_copy(update={"pending": ["protocol"]})
+            sequence = state.sequence.model_dump(mode="json") if state.sequence else None
+            handle = await self.runner.start(
+                {"id": m.id, "args": args, "sequence": sequence, "context": context}
+            )
+            progress = {"status": "preparing", "message": None}
         # Without a session there is no node: the record keeps the protocol
-        protocol = None
+        protocol_state = None
         if node is None:
-            protocol = protocol_of(state, m, without_secrets(ran_with(state, mode, config_name)))
-        await self._save(m, session_key, instance, handle, protocol, job)
+            protocol_state = protocol_of(state, m, ran)
+        await self._save(m, session_key, instance, handle, protocol_state, job)
         rev = None
         if session_key is not None:
             s = await self.change(session_key, lambda st: put_in(st, m), mergeable=False)
             rev = s.rev
         if instance and session_key is None:
             await self._index(instance, m.id)
-        return Polled(m, rev, _progress(m, job))
+        return Polled(m, rev, progress or _progress(m, job))
 
-    async def with_protocol(
-        self, m: Measurement, state: State, args: dict[str, Any], settings: dict[str, Any]
-    ) -> Measurement:
-        """`m` with its protocol script (file `protocol`): the state's sequence and
-        choices, with the FOV and matrix it runs on (`args`) and the configuration
-        (`settings`, without secrets). A failure is a warning, not the measurement's."""
-        if self.protocol_file is None or state.sequence is None:
-            return m
-        context = protocol_context(state, {"name": m.config, **settings})
-        context["fov"], context["matrix"] = args["fov"], args["matrix"]
+    async def _protocol(
+        self, sequence: Sequence | None, context: dict[str, Any] | None, args: dict[str, Any]
+    ) -> dict[str, Any] | None:
+        """The protocol script of a measurement at a scanner, as a job reports it
+        (`{file}` or `{error}`); None without one."""
+        if context is None or sequence is None or self.protocol_file is None:
+            return None
         try:
-            ref = await self.protocol_file(state.sequence, context)
+            ref = await protocol_ref(self.protocol_file, sequence, context, args)
         except Exception as e:  # noqa: BLE001 - the measurement runs without it
-            return m.model_copy(update={"warnings": [*m.warnings, f"No protocol script: {e}"]})
-        return m.model_copy(update={"files": {**m.files, "protocol": ref}})
-
-    async def use_sequence_grid(self, state: State, args: dict[str, Any]) -> str | None:
-        """Interim, until the FOV planner and the sequence share one geometry: the
-        `fov` size and `matrix` of `args` become the sequence's own (sequence_grid),
-        so the simulation grid fits what the sequence encodes (a FOV much thicker
-        than its slice leaves rapisim no sample). The FOV's centre stays. Returns a
-        warning if that changed the planned grid; unchanged if the parameters cannot
-        be read."""
-        if self.params is None or state.sequence is None:
-            return None
-        try:
-            answer = await self.params(state.sequence)
-        except Exception:  # noqa: BLE001 - without them the planned grid stays
-            return None
-        values = {
-            p["name"]: p.get("default")
-            for p in answer.get("params", [])
-            if isinstance(p, dict) and isinstance(p.get("name"), str)
-        } | dict(state.sequence.params)
-        fov, matrix = sequence_grid(values, args["fov"], args["matrix"])
-        if fov["size_mm"] == list(args["fov"]["size_mm"]) and matrix == list(args["matrix"]):
-            return None
-        args["fov"], args["matrix"] = fov, matrix
-        size = " x ".join(f"{s:g}" for s in fov["size_mm"])
-        return (
-            f"FOV and matrix taken from the sequence: {size} mm, {'x'.join(map(str, matrix))} "
-            "(the planned FOV's size and matrix are not used yet, only its centre)"
-        )
+            return {"error": str(e) or type(e).__name__}
+        return {"file": ref.model_dump(mode="json")}
 
     def _job_started(
         self, m: Measurement, outcome: Outcome, args: dict[str, Any], token: str
@@ -371,16 +385,53 @@ class Measurements:
         recorded (and written to its session's state if it is still running there)."""
         record = await self._record(mid)
         m = Measurement.model_validate(record["measurement"])
-        if m.status == "running" and record.get("handle"):
-            outcome = await self.runner.poll(record["handle"]) if self.runner else None
-            if outcome is not None:
-                m = ended(m, outcome)
-                record["measurement"] = m.model_dump(mode="json")
-                await self.kv.put(_key(mid), record)
+        progress = None
+        if record.get("handle") and (m.status == "running" or m.pending):
+            m, progress = await self._follow(m, record)
         elif m.status == "running" and m.job and isinstance(record.get("job"), dict):
             m = await self._poll_job(m, record)
+            progress = _progress(m, record.get("job"))
         rev = await self._sync(record.get("session"), m) if m.status != "running" else None
-        return Polled(m, rev, _progress(m, record.get("job")))
+        return Polled(m, rev, progress)
+
+    async def _follow(
+        self, m: Measurement, record: dict[str, Any]
+    ) -> tuple[Measurement, dict[str, Any] | None]:
+        """`m` after what its job reported (runner.py): its end as soon as the pipeline's
+        outcome is there, its protocol script whenever it comes (also after the end).
+        The job's stage while it runs."""
+        before = m
+        report = await self.kv.get(report_key(m.id)) or {}
+        over = False
+
+        async def job_over() -> bool:
+            nonlocal over, report
+            if not over and self.runner is not None and await self.runner.poll(record["handle"]) is not None:
+                over = True
+                # What it reported last, before it returned
+                report = await self.kv.get(report_key(m.id)) or report
+            return over
+
+        if m.status == "running":
+            outcome = report.get("outcome")
+            if outcome is None and await job_over():
+                outcome = report.get("outcome") or await self.runner.poll(record["handle"])  # type: ignore[union-attr]
+            if outcome is not None:
+                noted = [w for w in report.get("warnings") or [] if w not in m.warnings]
+                m = ended(m.model_copy(update={"warnings": [*noted, *m.warnings]}), outcome)
+        if m.pending:
+            if not isinstance(report.get("protocol"), dict) and m.status != "running":
+                await job_over()
+            if isinstance(report.get("protocol"), dict):
+                m = with_protocol_report(m, report["protocol"])
+            elif over:
+                m = m.model_copy(update={"pending": [], "warnings": [*m.warnings, NO_PROTOCOL]})
+        if m != before:
+            record["measurement"] = m.model_dump(mode="json")
+            await self.kv.put(_key(m.id), record)
+        if m.status != "running":
+            return m, None
+        return m, {"status": report.get("stage") or "preparing", "message": report.get("message")}
 
     async def _poll_job(self, m: Measurement, record: dict[str, Any]) -> Measurement:
         """Ask the gateway where the scan job of `m` is (at most every POLL_S): its end,
@@ -427,7 +478,7 @@ class Measurements:
                 raise ToolError(f"The scan job could not be cancelled: {str(e) or type(e).__name__}") from e
             if isinstance(record.get("job"), dict):
                 record["job"].update({"status": "cancelled", "message": None})
-        m = m.model_copy(update={"status": "cancelled", "ended_at": time.time()})
+        m = m.model_copy(update={"status": "cancelled", "ended_at": time.time(), "pending": []})
         record["measurement"] = m.model_dump(mode="json")
         await self.kv.put(_key(mid), record)
         return Polled(m, await self._sync(record.get("session"), m), None)
@@ -468,7 +519,7 @@ class Measurements:
         s = await self.projects.session(session_key)
         out, rev, progress = [], None, {}
         for m in reversed(s.state.measurements):
-            if m.status == "running":
+            if m.status == "running" or m.pending:
                 try:
                     polled = await self.get(m.id)
                 except ToolError:  # no record (e.g. expired): as it is in the state
@@ -535,9 +586,12 @@ class Measurements:
         if session_key is None:
             return None
         s = await self.projects.store.get(session_key)
-        if s is None or not any(x.id == m.id and x.status == "running" for x in s.state.measurements):
+        if s is None or not any(open_entry(x, m) for x in s.state.measurements):
             return None
-        s = await self.change(session_key, lambda st: replace_running(st, m), mergeable=False)
+        # The files go to the project in the background: the end shows at once
+        s = await self.change(
+            session_key, lambda st: replace_running(st, m), mergeable=False, link_later=True
+        )
         return s.rev
 
 

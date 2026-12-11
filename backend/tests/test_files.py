@@ -198,3 +198,31 @@ async def test_without_a_login_nothing_is_linked(as_user):
     gw = FakeGateway()
     assert await ProjectFiles(gw, GATEWAY).link("p1", {Z: {}}) is None
     assert gw.calls == []
+
+
+async def test_files_of_a_change_can_go_to_the_project_later(as_user):
+    """A measurement's end: the state is stored first, its files go in the background."""
+    as_user("alice")
+    gw = FakeGateway()
+    project_files = ProjectFiles(gw, GATEWAY)
+    store = MemoryStore()
+    mcp = build(store, "https://anyfield.test", files=UserFiles(gw, GATEWAY), project_files=project_files)
+    async with Client(mcp) as c:
+        created = await call(c, "create_project", name="Brain scan")
+        key, project = created["key"], created["project"]["id"]
+        await project_files.settled()
+        projects = Projects(store, project_files)
+
+        async def unchecked(old, new):
+            return new
+
+        def with_phantom(st):
+            return st.model_copy(update={"phantom": {"sha256": Z, "name": "brain.zip"}})
+
+        before = len(gw.calls)
+        s = await projects.change(key, with_phantom, unchecked, link_later=True)
+        assert s.state.phantom is not None and len(gw.calls) == before
+        await project_files.settled()
+        # (a reconcile, as on the first open in a container, may come too)
+        link = ("files_link_project", {"project": project, "files": [{"sha256": Z, "name": "brain.zip"}]})
+        assert link in gw.calls[before:]

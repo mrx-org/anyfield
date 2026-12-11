@@ -69,12 +69,12 @@ class GatewayStatus:
     def track(self, call: Call) -> Call:
         """`call` (a gateway call), noting when calls start and answer."""
 
-        async def wrapper(name: str, arguments: dict[str, Any] | None = None) -> Any:
+        async def wrapper(name: str, arguments: dict[str, Any] | None = None, **kwargs: Any) -> Any:
             self._next += 1
             n = self._next
             self._pending[n] = self._clock()
             try:
-                result = await call(name, arguments or {})
+                result = await call(name, arguments or {}, **kwargs)
                 self._last_ok = self._clock()
                 return result
             finally:

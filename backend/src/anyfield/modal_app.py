@@ -50,12 +50,14 @@ if modal.is_local():
 
 
 @app.function(image=image, region=REGION, timeout=3600)
-async def measure_job(gateway_url: str, token: str, args: dict) -> dict:
-    """A measurement's gateway call (`measure`), in a container of its own: it may take
-    minutes, and the web containers are no safe place for it (runner.py)."""
-    from .runner import job
+async def measure_job(gateway_url: str, token: str, spec: dict) -> dict:
+    """A measurement's job (a dry run or a simulation), in a container of its own: it
+    may take minutes, and the web containers are no safe place for it (runner.py). It
+    reports into the measurements' Dict, which the web containers poll."""
+    from .calllog import ModalKV
+    from .runner import modal_job
 
-    return await job(gateway_url, token, args)
+    return await modal_job(gateway_url, token, spec, ModalKV(measurements_dict), ModalKV(gateway_cache_dict))
 
 
 @app.function(

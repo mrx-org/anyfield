@@ -291,6 +291,10 @@ export interface Measurement {
    * Hash of the state it measured (get_state `at`); none without a session
    */
   node: string | null;
+  /**
+   * Roles of files still being made, also after its end (protocol: its protocol script)
+   */
+  pending: string[];
   started_at: number;
   status: "running" | "done" | "cancelled" | "failed";
   warnings: string[];
@@ -436,13 +440,13 @@ export interface HistoryState {
   time: number;
 }
 /**
- * Where a running scan job (mode measure) is, as the gateway last said: not written
- * into the state.
+ * Where a running measurement is: not written into the state. A dry run or a
+ * simulation: its job's stage; a scan job (mode measure): as the gateway last said.
  */
 export interface JobProgress {
   message?: string | null;
   /**
-   * queued, downloading, ready, scheduled, measuring, converting, uploading (or an end)
+   * A job: preparing, building, simulating, reconstructing. A scan job: queued, downloading, ready, scheduled, measuring, converting, uploading (or an end)
    */
   status: string;
 }
@@ -504,7 +508,7 @@ export interface Panel {
 export interface MeasurementList {
   measurements: Measurement[];
   /**
-   * Where the scan jobs of running measurements are, by measurement id
+   * Where running measurements are (stage or scan job), by measurement id
    */
   progress?: {
     [k: string]: JobProgress;
@@ -521,7 +525,7 @@ export interface MeasurementList {
 export interface MeasurementResult {
   measurement: Measurement;
   /**
-   * Where its scan job is while it runs (mode measure), else null
+   * Where it is while it runs (its job's stage, or its scan job), else null
    */
   progress?: JobProgress | null;
   /**

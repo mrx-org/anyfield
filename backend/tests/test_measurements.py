@@ -44,8 +44,9 @@ def output(mode):
 
 
 class FakeMeasure:
-    """The gateway's `measure`: a simulation waits for `release`; `fail` makes it fail.
-    Mode measure queues a scan job; `measure_result` answers `job_result` (or raises
+    """The gateway's `measure`: reports its steps as progress (as the gateway does); a
+    simulation waits for `release` while it simulates; `fail` makes it fail. Mode
+    measure queues a scan job; `measure_result` answers `job_result` (or raises
     `job_error`), `scan_cancel` is recorded."""
 
     def __init__(self):
@@ -59,7 +60,7 @@ class FakeMeasure:
         }
         self.job_error = None
 
-    async def __call__(self, tool, args):
+    async def __call__(self, tool, args, progress=None):
         if tool in ("measure_result", "scan_cancel"):
             self.job_calls.append((tool, args))
             if self.job_error:
@@ -67,8 +68,14 @@ class FakeMeasure:
             return self.job_result if tool == "measure_result" else {"cancelled": True}
         assert tool == "measure"
         self.calls.append(args)
+        if progress is not None:
+            await progress(0, 3, "building the sequence")
         if args["mode"] == "simulate":
+            if progress is not None:
+                await progress(1, 3, "simulating and extracting the trajectory")
             await self.release.wait()
+            if progress is not None:
+                await progress(2, 3, "reconstructing")
         if self.fail:
             raise ToolError(f"MRX gateway, measure: {self.fail}")
         out = output(args["mode"])
@@ -82,10 +89,11 @@ GRE_PY = "import pypulseq as pp\n\n\ndef seq_gre(n: int = 64):\n    return pp.Se
 
 class FakeSeqTools:
     """The gateway's sequence tools a measurement's protocol script needs; the scripts
-    it stores are in `stored`."""
+    it stores are in `stored`. Storing waits for `hold` if it is set."""
 
     def __init__(self):
         self.stored = {}
+        self.hold = None
 
     async def __call__(self, tool, args):
         if tool == "seq_describe":
@@ -97,6 +105,8 @@ class FakeSeqTools:
         if tool == "seq_get_code":
             return {"files": [{"file": "gre.py", "type": "py", "text": GRE_PY}]}
         assert tool == "files_upload", tool
+        if self.hold is not None:
+            await self.hold.wait()
         self.stored[args["name"]] = args["content"]
         return {"sha256": "c" * 64}
 
@@ -149,10 +159,22 @@ async def state(c):
     return (await call(c, "get_state", session_key=c.key))["state"]
 
 
-async def settle(gateway):
-    gateway.release.set()
-    for _ in range(5):
+async def run_jobs():
+    """Let the jobs (asyncio tasks here) go as far as they can."""
+    for _ in range(50):
         await asyncio.sleep(0)
+
+
+async def settle(gateway):
+    if gateway is not None:
+        gateway.release.set()
+    await run_jobs()
+
+
+async def ended(c, gateway, mid):
+    """The measurement once its job is done (polled)."""
+    await settle(gateway)
+    return (await call(c, "get_measurement", measurement_id=mid))["measurement"]
 
 
 def test_default_scanner_configs():
@@ -229,10 +251,12 @@ async def test_measurement_runs_on_the_sequence_grid(as_user, gateway):
         patch = {"sequence": sequence, "fov": {"center_mm": [1.0, 2.0, 3.0]}}
         await call(client, "patch_state", session_key=key, patch=patch)
         r = await call(client, "run_measurement", session_key=key)
+        done = await ended(client, gateway, r["measurement"]["id"])
     args = gateway.calls[0]
     assert args["fov"]["size_mm"] == [220.0, 220.0, 3.0] and args["fov"]["center_mm"] == [1.0, 2.0, 3.0]
     assert args["matrix"] == [96, 64, 1]
-    assert "FOV and matrix taken from the sequence" in r["measurement"]["warnings"][0]
+    # The job's note comes first (then the pipeline's, and here no protocol script)
+    assert "FOV and matrix taken from the sequence" in done["warnings"][0]
 
 
 async def test_simulation_start_poll_end(c, gateway):
@@ -241,7 +265,12 @@ async def test_simulation_start_poll_end(c, gateway):
     MeasurementResult.model_validate(r)
     m = r["measurement"]
     assert m["status"] == "running" and m["mode"] == "simulate" and m["config"] == "Simulation"
-    assert m["node"] == head and m["ended_at"] is None
+    assert m["node"] == head and m["ended_at"] is None and m["pending"] == ["protocol"]
+    # It answers without a gateway call: the job makes them
+    assert r["progress"] == {"status": "preparing", "message": None}
+    (entry,) = (await call(c, "get_session_log", session_key=c.key, tool="run_measurement"))["entries"]
+    assert not entry.get("gateway")
+    await run_jobs()
     # The pipeline's arguments: the session's choices
     args = gateway.calls[0]
     assert args["mode"] == "simulate" and "name" not in args and "anyfield" not in args
@@ -254,17 +283,23 @@ async def test_simulation_start_poll_end(c, gateway):
     assert [x["status"] for x in s["state"]["measurements"]] == ["running"]
     rev = s["rev"]
 
-    # Polling while it runs writes nothing
+    # Polling while it runs writes nothing; it tells the job's stage
     polled = await call(c, "get_measurement", measurement_id=m["id"])
     assert polled["measurement"]["status"] == "running" and polled["rev"] is None
+    assert polled["progress"] == {
+        "status": "simulating",
+        "message": "simulating and extracting the trajectory",
+    }
+    listed = await call(c, "list_measurements", session_key=c.key)
+    assert listed["progress"][m["id"]]["status"] == "simulating"
     assert (await call(c, "get_state", session_key=c.key))["rev"] == rev
 
     # The end: the poll that sees it writes it
     await settle(gateway)
     raw = await c.call_tool("get_measurement", {"measurement_id": m["id"]})
     done = raw.structured_content["measurement"]
-    assert done["status"] == "done" and done["ended_at"] >= done["started_at"]
-    assert raw.structured_content["rev"] == rev + 1
+    assert done["status"] == "done" and done["ended_at"] >= done["started_at"] and done["pending"] == []
+    assert raw.structured_content["rev"] == rev + 1 and raw.structured_content["progress"] is None
     assert set(done["files"]) == {
         "seq",
         "protocol",
@@ -294,6 +329,7 @@ async def test_list_measurements_polls_and_writes_the_end(c, gateway):
     m = (await call(c, "run_measurement", session_key=c.key))["measurement"]
     await settle(gateway)
     listed = await call(c, "list_measurements", session_key=c.key)
+    assert listed["progress"] == {}
     MeasurementList.model_validate(listed)
     assert [x["id"] for x in listed["measurements"]] == [m["id"]]
     assert listed["measurements"][0]["status"] == "done" and listed["rev"] is not None
@@ -315,16 +351,62 @@ async def test_undo_before_the_end_writes_nothing(c, gateway):
     assert r["rev"] is not None and (await state(c))["measurements"][0]["status"] == "done"
 
 
-async def test_dry_run_is_one_write(c, gateway):
+async def test_dry_run_is_a_job_too(c, gateway):
     rev = (await call(c, "get_state", session_key=c.key))["rev"]
-    raw = await c.call_tool("run_measurement", {"session_key": c.key, "config": "Dry-Run"})
+    m = (await call(c, "run_measurement", session_key=c.key, config="Dry-Run"))["measurement"]
+    assert m["status"] == "running" and m["mode"] == "dry_run" and m["config"] == "Dry-Run"
+    await run_jobs()
+    raw = await c.call_tool("get_measurement", {"measurement_id": m["id"]})
     m = raw.structured_content["measurement"]
-    assert m["status"] == "done" and m["mode"] == "dry_run" and m["config"] == "Dry-Run"
-    assert set(m["files"]) == {"seq", "protocol"}
+    assert m["status"] == "done" and set(m["files"]) == {"seq", "protocol"} and m["pending"] == []
     assert "phantom" not in gateway.calls[0]
     assert len([b for b in raw.content if isinstance(b, ResourceLink)]) == 2
     s = await call(c, "get_state", session_key=c.key)
-    assert s["rev"] == rev + 1 and s["state"]["measurements"][0]["status"] == "done"
+    assert s["rev"] == rev + 2 and s["state"]["measurements"][0]["status"] == "done"
+
+
+async def test_the_protocol_script_may_come_after_the_end(c, gateway, seq_tools):
+    """The results show as soon as they are there; the protocol script is pending
+    until it is stored, then written in a write of its own."""
+    seq_tools.hold = asyncio.Event()
+    m = (await call(c, "run_measurement", session_key=c.key, config="Dry-Run"))["measurement"]
+    done = await ended(c, gateway, m["id"])
+    assert done["status"] == "done" and done["pending"] == ["protocol"] and set(done["files"]) == {"seq"}
+    st = await call(c, "get_state", session_key=c.key)
+    assert st["state"]["measurements"][0]["pending"] == ["protocol"]
+    rev = st["rev"]
+    # Polled while pending: nothing written
+    listed = await call(c, "list_measurements", session_key=c.key)
+    assert listed["rev"] is None and listed["progress"] == {}
+    seq_tools.hold.set()
+    await run_jobs()
+    listed = await call(c, "list_measurements", session_key=c.key)
+    assert listed["rev"] == rev + 1
+    got = (await state(c))["measurements"][0]
+    assert got["pending"] == [] and set(got["files"]) == {"seq", "protocol"} and got["status"] == "done"
+    # Then nothing more
+    assert (await call(c, "list_measurements", session_key=c.key))["rev"] is None
+
+
+async def test_a_job_that_dies_fails(c, gateway):
+    m = (await call(c, "run_measurement", session_key=c.key))["measurement"]
+    await run_jobs()
+    (job,) = [t for t in asyncio.all_tasks() if t.get_coro().__qualname__ == "TaskRunner._run"]
+    job.cancel()
+    await run_jobs()
+    r = (await call(c, "get_measurement", measurement_id=m["id"]))["measurement"]
+    assert r["status"] == "failed" and r["error"] == "Cancelled." and r["pending"] == []
+    assert any(w.startswith("No protocol script") for w in r["warnings"]) or "protocol" in r["files"]
+
+
+def test_stages_of_the_gateway_progress():
+    from anyfield.runner import stage_of
+
+    assert stage_of("building the sequence") == "building"
+    assert stage_of("simulating and extracting the trajectory") == "simulating"
+    assert stage_of("Reconstructing") == "reconstructing"
+    assert stage_of("submitting the sequence to the scanner") == "submitting"
+    assert stage_of("something else") is None and stage_of(None) is None
 
 
 async def test_failed_measurement(c, gateway):
@@ -335,15 +417,17 @@ async def test_failed_measurement(c, gateway):
     assert r["measurement"]["status"] == "failed" and "out of memory" in r["measurement"]["error"]
     assert (await state(c))["measurements"][0]["status"] == "failed"
 
-    # A dry run that fails is one write too, already failed
+    # A dry run that fails
     r = await call(c, "run_measurement", session_key=c.key, config="Dry-Run")
-    assert r["measurement"]["status"] == "failed"
+    assert (await ended(c, gateway, r["measurement"]["id"]))["status"] == "failed"
 
 
 async def test_cancel(c, gateway):
     m = (await call(c, "run_measurement", session_key=c.key))["measurement"]
+    await run_jobs()
     r = await call(c, "cancel_measurement", measurement_id=m["id"])
     assert r["measurement"]["status"] == "cancelled" and r["rev"] is not None
+    assert r["measurement"]["pending"] == []
     assert (await state(c))["measurements"][0]["status"] == "cancelled"
     # Stays cancelled
     assert (await call(c, "get_measurement", measurement_id=m["id"]))["measurement"]["status"] == "cancelled"
@@ -375,8 +459,12 @@ async def test_without_a_session(c, gateway):
         meta=meta,
     )
     m = raw.structured_content["measurement"]
-    assert m["status"] == "done" and m["node"] is None and raw.structured_content["rev"] is None
-    assert any(isinstance(b, ResourceLink) for b in raw.content)
+    assert m["status"] == "running" and m["node"] is None and raw.structured_content["rev"] is None
+    done = await c.call_tool("get_measurement", {"measurement_id": m["id"]}, meta=meta)
+    await run_jobs()
+    done = await c.call_tool("get_measurement", {"measurement_id": m["id"]}, meta=meta)
+    assert done.structured_content["measurement"]["status"] == "done"
+    assert any(isinstance(b, ResourceLink) for b in done.content)
 
     sim = (await call(c, "run_measurement", meta=meta, state={"sequence": SEQUENCE}))["measurement"]
     await settle(gateway)
@@ -717,6 +805,7 @@ async def test_traced_gateway_calls_mask_the_scanner_token():
 async def test_a_measurement_starts_with_its_protocol_script(c, seq_tools):
     await call(c, "patch_state", session_key=c.key, patch={"sequence": {"params": {"n": 32}}})
     m = (await call(c, "run_measurement", session_key=c.key, config="Dry-Run"))["measurement"]
+    m = await ended(c, None, m["id"])
     got = m["files"]["protocol"]
     assert (got["sha256"], got["file_name"], got["mime"]) == ("c" * 64, "prot_gre.py", "text/x-python")
     assert got["url"].endswith("/files/" + "c" * 64)
@@ -735,5 +824,38 @@ async def test_a_measurement_without_its_protocol_script_still_runs(c, seq_tools
 
     seq_tools.__class__ = type("Broken", (FakeSeqTools,), {"__call__": lambda self, t, a: broken(t, a)})
     m = (await call(c, "run_measurement", session_key=c.key, config="Dry-Run"))["measurement"]
-    assert m["status"] == "done" and "protocol" not in m["files"]
+    m = await ended(c, None, m["id"])
+    assert m["status"] == "done" and "protocol" not in m["files"] and m["pending"] == []
     assert any(w.startswith("No protocol script:") for w in m["warnings"])
+
+
+async def test_the_modal_job_reports_what_it_got(monkeypatch, seq_tools):
+    """The body of the Modal function: its gateway calls with the token, the stages and
+    the protocol script reported into the measurements' KV."""
+    from anyfield import gateway as gateway_module
+    from anyfield.runner import modal_job, report_key
+
+    fake = FakeMeasure()
+    fake.release.set()
+    tokens = []
+
+    async def call_tool_with(self, token, name, args, progress=None):
+        tokens.append(token)
+        if name == "measure":
+            return await fake(name, args, progress)
+        return await seq_tools(name, args)
+
+    monkeypatch.setattr(gateway_module.GatewayClient, "call_tool_with", call_tool_with)
+    kv = MemoryKV()
+    st = State.model_validate({"sequence": SEQUENCE})
+    spec = {
+        "id": "m_job",
+        "args": scanner.measure_args(st, "simulate"),
+        "sequence": SEQUENCE,
+        "context": scanner.protocol_context(st, {"name": "Simulation", "mode": "simulate"}),
+    }
+    outcome = await modal_job("https://gw.test", "tok", spec, kv, MemoryKV())
+    assert outcome["ok"] and set(tokens) == {"tok"}
+    report = kv.data[report_key("m_job")]
+    assert report["stage"] == "reconstructing" and report["outcome"] == outcome
+    assert report["protocol"]["file"]["url"] == "https://gw.test/files/" + "c" * 64

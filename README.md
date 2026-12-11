@@ -295,19 +295,35 @@ nur, was es selbst baut). Mit `session_key` steht die Messung in
 `measurements` (`id`, `mode`, `config`, `status` running/done/failed/cancelled,
 `started_at`, `ended_at`, `node`: der gemessene Zustand im Verlauf, er ist das
 Protokoll; `files`: Ergebnisse im CAS nach Rolle `seq`, `phantom`, `signal`,
-`reco_npy`, `reco_magnitude`, `reco_phase` und `protocol`, das Protokoll-Skript, siehe oben; `warnings`; `error`). Geschrieben wird
-zweimal, jeweils als eigener Knoten (nie zusammengefasst): beim Start (`running`) und
-beim Ende. Dazwischen pollt die UI `get_measurement` bzw. `list_measurements` (alle paar
-Sekunden), ohne dass etwas geschrieben wird; der Poll, der das Ende sieht, schreibt es,
-aber nur, wenn die Messung im aktuellen Zustand der Session noch `running` ist (nach
-einem Undo vor ihren Start nicht; ein Redo dorthin holt es beim nächsten Poll nach). Ein
-Dry-Run läuft im Aufruf selbst: ein Schreiben, schon fertig. Ohne Session gibt es nur den
+`reco_npy`, `reco_magnitude`, `reco_phase` und `protocol`, das Protokoll-Skript, siehe oben; `warnings`; `error`;
+`pending`: Rollen, die noch kommen, `["protocol"]` solange das Protokoll-Skript fehlt). Geschrieben wird
+jeweils als eigener Knoten (nie zusammengefasst): beim Start (`running`), beim Ende und,
+falls das Protokoll-Skript erst nach dem Ende fertig wird, noch einmal dafür. Dazwischen
+pollt die UI `get_measurement` bzw. `list_measurements` (alle paar Sekunden), ohne dass
+etwas geschrieben wird; der Poll, der das Ende (bzw. das Protokoll) sieht, schreibt es,
+aber nur, wenn die Messung im aktuellen Zustand der Session noch offen ist (`running`
+oder `pending`; nach einem Undo vor ihren Start nicht; ein Redo dorthin holt es beim
+nächsten Poll nach). Die Dateien eines solchen Schreibens hängt anyfield im Hintergrund
+ans Projekt (`link_later`): das Ende erscheint sofort, die Dateien liegen ohnehin einen
+Tag im `tmp` des Nutzers, und ein fehlgeschlagener Link holt der nächste Abgleich nach.
+
+**Dry-Run und Simulation** laufen als Job (`runner.py`): `run_measurement` macht keinen
+Gateway-Aufruf, legt die Messung an (`running`, `progress` `preparing`) und antwortet
+sofort. Der Job liest die Parameter der Sequenz für ihr Raster (`seq_describe`, aus dem
+Cache, wenn möglich), ruft die Pipeline `measure` und baut daneben das Protokoll-Skript
+(`seq_get_code`, `files_upload`). Er berichtet in einen eigenen Eintrag `mp:<id>`
+(nur er schreibt ihn): die Stufe (`preparing`, `building`, `simulating`,
+`reconstructing`, aus den Progress-Meldungen des Gateways), Warnungen, das Ergebnis der
+Pipeline, sobald es da ist, und das Protokoll-Skript. Der Poll liest ihn: die Stufe
+kommt als `progress`, das Ergebnis beendet die Messung, auch wenn das Protokoll noch
+fehlt. Ohne Session gibt es nur den
 Datensatz; `run_measurement` nimmt dann `state` (wie `get_state`), und
 `list_measurements` zeigt die Messungen der App-Instanz (`_meta` `anyfield/instance`).
 Ergebnisse kommen zusätzlich als Resource-Links (CAS-URLs des Gateways) in den Chat.
 
 **Am Scanner** (`measure`): `run_measurement` ruft `measure` mit `mode: "measure"` und dem
-Token als Gateway-Argument `scanner`; das baut die Sequenz und reiht einen
+Token als Gateway-Argument `scanner` im Aufruf selbst (der Token geht an keinen Job),
+das Protokoll-Skript entsteht parallel dazu; `measure` baut die Sequenz und reiht einen
 Scan-Job ein (Start: `running` mit `job` und `seq`). Kein Hintergrund-Job: der
 Poll (`get_measurement`, `list_measurements`) fragt das Gateway selbst (`measure_result`
 mit `wait: 0`, FOV und Matrix aus dem Datensatz), je Messung höchstens alle 2,5 s
@@ -336,8 +352,11 @@ unter dem neuen Namen speichern, den alten löschen. „Speichern“ ist nur akt
 aktive Konfiguration nicht schon gespeichert ist. Der **Scanner** (`scanner`,
 `open_scanner`) startet eine Messung mit der aktiven Konfiguration (Dropdown: die
 gespeicherten; Zahnrad: Scanner-Konfiguration über `openTool`) und listet die Messungen,
-neueste zuerst, mit Icon des Modus und Status; solange eine läuft, pollt er alle 2 s
-`list_measurements` (über `activity.poll`). Je Messung: Abbrechen (laufend), „Protokoll
+neueste zuerst, mit Icon des Modus und Status. Eine gestartete Messung steht sofort oben
+in der Liste (eigene Zeile, „startet“), bis die echte Zeile da ist; neben dem Status steht,
+wo sie gerade ist (Sequenz vorbereiten, bauen, simulieren, rekonstruieren; am Scanner der
+Stand des Scan-Jobs). Solange eine läuft oder ihr Protokoll-Skript noch fehlt (dort ein
+Spinner statt `.py`), pollt er alle 2 s `list_measurements` (über `activity.poll`). Je Messung: Abbrechen (laufend), „Protokoll
 übernehmen“ (`apply_measurement_protocol`), Sequenzansicht (kommt später) und die Downloads
 `.seq`, `.py` (Protokoll-Skript) und `.nii.gz` (was da ist). „Bild anzeigen“ setzt die Magnitude-Rekonstruktion
 vorn in die Liste der geöffneten NIfTIs (`niftis`) und holt einen NIfTI-Viewer nach vorn
@@ -348,13 +367,15 @@ des Chats; `open_scanner` nimmt dann `state` wie `run_measurement`. Helfer (Ausw
 Patches, Downloads): `src/lib/measure.ts`.
 
 Jede Messung hat einen Datensatz `mr:<id>` im Modal Dict `anyfield-measurements` (alle
-Container sehen ihn). Die Simulation läuft im Gateway synchron (Minuten); auf Modal
-nicht als Task im Web-Container: Polls landen bei zustandslosem HTTP in irgendeinem
-Container, und ein Container ohne Requests wird nach `scaledown_window` gestoppt, samt
-seinen Tasks. Stattdessen startet `run_measurement` die Modal-Funktion `measure_job`
-(`runner.ModalRunner`, eigener Container, `timeout` 1 h) mit dem Gateway-Token des
-Aufrufers; jeder Container fragt ihr Ergebnis über die `FunctionCall`-ID ab. Der
-Testserver und die Tests nehmen einen asyncio-Task (`runner.TaskRunner`).
+Container sehen ihn), ihr Job dort seinen Bericht `mp:<id>`. Die Simulation läuft im
+Gateway synchron (Minuten); auf Modal nicht als Task im Web-Container: Polls landen bei
+zustandslosem HTTP in irgendeinem Container, und ein Container ohne Requests wird nach
+`scaledown_window` gestoppt, samt seinen Tasks. Stattdessen startet `run_measurement` die
+Modal-Funktion `measure_job` (`runner.ModalRunner`, eigener Container, `timeout` 1 h) mit
+dem Gateway-Token des Aufrufers; sie nutzt den Gateway-Cache (`anyfield-gateway-cache`)
+für `seq_describe` und `seq_get_code`, und jeder Container fragt über die
+`FunctionCall`-ID ab, ob sie vorbei ist. Der Testserver und die Tests nehmen einen
+asyncio-Task (`runner.TaskRunner`).
 
 Der **Workspace** (`workspace`, `open_workspace`) zeigt mehrere Tools in Panels
 ([dockview](https://dockview.dev)): als Reiter gestapelt, nebeneinander oder
@@ -558,7 +579,7 @@ backend/   Python (uv), FastMCP, Modal
   src/anyfield/seq_tools.py  Sequenz-Tool
   src/anyfield/scanner.py    Scanner-Konfigurationen, Argumente der Pipeline `measure`, Maskieren
   src/anyfield/measurements.py  Messungen: Start, Poll, Ende in den Zustand
-  src/anyfield/runner.py     Wo der lange Gateway-Aufruf läuft (Modal-Funktion, lokal Task)
+  src/anyfield/runner.py     Der Job einer Messung und wo er läuft (Modal-Funktion, lokal Task)
   src/anyfield/measure_tools.py  Mess-Tools (dünn)
   src/anyfield/layout.py     Workspace-Layout: Prüfung und Normierung
   src/anyfield/views.py      Form der Tool-Ergebnisse, die das Frontend liest (für die Typen)

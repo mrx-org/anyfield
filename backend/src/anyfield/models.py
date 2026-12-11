@@ -317,6 +317,10 @@ class Measurement(BaseModel):
     warnings: list[str] = Field(default_factory=list)
     error: str | None = Field(default=None, description="Why it failed")
     job: str | None = Field(default=None, description="The scan job at the MRX gateway (mode measure)")
+    pending: list[str] = Field(
+        default_factory=list,
+        description="Roles of files still being made, also after its end (protocol: its protocol script)",
+    )
 
 
 # NIfTIs kept in `State.niftis` (the oldest go first)

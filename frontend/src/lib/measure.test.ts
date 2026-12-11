@@ -31,6 +31,7 @@ const measurement = (over: Partial<Measurement> = {}): Measurement => ({
   warnings: [],
   error: null,
   job: null,
+  pending: [],
   ...over,
 });
 
@@ -128,6 +129,11 @@ describe("measurements", () => {
     expect(measurementsSummary([running], { m_3: { status: "measuring", message: "slice 2" } })).toContain(
       "m_3 (Simulation, measure) running (scan job: measuring, slice 2)",
     );
+    // A simulation's job: its stage; a protocol script still coming
+    const simulating = measurement({ id: "m_4", status: "running" });
+    expect(measurementsSummary([simulating], { m_4: { status: "simulating" } })).toContain("m_4 (Simulation, simulate) running (simulating)");
+    const coming = measurement({ id: "m_5", pending: ["protocol"], files: { seq: file("a.seq") } });
+    expect(measurementsSummary([coming])).toContain("m_5 (Simulation, simulate) done (coming: protocol): seq a.seq");
   });
 
   it("knows which configurations can run", () => {

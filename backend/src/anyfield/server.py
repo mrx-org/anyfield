@@ -60,7 +60,7 @@ from .phantoms import PROPERTY_KEYS, Catalog, PhantomMaps
 from .project_files import ProjectFiles
 from .projects import Projects, current_actor, session_view
 from .protocol import PY_MIME
-from .runner import Call, Runner, TaskRunner
+from .runner import Call, JobTools, OnProgress, Runner, TaskRunner
 from .sequences import SequenceCatalog, read_cas
 from .status import GatewayStatus
 from .store import SessionStore
@@ -134,9 +134,9 @@ def build(
     sequences = sequences or SequenceCatalog(
         call, store=gateway_cache, read=read_cas(gateway.url) if gateway else None
     )
-    if measure_runner is None and (measure_call is not None or gateway is not None):
-        # Untraced: it outlives the tool call that starts it
-        measure_runner = TaskRunner(status.track(gateway.call_tool) if gateway else measure_call)
+    # The gateway for a measurement's job: untraced (it outlives the tool call that
+    # starts it), with the tool's progress notifications
+    job_call = status.track(gateway.call_tool) if gateway else measure_call
     measure_call = calllog.traced(measure_call) if measure_call else call
     mcp = FastMCP(
         "anyfield",
@@ -212,10 +212,13 @@ def build(
         expected_rev: int | None = None,
         *,
         mergeable: bool = True,
+        link_later: bool = False,
     ) -> Session:
         """Apply `fn` to a session's state (validated) and commit it to the project's
         history (projects.Projects.change)."""
-        return await projects.change(session_key, fn, checked, expected_rev, mergeable=mergeable)
+        return await projects.change(
+            session_key, fn, checked, expected_rev, mergeable=mergeable, link_later=link_later
+        )
 
     def html(uri: str, name: str, file: str) -> None:
         app_html(mcp, uri, name, file, base_url, static_dir)
@@ -490,10 +493,19 @@ def build(
         static_dir=static_dir,
     )
 
+    measure_kv = measure_kv or MemoryKV()
+    if measure_runner is None and job_call is not None:
+        progress_call = job_call
+
+        async def job_gateway(name: str, args: dict[str, Any], on_progress: OnProgress | None) -> Any:
+            return await progress_call(name, args, progress=on_progress)
+
+        measure_runner = TaskRunner(JobTools(job_gateway, measure_kv, sequences.params, measurement_protocol))
+
     measure_tools.register(
         mcp,
         Measurements(
-            measure_kv or MemoryKV(),
+            measure_kv,
             measure_runner,
             measure_call,
             projects,
