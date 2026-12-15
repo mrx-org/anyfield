@@ -54,7 +54,6 @@ async def test_dict_miss_falls_back_to_volume(tmp_path):
     assert await store.get("k1") is None
 
 
-
 class SlowStore(ModalStore):
     """Writing the session to the Volume takes a while, the rest is quick."""
 
