@@ -2,11 +2,11 @@
   // The user's files as a table: download, name, type, size, uploaded. Every column
   // sorts (click its header). On top, centred, a segmented control picks the section
   // (tmp, projects, my_files: a top folder each) or the search, next to it the update
-  // button; at the right a dropdown shows all files or only the bifti phantoms or
-  // sequences. Below, centred, the breadcrumb of the open folder, or with the search
-  // its field. Narrow, the table scrolls sideways.
-  // Options (MCP tool open_file_list, or set by a parent): `mode` fixes the dropdown
-  // (bifti: no type column), `download` the download buttons.
+  // button. Below, centred, the breadcrumb of the open folder, or with the search its
+  // field and a dropdown: all files, only the bifti phantoms or only the sequences
+  // (the search's filter; a folder shows all). Narrow, the table scrolls sideways.
+  // Options (MCP tool open_file_list, or set by a parent): `mode` fixes the filter,
+  // for the folders too, and there is no dropdown (bifti: no type column), `download` the download buttons.
   // Clicking a name: `"name": <sha256>` to the chat (website: copied, with a notice);
   // with a session in bifti mode instead the file becomes the session's phantom, in
   // sequence mode its sequence (its button filled). `select` (phantom and sequence
@@ -71,7 +71,7 @@
   }: {
     sel: Selection;
     reload?: number;
-    /** Fixed: the dropdown is disabled (bifti: no type column). */
+    /** Fixed: folders and search show only these, no dropdown (bifti: no type column). */
     mode?: FileMode | null;
     /** Show the download buttons. */
     download?: boolean;
@@ -141,8 +141,9 @@
   ];
   const segment = $derived(searchOpen ? "search" : root);
   const empty = $derived(!!files && !files.length && !folders.length);
+  /** The search's filter (the dropdown next to its field); a folder shows all files. */
   let chosenMode = $state<FileMode>("all");
-  const mode = $derived(fixedMode ?? chosenMode);
+  const mode = $derived(fixedMode ?? (searchOpen ? chosenMode : "all"));
   /** What a click on a name does: pick it as the mode's state field, or hand it to the chat. */
   const click = $derived(
     mode !== "all" && (select ?? !!sel.sessionKey) ? (mode === "bifti" ? "phantom" : "sequence") : "chat",
@@ -175,7 +176,7 @@
     searchRes = searchOpen && searched ? sel.client.userFiles("", mode, { query: searched }) : null;
   });
   $effect(() => {
-    folderRes = sel.client.userFiles(folder, mode);
+    folderRes = sel.client.userFiles(folder, fixedMode ?? "all");
   });
 
   // After an upload
@@ -273,49 +274,49 @@
 <!-- min-w-0 down to the table-wrap: flex items are otherwise as wide as the table,
      and nothing scrolls -->
 <div class="flex min-h-0 min-w-0 flex-col gap-2 text-sm text-text">
-  <!-- The section or the search, and the update button, centred; the mode at the right -->
-  <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-    <span></span>
-    <div class="flex items-center gap-2">
-      <SegmentedControl value={segment} onValueChange={(d) => d.value && choose(d.value)}>
-        <SegmentedControl.Control class="gap-1 p-1" aria-label={m.files_folders()}>
-          <SegmentedControl.Indicator />
-          {#each SEGMENTS as s (s.value)}
-            <SegmentedControl.Item value={s.value} class="btn-sm px-2" title={s.label()}>
-              <SegmentedControl.ItemText>
-                <s.icon class="size-4" aria-hidden="true" /><span class="sr-only">{s.label()}</span>
-              </SegmentedControl.ItemText>
-              <SegmentedControl.ItemHiddenInput />
-            </SegmentedControl.Item>
-          {/each}
-        </SegmentedControl.Control>
-      </SegmentedControl>
-      <RefreshButton resources={[current]} icon />
-    </div>
-    <select
-      class="select w-auto justify-self-end text-xs"
-      aria-label={m.files_mode()}
-      value={mode}
-      disabled={!!fixedMode}
-      onchange={(e) => (chosenMode = e.currentTarget.value as FileMode)}
-    >
-      {#each FILE_MODES as mode (mode.key)}<option value={mode.key}>{mode.label()}</option>{/each}
-    </select>
+  <!-- The section or the search, and the update button, centred -->
+  <div class="flex items-center justify-center gap-2">
+    <SegmentedControl value={segment} onValueChange={(d) => d.value && choose(d.value)}>
+      <SegmentedControl.Control class="gap-1 p-1" aria-label={m.files_folders()}>
+        <SegmentedControl.Indicator />
+        {#each SEGMENTS as s (s.value)}
+          <SegmentedControl.Item value={s.value} class="btn-sm px-2" title={s.label()}>
+            <SegmentedControl.ItemText>
+              <s.icon class="size-4" aria-hidden="true" /><span class="sr-only">{s.label()}</span>
+            </SegmentedControl.ItemText>
+            <SegmentedControl.ItemHiddenInput />
+          </SegmentedControl.Item>
+        {/each}
+      </SegmentedControl.Control>
+    </SegmentedControl>
+    <RefreshButton resources={[current]} icon />
   </div>
 
   <!-- Where the list is (each folder from the section down to the open one), or the
-       search field; centred, a new folder at the right -->
+       search field with its filter; centred, a new folder at the right -->
   <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
     <span></span>
     {#if searchOpen}
-      <input
-        bind:this={searchField}
-        class="input w-72 max-w-full text-xs"
-        type="search"
-        placeholder={m.files_search()}
-        aria-label={m.files_search()}
-        bind:value={query}
-      />
+      <div class="flex min-w-0 items-center gap-2">
+        <input
+          bind:this={searchField}
+          class="input w-64 min-w-0 text-xs"
+          type="search"
+          placeholder={m.files_search()}
+          aria-label={m.files_search()}
+          bind:value={query}
+        />
+        {#if !fixedMode}
+          <select
+            class="select w-auto shrink-0 text-xs"
+            aria-label={m.files_mode()}
+            value={chosenMode}
+            onchange={(e) => (chosenMode = e.currentTarget.value as FileMode)}
+          >
+            {#each FILE_MODES as mode (mode.key)}<option value={mode.key}>{mode.label()}</option>{/each}
+          </select>
+        {/if}
+      </div>
     {:else}
       <nav class="flex min-w-0 flex-wrap items-center justify-center gap-0.5 text-xs" aria-label={m.files_folders()}>
         {#each crumbs as c, i (c.path)}

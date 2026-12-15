@@ -72,9 +72,21 @@ describe("FileList", () => {
     await until(() => expect(s.userFiles).toHaveBeenCalledWith("my_files", "all"));
     expect(crumbs()?.textContent).toContain("my_files");
 
+    // The filter only beside the search field
+    expect(screen.queryByRole("combobox", { name: m.files_mode() })).toBeNull();
     await fireEvent.click(screen.getByRole("radio", { name: m.files_search() }));
     await until(() => expect(screen.getByRole("searchbox", { name: m.files_search() })).toBeTruthy());
+    expect(screen.getByRole("combobox", { name: m.files_mode() })).toBeTruthy();
     expect(crumbs()).toBeNull();
+  });
+
+  it("has no filter to choose when its mode is fixed, and filters the folders too", async () => {
+    const s = server({});
+    render(FileList, { sel: new LocalSelection(s.client, structuredClone(DEFAULT_STATE)), mode: "bifti", select: true });
+    await until(() => expect(s.userFiles).toHaveBeenCalledWith("tmp", "bifti"));
+    await fireEvent.click(screen.getByRole("radio", { name: m.files_search() }));
+    await until(() => expect(screen.getByRole("searchbox", { name: m.files_search() })).toBeTruthy());
+    expect(screen.queryByRole("combobox", { name: m.files_mode() })).toBeNull();
   });
 
   it("shows a new folder at once and turns the update button until the list is in", async () => {
