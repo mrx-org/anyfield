@@ -535,6 +535,13 @@ Tool, der **File Explorer** (`file_explorer`, `open_file_explorer`, Workspace-Pa
   die Datei markiert und das Modell erfährt es über den Modell-Kontext (keine Nachricht,
   die würde der Host als Warnung zeigen); sonst öffnet sich ein NIfTI im NIfTI-Viewer,
   andere Dateien melden, dass sie sich nicht öffnen lassen.
+- Hochladen: Knopf links vom Segmented Control oder Dateien irgendwo auf den Explorer
+  ziehen. Ziel ist der offene Ordner in `my_files`, sonst `tmp`. Der Browser holt je Datei
+  eine kurzlebige Upload-URL (`create_file_upload_url`, beim Gateway `files_upload_url`)
+  und lädt per POST dorthin hoch (CORS des Gateways erlaubt kein PUT); das Gateway legt
+  jeden Upload in `tmp` ab, nach `my_files` wird er danach verschoben. Je Datei ein
+  Hinweis mit Ziel und Fortschritt in Prozent, am Ende Erfolg oder Fehler. Im Chat erfährt
+  das Modell Name und Hash (Modell-Kontext).
 - Kontextmenü je Zeile (`edit_user_files`), soweit der Ordner es erlaubt: Hash kopieren,
   Umbenennen, Behalten (nach `my_files`), Nach `my_files` kopieren (aus `projects`),
   Verschieben, Herunterladen (`<gateway>/files/<hash>`, ohne Login: der Hash ist die

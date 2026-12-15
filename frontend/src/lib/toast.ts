@@ -17,3 +17,21 @@ for (const kind of ["create", "success", "error", "warning", "info"] as const) {
     return show(o);
   };
 }
+
+let progressIds = 0;
+
+/** A notice that stays while something runs (e.g. an upload): `update` changes its
+ * text, `done` turns it into a success or an error that goes like any other notice
+ * (and only then lands in `notifications`). */
+export function progressToast(title: string, description?: string) {
+  const id = `progress-${++progressIds}`;
+  // The store's own `loading` (not wrapped above): the bell lists only the outcome
+  toaster.loading({ id, title, description });
+  return {
+    update: (description: string) => void toaster.update(id, { description }),
+    done: (type: "success" | "error", title: string, description?: string) => {
+      notifications.add(type, title, description);
+      toaster.update(id, { type, title, description, duration: type === "error" ? 6000 : 2000 });
+    },
+  };
+}

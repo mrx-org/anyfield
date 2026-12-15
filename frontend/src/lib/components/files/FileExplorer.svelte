@@ -27,9 +27,13 @@
   // A row's actions are in its context menu (right click, or the context menu key on
   // its name), in this order as far as the folder allows: copy hash, rename, keep,
   // copy to my_files, move, download, delete; none in the table itself.
-  // Bump `reload` to load the list again (e.g. after an upload). The list shows at
-  // once from the browser's cache; the update button loads it again. An action shows
-  // at once (applyEdit on the list shown), runs, then the list loads again in the
+  // Upload (`manage`): the button left of the segmented control, or files dropped
+  // anywhere on the explorer. They go into the open folder in my_files, else into tmp
+  // (where the gateway puts every upload; into my_files they are moved after). A
+  // notice per file says where it goes and how far it is. In a chat the model learns
+  // each upload (lib/chat-files).
+  // The list shows at once from the browser's cache; the update button loads it
+  // again. An action shows at once (applyEdit on the list shown), runs, then the list loads again in the
   // background (the update button turns until it is in).
   import { m } from "../../../paraglide/messages.js";
   import ArrowDown from "@lucide/svelte/icons/arrow-down";
@@ -49,11 +53,13 @@
   import RotateCwFadingClock from "@lucide/svelte/icons/rotate-cw-fading-clock";
   import Search from "@lucide/svelte/icons/search";
   import Trash from "@lucide/svelte/icons/trash";
+  import Upload from "@lucide/svelte/icons/upload";
   import X from "@lucide/svelte/icons/x";
   import { Menu, Portal, SegmentedControl } from "@skeletonlabs/skeleton-svelte";
   import { chatFiles } from "../../chat-files.svelte";
   import { askText } from "../../dialog.svelte";
-  import { toaster } from "../../toast";
+  import { formatNumber } from "../../i18n.svelte";
+  import { progressToast, toaster } from "../../toast";
   import {
     applyEdit,
     copyHash,
@@ -81,7 +87,6 @@
 
   let {
     sel,
-    reload = 0,
     mode: fixedMode,
     download: showDownload = true,
     select,
@@ -89,7 +94,6 @@
     folder: startFolder = "",
   }: {
     sel: Selection;
-    reload?: number;
     /** Fixed: folders and search show only these, no dropdown (bifti: no type column). */
     mode?: FileMode | null;
     /** Offer the download (context menu). */
@@ -249,11 +253,6 @@
     folderRes = sel.client.userFiles(folder, fixedMode ?? "all");
   });
 
-  // After an upload
-  $effect(() => {
-    if (reload > 0) untrack(reloadAll);
-  });
-
   function reloadAll() {
     void searchRes?.refresh(true);
     void folderRes?.refresh(true);
@@ -365,6 +364,54 @@
     }
   }
 
+  // --- Upload ----------------------------------------------------------------------
+
+  /** Where an upload goes: the open folder in my_files, else tmp. */
+  const uploadTo = $derived(!searchOpen && root === "my_files" ? folder : "tmp");
+  let picker = $state<HTMLInputElement | null>(null);
+  /** Files are dragged over the explorer. */
+  let dragging = $state(false);
+
+  function uploadAll(list: ArrayLike<File> | null | undefined) {
+    const to = uploadTo;
+    for (const file of Array.from(list ?? [])) void upload(file, to);
+  }
+
+  /** One file to the gateway (into tmp), then into `to` if that is elsewhere; its
+   * notice shows where it goes and how far it is. */
+  async function upload(file: File, to: string) {
+    const name = file.name;
+    const percent = (p: number) => m.files_upload_progress({ percent: formatNumber(p * 100, 0) });
+    const notice = progressToast(m.files_uploading({ name, folder: to }), percent(0));
+    try {
+      const sha256 = await sel.client.uploadFile(file, (p) => notice.update(percent(p)));
+      if (to !== "tmp") await sel.client.editUserFiles("move", [`tmp/${sha256}`], to);
+      notice.done("success", m.files_uploaded({ name, folder: to }));
+      chatFiles.uploaded(sel, { name, sha256 });
+    } catch (e) {
+      notice.done("error", m.files_upload_failed({ name, folder: to }), e instanceof Error ? e.message : String(e));
+    } finally {
+      reloadAll();
+    }
+  }
+
+  const draggingFiles = (e: DragEvent) => managing && !!e.dataTransfer?.types.includes("Files");
+  function dragOver(e: DragEvent) {
+    if (!draggingFiles(e)) return;
+    e.preventDefault();
+    e.dataTransfer!.dropEffect = "copy";
+    dragging = true;
+  }
+  function dragLeave(e: DragEvent) {
+    // Into a child is no leaving
+    if (!(e.currentTarget as Node).contains(e.relatedTarget as Node | null)) dragging = false;
+  }
+  function drop(e: DragEvent) {
+    if (!draggingFiles(e)) return;
+    e.preventDefault();
+    dragging = false;
+    uploadAll(e.dataTransfer!.files);
+  }
 
   // --- The context menu of a row --------------------------------------------------
 
@@ -415,9 +462,47 @@
 
 <!-- min-w-0 down to the table-wrap: flex items are otherwise as wide as the table,
      and nothing scrolls -->
-<div class="flex min-h-0 min-w-0 flex-col gap-2 text-sm text-text">
-  <!-- The section or the search, and the update button, centred -->
+<!-- The whole explorer takes dropped files (it fills its panel) -->
+<div
+  class="relative flex min-h-full min-w-0 flex-col gap-2 text-sm text-text"
+  role="region"
+  aria-label={m.tool_file_explorer()}
+  ondragenter={dragOver}
+  ondragover={dragOver}
+  ondragleave={dragLeave}
+  ondrop={drop}
+>
+  {#if dragging}
+    <div
+      class="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center gap-2 rounded border-2 border-dashed border-accent bg-bg/85 p-4 text-center"
+    >
+      <Upload class="size-6" aria-hidden="true" />
+      <span>{m.files_drop_here({ folder: uploadTo })}</span>
+    </div>
+  {/if}
+  <!-- Upload, the section or the search, and the update button, centred -->
   <div class="flex items-center justify-center gap-2">
+    {#if managing}
+      <button
+        type="button"
+        class="btn btn-sm btn-icon preset-tonal shrink-0 px-2"
+        aria-label={m.files_upload()}
+        title={m.files_upload()}
+        onclick={() => picker?.click()}
+      >
+        <Upload class="size-4" aria-hidden="true" />
+      </button>
+      <input
+        bind:this={picker}
+        class="hidden"
+        type="file"
+        multiple
+        onchange={(e) => {
+          uploadAll(e.currentTarget.files);
+          e.currentTarget.value = "";
+        }}
+      />
+    {/if}
     <SegmentedControl value={segment} onValueChange={(d) => d.value && choose(d.value)}>
       <SegmentedControl.Control class="gap-1 p-1" aria-label={m.files_folders()}>
         <SegmentedControl.Indicator />

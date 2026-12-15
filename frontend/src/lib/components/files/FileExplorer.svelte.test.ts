@@ -40,8 +40,12 @@ function server(start: Record<string, FolderListing>) {
         edits.push({ args, finish: () => resolve({}) });
       }),
   );
-  const client = { transport: {}, userFiles, editUserFiles } as unknown as AnyfieldClient;
-  return { client, folders, edits, userFiles, editUserFiles };
+  const uploadFile = vi.fn(async (_file: File, onprogress?: (p: number) => void) => {
+    onprogress?.(0.5);
+    return "c".repeat(64);
+  });
+  const client = { transport: {}, userFiles, editUserFiles, uploadFile } as unknown as AnyfieldClient;
+  return { client, folders, edits, userFiles, editUserFiles, uploadFile };
 }
 
 async function until(assert: () => void) {
@@ -257,5 +261,52 @@ describe("FileExplorer", () => {
     const section = (name: string) => screen.getByRole("button", { name }).closest("td")!.querySelector(".sr-only")?.textContent;
     expect(section("tmp.zip")).toBe("tmp");
     expect(section("projects/p1.zip")).toBe("projects");
+  });
+
+  it("uploads the files picked with its button into tmp, a notice saying where", async () => {
+    const s = server({});
+    const loading = vi.spyOn(toaster, "loading");
+    const update = vi.spyOn(toaster, "update");
+    const { container } = render(FileExplorer, { sel: new LocalSelection(s.client, structuredClone(DEFAULT_STATE)) });
+    expect(screen.getByRole("button", { name: m.files_upload() })).toBeTruthy();
+    const file = new File(["x"], "scan.nii");
+    const picker = container.querySelector<HTMLInputElement>("input[type=file]")!;
+    Object.defineProperty(picker, "files", { value: [file], configurable: true });
+    await fireEvent.change(picker);
+    await until(() => expect(s.uploadFile).toHaveBeenCalledWith(file, expect.any(Function)));
+    expect(loading).toHaveBeenCalledWith(expect.objectContaining({ title: m.files_uploading({ name: "scan.nii", folder: "tmp" }) }));
+    await until(() =>
+      expect(update).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({ type: "success", title: m.files_uploaded({ name: "scan.nii", folder: "tmp" }) }),
+      ),
+    );
+    // Already in tmp: nothing to move
+    expect(s.editUserFiles).not.toHaveBeenCalled();
+    loading.mockRestore();
+    update.mockRestore();
+  });
+
+  it("takes files dropped anywhere on it into the open folder of my_files", async () => {
+    const s = server({ "my_files/scans": { folder: "my_files/scans", folders: [], files: [] } });
+    render(FileExplorer, { sel: new LocalSelection(s.client, structuredClone(DEFAULT_STATE)), folder: "my_files/scans" });
+    const region = screen.getByRole("region", { name: m.tool_file_explorer() });
+    const file = new File(["x"], "brain.zip");
+    const dataTransfer = { files: [file], types: ["Files"], dropEffect: "none" };
+    await fireEvent.dragOver(region, { dataTransfer });
+    await until(() => expect(screen.getByText(m.files_drop_here({ folder: "my_files/scans" }))).toBeTruthy());
+    await fireEvent.drop(region, { dataTransfer });
+    await until(() => expect(screen.queryByText(m.files_drop_here({ folder: "my_files/scans" }))).toBeNull());
+    await until(() => expect(s.editUserFiles).toHaveBeenCalledWith("move", [`tmp/${"c".repeat(64)}`], "my_files/scans"));
+    s.edits[0].finish();
+  });
+
+  it("takes no files in a browser that picks (no upload there)", async () => {
+    const s = server({});
+    render(FileExplorer, { sel: new LocalSelection(s.client, structuredClone(DEFAULT_STATE)), mode: "bifti", select: true });
+    expect(screen.queryByRole("button", { name: m.files_upload() })).toBeNull();
+    const region = screen.getByRole("region", { name: m.tool_file_explorer() });
+    await fireEvent.drop(region, { dataTransfer: { files: [new File(["x"], "a.zip")], types: ["Files"] } });
+    expect(s.uploadFile).not.toHaveBeenCalled();
   });
 });
