@@ -44,6 +44,7 @@ from .calllog import KV, CallLog, CallLogMiddleware, MemoryKV
 from .file_tools import UserFiles
 from .gateway import GATEWAY_URL, GatewayClient
 from .measurements import Measurements
+from .migrations import LAYOUT_VERSION, migrate_layout_json
 from .models import (
     FileRef,
     Layout,
@@ -337,7 +338,9 @@ def build(
         normalized = parsed_layout(layout)
         user = require_user()
         await store.put_workspace(
-            user.id, session_key, None if normalized is None else json.dumps(normalized)
+            user.id,
+            session_key,
+            None if normalized is None else json.dumps({**normalized, "version": LAYOUT_VERSION}),
         )
         return {"layout": normalized}
 
@@ -347,8 +350,17 @@ def build(
         session state: undo and goto_state do not change it. `layout` null: the default
         arrangement; `{"root": null}`: an empty workspace."""
         await load(session_key)
-        raw = await store.get_workspace(require_user().id, session_key)
-        return {"layout": None if raw is None else json.loads(raw)}
+        user = require_user()
+        raw = await store.get_workspace(user.id, session_key)
+        if raw is None:
+            return {"layout": None}
+        migrated = migrate_layout_json(raw)
+        if migrated is not None:
+            raw = migrated
+            await store.put_workspace(user.id, session_key, raw)
+        layout = json.loads(raw)
+        layout.pop("version", None)
+        return {"layout": layout}
 
     @mcp.tool
     async def set_layout(

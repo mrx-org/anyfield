@@ -126,15 +126,13 @@ def _v3_to_v4(s: Raw) -> Raw:
     return {**s, "state": _v3_state_to_v4(dict(s.get("state") or {}))}
 
 
-def _without_theme_editor(node: Any) -> Any:
-    """Drop workspace panels of the removed theme editor. An area with nothing left
+def _without_tools(node: Any, tools: set[str]) -> Any:
+    """Drop workspace panels of the given (removed) tools. An area with nothing left
     goes away; a split with one child left becomes that child."""
     if not isinstance(node, dict):
         return node
     if "tabs" in node:
-        tabs = [
-            t for t in node.get("tabs") or [] if not (isinstance(t, dict) and t.get("tool") == "theme_editor")
-        ]
+        tabs = [t for t in node.get("tabs") or [] if not (isinstance(t, dict) and t.get("tool") in tools)]
         if not tabs:
             return None
         active = node.get("active", 0)
@@ -147,7 +145,7 @@ def _without_theme_editor(node: Any) -> Any:
         children = []
         kept_sizes: list[float] = []
         for i, child in enumerate(old):
-            kept = _without_theme_editor(child)
+            kept = _without_tools(child, tools)
             if kept is None:
                 continue
             children.append(kept)
@@ -172,7 +170,7 @@ def _v4_state_to_v5(state: Raw) -> Raw:
     layout = state.get("layout")
     if not isinstance(layout, dict):
         return state
-    root = _without_theme_editor(layout.get("root"))
+    root = _without_tools(layout.get("root"), {"theme_editor"})
     return {**state, "layout": None if root is None else {**layout, "root": root}}
 
 
@@ -234,6 +232,55 @@ STATE_STEPS: dict[int, Callable[[Raw], Raw]] = {
     5: _v5_state_to_v6,
     6: _v6_state_to_v7,
 }
+
+
+# --- Workspace layouts (`w:<user>:<session>`) --------------------------------
+#
+# Layouts are kept apart from the sessions and have their own version (`version` in
+# the stored JSON; missing: 0). They are migrated when read (`migrate_layout_json`)
+# and written back by whoever read them. When the layout's shape or its tools change:
+# raise `LAYOUT_VERSION`, add a step to `LAYOUT_STEPS` (raw dict in and out), test it.
+
+LAYOUT_VERSION = 1
+
+
+def _layout_v0_to_v1(layout: Raw) -> Raw:
+    """The file tools are one, the file explorer: panels `file_list` (same options)
+    and `file_manager` become `file_explorer`, panels `file_upload` go (the explorer
+    uploads)."""
+
+    def rename(node: Any) -> Any:
+        if isinstance(node, dict):
+            node = {k: rename(v) for k, v in node.items()}
+            if node.get("tool") in ("file_list", "file_manager"):
+                node["tool"] = "file_explorer"
+            return node
+        if isinstance(node, list):
+            return [rename(v) for v in node]
+        return node
+
+    root = _without_tools(rename(layout.get("root")), {"file_upload"})
+    return {**layout, "root": root}
+
+
+LAYOUT_STEPS: dict[int, Callable[[Raw], Raw]] = {
+    0: _layout_v0_to_v1,
+}
+
+
+def migrate_layout_json(raw: str) -> str | None:
+    """A stored layout (`w:<user>:<session>`) in the current layout version, or None
+    if it is current already."""
+    layout = json.loads(raw)
+    version = layout.get("version", 0)
+    if version == LAYOUT_VERSION:
+        return None
+    if version > LAYOUT_VERSION:
+        raise ValueError(f"layout version {version} is newer than this code ({LAYOUT_VERSION})")
+    while version < LAYOUT_VERSION:
+        layout = LAYOUT_STEPS[version](layout)
+        version += 1
+    return json.dumps({**layout, "version": version})
 
 
 def migrate(s: Raw) -> Raw:

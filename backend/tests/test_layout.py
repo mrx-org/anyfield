@@ -1,9 +1,12 @@
 """Workspace layout (per user and session, `get_layout` / `set_layout`): checked and normalized."""
 
+import json
+
 import pytest
 from fastmcp import Client
 from fastmcp.exceptions import ToolError
 
+from anyfield.migrations import LAYOUT_VERSION
 from anyfield.server import build
 from anyfield.store import MemoryStore
 
@@ -11,7 +14,9 @@ from anyfield.store import MemoryStore
 @pytest.fixture
 async def client(as_user):
     as_user("alice")
-    async with Client(build(MemoryStore(), "https://anyfield.test")) as c:
+    store = MemoryStore()
+    async with Client(build(store, "https://anyfield.test")) as c:
+        c.store = store
         c.key = (await c.call_tool("create_project", {})).structured_content["key"]
         yield c
 
@@ -203,3 +208,24 @@ async def test_deleting_a_session_or_project_deletes_its_layouts(as_user):
         assert f"w:bob:{other}" in store.entries
         await c.call_tool("delete_project", {"project_id": opened["project"]["id"]})
         assert not [e for e in store.entries if e[0] in "wl"]
+
+
+async def test_the_layout_is_stored_with_its_version(client):
+    await patch(client, {"root": stack("fov_viewer")})
+    raw = json.loads(await client.store.get_workspace("alice", client.key))
+    assert raw["version"] == LAYOUT_VERSION
+    got = (await client.call_tool("get_layout", {"session_key": client.key})).structured_content
+    assert "version" not in got["layout"]
+
+
+async def test_an_old_layout_is_migrated_when_read(client):
+    old = {"root": {"tabs": [{"id": "a", "tool": "file_list", "options": {"mode": "nifti"}}], "active": 0}}
+    await client.store.put_workspace("alice", client.key, json.dumps(old))
+    got = (await client.call_tool("get_layout", {"session_key": client.key})).structured_content
+    assert got["layout"]["root"]["tabs"][0] == {
+        "id": "a",
+        "tool": "file_explorer",
+        "options": {"mode": "nifti"},
+    }
+    raw = json.loads(await client.store.get_workspace("alice", client.key))
+    assert raw["version"] == LAYOUT_VERSION

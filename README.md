@@ -756,6 +756,17 @@ gleichzeitig los, schreiben sie dasselbe. Zusätzlich migriert der Store jede Se
 Lesen: Während eines Deploys können Container mit altem Code noch Sessions im alten Format
 schreiben. Eine Session mit neuerer Version als der Code wird abgelehnt.
 
+### Layouts
+
+Die Anordnung des Workspaces (`w:<user>:<session>`) hat eine eigene Version
+(`LAYOUT_VERSION`, `version` im gespeicherten JSON, fehlt: 0). Ändern sich Form oder Tools
+des Layouts: `LAYOUT_VERSION` erhöhen, Schritt in `LAYOUT_STEPS`, Test. Migriert wird beim
+Lesen (`get_layout`, `migrate_layout_json`), das Ergebnis wird zurückgeschrieben; nach außen
+geht das Layout ohne `version`.
+
+v0 → v1: Die Datei-Tools sind eins, der File Explorer: Panels `file_list` (gleiche
+Optionen) und `file_manager` werden `file_explorer`, Panels `file_upload` entfallen.
+
 ## Entwickeln
 
 ```sh

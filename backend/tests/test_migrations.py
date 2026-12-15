@@ -3,12 +3,14 @@ import json
 import pytest
 
 from anyfield.migrations import (
+    LAYOUT_VERSION,
     MARKER,
     SCHEMA_VERSION,
     _v3_state_to_v4,
     _v4_state_to_v5,
     migrate,
     migrate_json,
+    migrate_layout_json,
     migrate_modal_store,
     migrate_node_json,
 )
@@ -286,3 +288,45 @@ def test_v7_unsets_a_module_sequence_and_keeps_a_cas_one():
     s = migrate({**V3, "version": 6, "state": {"sequence": cas}})
     assert s["state"]["sequence"] == cas
     assert Session.model_validate(s).state.sources is None
+
+
+# A layout as stored before layouts had a version (before 15.12.2026): three file tools
+LAYOUT_V0 = {
+    "root": {
+        "split": "row",
+        "children": [
+            {"tabs": [{"id": "u", "tool": "file_upload", "options": {}}], "active": 0},
+            {
+                "tabs": [
+                    {"id": "l", "tool": "file_list", "options": {"mode": "nifti", "download": True}},
+                    {"id": "m", "tool": "file_manager", "options": {}},
+                    {"id": "u2", "tool": "file_upload", "options": {}},
+                ],
+                "active": 2,
+            },
+        ],
+        "sizes": [0.25, 0.75],
+    }
+}
+
+
+def test_layout_v0_has_one_file_explorer_and_no_upload():
+    m = json.loads(migrate_layout_json(json.dumps(LAYOUT_V0)))
+    assert m["version"] == LAYOUT_VERSION
+    root = m["root"]
+    assert root["tabs"] == [
+        {"id": "l", "tool": "file_explorer", "options": {"mode": "nifti", "download": True}},
+        {"id": "m", "tool": "file_explorer", "options": {}},
+    ]
+    assert root["active"] == 0
+
+
+def test_layout_of_uploads_only_becomes_empty():
+    old = {"root": {"tabs": [{"tool": "file_upload"}], "active": 0}}
+    assert json.loads(migrate_layout_json(json.dumps(old))) == {"root": None, "version": LAYOUT_VERSION}
+
+
+def test_current_layout_is_left_alone():
+    assert migrate_layout_json(json.dumps({"root": None, "version": LAYOUT_VERSION})) is None
+    with pytest.raises(ValueError):
+        migrate_layout_json(json.dumps({"root": None, "version": LAYOUT_VERSION + 1}))
