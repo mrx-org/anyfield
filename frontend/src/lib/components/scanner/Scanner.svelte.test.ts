@@ -225,14 +225,15 @@ describe("Scanner list", () => {
     ]);
   });
 
-  it("shows a spinner where the protocol goes while it is still coming", async () => {
+  it("shows a spinner in the download menu while the protocol is still coming", async () => {
     const seq = { sha256: "a".repeat(64), url: "https://gw/files/a", file_name: "a.seq", mime: "text/plain" };
     const done = measurement({ id: "m1", config: "Dry-Run", status: "done", files: { seq }, pending: ["protocol"] });
     const listed = vi.fn(async () => ({ measurements: [done], rev: null }));
     render(Scanner, { sel: new LocalSelection(client({ listMeasurements: listed }), structuredClone(DEFAULT_STATE)) });
     await until(() => expect(screen.getByRole("status", { name: m.scanner_protocol_pending() })).toBeTruthy());
-    expect(screen.queryByRole("link", { name: m.scanner_download_py() })).toBeNull();
-    expect(screen.getByRole("link", { name: m.scanner_download_seq() })).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: m.scanner_download() }));
+    await until(() => expect(screen.getByRole("menuitem", { name: "a.seq" })).toBeTruthy());
+    expect(screen.queryByRole("menuitem", { name: /\.py$/ })).toBeNull();
   });
 
   it("shows cancelling until the server confirms", async () => {

@@ -324,6 +324,7 @@
   "scanner_protocol_not_applied": "Protocol not taken over",
   "scanner_seq_view": "Sequence view",
   "scanner_coming_later": "Sequence view: coming later",
+  "scanner_download": "Download",
   "scanner_download_seq": "Download sequence (.seq)",
   "scanner_download_py": "Download protocol (.py)",
   "scanner_download_npy": "Download raw signal (.npy)",

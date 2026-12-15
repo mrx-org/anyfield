@@ -324,6 +324,7 @@
   "scanner_protocol_not_applied": "Protokoll nicht übernommen",
   "scanner_seq_view": "Sequenzansicht",
   "scanner_coming_later": "Sequenzansicht: kommt später",
+  "scanner_download": "Herunterladen",
   "scanner_download_seq": "Sequenz herunterladen (.seq)",
   "scanner_download_py": "Protokoll herunterladen (.py)",
   "scanner_download_npy": "Rohsignal herunterladen (.npy)",

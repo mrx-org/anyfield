@@ -26,6 +26,7 @@
   import Play from "@lucide/svelte/icons/play";
   import Settings from "@lucide/svelte/icons/settings";
   import Square from "@lucide/svelte/icons/square";
+  import { Menu, Portal } from "@skeletonlabs/skeleton-svelte";
   import { onMount, untrack } from "svelte";
   import { formatDateTime } from "../../i18n.svelte";
   import {
@@ -66,7 +67,6 @@
     npy: m.scanner_download_npy,
     nii: m.scanner_download_nii,
   };
-  const DOWNLOAD_EXT: Record<DownloadKind, string> = { seq: ".seq", py: ".py", npy: ".npy", nii: ".nii.gz" };
 
   const key = $derived(sel.sessionKey);
   const scanner = $derived(sel.state?.scanner ?? null);
@@ -207,7 +207,15 @@
   /** With a session the measured state is its node; without, the server's record has it. */
   const canApply = (x: Measurement) => (key ? !!x.node : true);
 
+  /** In the chat through the host (the sandbox blocks downloads), else as a link. */
   async function download(f: FileRef) {
+    if (!chat) {
+      const a = document.createElement("a");
+      a.href = f.url;
+      a.download = f.file_name;
+      a.click();
+      return;
+    }
     try {
       await sel.client.transport.openLink?.(f.url);
     } catch (e) {
@@ -380,38 +388,37 @@
               </button>
             {/if}
             <span class="flex-1"></span>
-            {#each files as d (d.kind)}
-              {#if chat}
-                <button
-                  type="button"
-                  class="btn btn-sm hover:preset-tonal px-2 font-mono text-xs"
-                  aria-label={DOWNLOAD_LABEL[d.kind]()}
-                  title="{DOWNLOAD_LABEL[d.kind]()}: {d.file.file_name}"
-                  onclick={() => download(d.file)}
-                >
-                  <Download class="size-3.5" aria-hidden="true" />{DOWNLOAD_EXT[d.kind]}
-                </button>
-              {:else}
-                <a
-                  class="btn btn-sm hover:preset-tonal px-2 font-mono text-xs"
-                  href={d.file.url}
-                  download={d.file.file_name}
-                  aria-label={DOWNLOAD_LABEL[d.kind]()}
-                  title="{DOWNLOAD_LABEL[d.kind]()}: {d.file.file_name}"
-                >
-                  <Download class="size-3.5" aria-hidden="true" />{DOWNLOAD_EXT[d.kind]}
-                </a>
-              {/if}
-            {/each}
-            {#if x.pending.includes("protocol")}
-              <span
-                class="btn btn-sm px-2 font-mono text-xs opacity-60"
-                role="status"
-                aria-label={m.scanner_protocol_pending()}
-                title={m.scanner_protocol_pending()}
-              >
-                <LoaderCircle class="size-3.5 animate-spin" aria-hidden="true" />.py
-              </span>
+            {#if files.length || x.pending.includes("protocol")}
+              {@const protocolPending = x.pending.includes("protocol")}
+              <Menu onSelect={(e) => { const f = files.find((d) => d.kind === e.value); if (f) download(f.file); }}>
+                <Menu.Trigger class="btn btn-sm hover:preset-tonal" aria-label={m.scanner_download()} title={m.scanner_download()}>
+                  {m.scanner_download()}
+                  {#if protocolPending}
+                    <span role="status" aria-label={m.scanner_protocol_pending()} title={m.scanner_protocol_pending()}>
+                      <LoaderCircle class="size-4 animate-spin" aria-hidden="true" />
+                    </span>
+                  {:else}
+                    <Download class="size-4" aria-hidden="true" />
+                  {/if}
+                </Menu.Trigger>
+                <Portal>
+                  <Menu.Positioner>
+                    <Menu.Content>
+                      {#if protocolPending}
+                        <Menu.Item value="protocol-pending" disabled>
+                          <LoaderCircle class="size-3.5 animate-spin" aria-hidden="true" />
+                          <Menu.ItemText class="text-xs">{m.scanner_protocol_pending()}</Menu.ItemText>
+                        </Menu.Item>
+                      {/if}
+                      {#each files as d (d.kind)}
+                        <Menu.Item value={d.kind} title={DOWNLOAD_LABEL[d.kind]()}>
+                          <Menu.ItemText class="font-mono text-xs">{d.file.file_name}</Menu.ItemText>
+                        </Menu.Item>
+                      {/each}
+                    </Menu.Content>
+                  </Menu.Positioner>
+                </Portal>
+              </Menu>
             {/if}
           </div>
         </article>

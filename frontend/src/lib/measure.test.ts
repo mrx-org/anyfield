@@ -116,6 +116,8 @@ describe("measurements", () => {
   it("lists the downloads that are there and sorts newest first", () => {
     const x = measurement({ files: { seq: file("a.seq"), reco_magnitude: file("r.nii.gz"), signal: file("s.npy") } });
     expect(downloads(x).map((d) => d.kind)).toEqual(["seq", "npy", "nii"]);
+    const all = measurement({ files: { ...x.files, protocol: file("p.py") } });
+    expect(downloads(all).map((d) => d.kind)).toEqual(["py", "seq", "npy", "nii"]);
     const later = measurement({ id: "m_2", started_at: 5 });
     expect(newestFirst([x, later]).map((y) => y.id)).toEqual(["m_2", "m_1"]);
   });

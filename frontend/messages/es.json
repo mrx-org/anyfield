@@ -324,6 +324,7 @@
   "scanner_protocol_not_applied": "Protocolo no adoptado",
   "scanner_seq_view": "Vista de la secuencia",
   "scanner_coming_later": "Vista de la secuencia: más adelante",
+  "scanner_download": "Descargar",
   "scanner_download_seq": "Descargar secuencia (.seq)",
   "scanner_download_py": "Descargar protocolo (.py)",
   "scanner_download_npy": "Descargar señal en bruto (.npy)",

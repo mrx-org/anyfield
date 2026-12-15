@@ -324,6 +324,7 @@
   "scanner_protocol_not_applied": "Protocollo non adottato",
   "scanner_seq_view": "Vista della sequenza",
   "scanner_coming_later": "Vista della sequenza: in arrivo",
+  "scanner_download": "Scarica",
   "scanner_download_seq": "Scarica sequenza (.seq)",
   "scanner_download_py": "Scarica protocollo (.py)",
   "scanner_download_npy": "Scarica il segnale grezzo (.npy)",
