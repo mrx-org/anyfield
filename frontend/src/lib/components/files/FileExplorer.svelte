@@ -5,7 +5,7 @@
   // button. Below, centred, the breadcrumb of the open folder, or with the search its
   // field and a dropdown: all files, only the bifti phantoms or only the sequences
   // (the search's filter; a folder shows all). Narrow, the table scrolls sideways.
-  // Options (MCP tool open_file_list, or set by a parent): `mode` fixes the filter,
+  // Options (MCP tool open_file_explorer, or set by a parent): `mode` fixes the filter,
   // for the folders too, and there is no dropdown (bifti: no type column), `download`
   // offers the download.
   // A row is clicked as a whole (its name is the button for the keyboard; the row

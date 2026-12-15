@@ -10,7 +10,7 @@ import { LocalSelection } from "../../state/local.svelte";
 import { DEFAULT_STATE } from "../../state/patch";
 import { DAY, Resource } from "../../state/resource.svelte";
 import type { FolderListing } from "../../types";
-import FileList from "./FileList.svelte";
+import FileExplorer from "./FileExplorer.svelte";
 
 afterEach(cleanup);
 
@@ -61,10 +61,10 @@ async function until(assert: () => void) {
 
 const refresh = () => screen.getByRole("button", { name: new RegExp(`^(${m.cache_refresh()}|${m.cache_updating()})$`) });
 
-describe("FileList", () => {
+describe("FileExplorer", () => {
   it("opens a section from the segmented control, the search in the row below", async () => {
     const s = server({});
-    render(FileList, { sel: new LocalSelection(s.client, structuredClone(DEFAULT_STATE)) });
+    render(FileExplorer, { sel: new LocalSelection(s.client, structuredClone(DEFAULT_STATE)) });
     await until(() => expect(s.userFiles).toHaveBeenCalledWith("tmp", "all"));
     const crumbs = () => screen.queryByRole("navigation", { name: m.files_folders() });
     expect(crumbs()?.textContent).toContain("tmp");
@@ -83,7 +83,7 @@ describe("FileList", () => {
 
   it("has no filter to choose when its mode is fixed, and filters the folders too", async () => {
     const s = server({});
-    render(FileList, { sel: new LocalSelection(s.client, structuredClone(DEFAULT_STATE)), mode: "bifti", select: true });
+    render(FileExplorer, { sel: new LocalSelection(s.client, structuredClone(DEFAULT_STATE)), mode: "bifti", select: true });
     await until(() => expect(s.userFiles).toHaveBeenCalledWith("tmp", "bifti"));
     await fireEvent.click(screen.getByRole("radio", { name: m.files_search() }));
     await until(() => expect(screen.getByRole("searchbox", { name: m.files_search() })).toBeTruthy());
@@ -92,7 +92,7 @@ describe("FileList", () => {
 
   it("shows a new folder at once and turns the update button until the list is in", async () => {
     const s = server({ my_files: { folder: "my_files", folders: [], files: [] } });
-    render(FileList, { sel: new LocalSelection(s.client, structuredClone(DEFAULT_STATE)), folder: "my_files" });
+    render(FileExplorer, { sel: new LocalSelection(s.client, structuredClone(DEFAULT_STATE)), folder: "my_files" });
     await until(() => expect(screen.getByRole("button", { name: m.files_new_folder() })).toBeTruthy());
 
     await fireEvent.click(screen.getByRole("button", { name: m.files_new_folder() }));
@@ -115,7 +115,7 @@ describe("FileList", () => {
 
   it("cancels a new folder with Escape or the X: the crumbs as before", async () => {
     const s = server({ my_files: { folder: "my_files", folders: [], files: [] } });
-    render(FileList, { sel: new LocalSelection(s.client, structuredClone(DEFAULT_STATE)), folder: "my_files" });
+    render(FileExplorer, { sel: new LocalSelection(s.client, structuredClone(DEFAULT_STATE)), folder: "my_files" });
     const field = () => screen.queryByRole("textbox", { name: m.files_new_folder_name() });
     for (const cancel of [
       () => fireEvent.keyDown(field()!, { key: "Escape" }),
@@ -138,7 +138,7 @@ describe("FileList", () => {
       tmp: { folder: "tmp", folders: [], files: [file("tmp")] },
       my_files: { folder: "my_files", folders: [{ path: "my_files/a", name: "a" }], files: [file("my_files")] },
     });
-    render(FileList, { sel: new LocalSelection(s.client, structuredClone(DEFAULT_STATE)) });
+    render(FileExplorer, { sel: new LocalSelection(s.client, structuredClone(DEFAULT_STATE)) });
     await until(() => expect(screen.getByRole("button", { name: "brain.zip" })).toBeTruthy());
     // No action buttons in the table itself
     expect(screen.queryByRole("button", { name: m.files_delete() })).toBeNull();
@@ -169,7 +169,7 @@ describe("FileList", () => {
       my_files: { folder: "my_files", folders: [], files: [file("my_files")] },
       tmp: { folder: "tmp", folders: [], files: [file("tmp")] },
     });
-    render(FileList, { sel: new LocalSelection(s.client, structuredClone(DEFAULT_STATE)), folder: "my_files" });
+    render(FileExplorer, { sel: new LocalSelection(s.client, structuredClone(DEFAULT_STATE)), folder: "my_files" });
     const del = async () => {
       await until(() => expect(screen.getByRole("button", { name: "t1.nii" })).toBeTruthy());
       await fireEvent.contextMenu(screen.getByRole("button", { name: "t1.nii" }));
@@ -201,7 +201,7 @@ describe("FileList", () => {
     const openTool = vi.fn(async () => {});
     (s.client as unknown as { openTool: typeof openTool }).openTool = openTool;
     const info = vi.spyOn(toaster, "info");
-    render(FileList, { sel: new LocalSelection(s.client, structuredClone(DEFAULT_STATE)), folder: "my_files" });
+    render(FileExplorer, { sel: new LocalSelection(s.client, structuredClone(DEFAULT_STATE)), folder: "my_files" });
     await until(() => expect(screen.getByRole("button", { name: "reco.nii.gz" })).toBeTruthy());
 
     // A click anywhere in the row, not only on the name
@@ -226,7 +226,7 @@ describe("FileList", () => {
     const sendToChat = vi.fn(async () => {});
     const openTool = vi.fn(async () => {});
     Object.assign(s.client, { transport: { setChatContext, sendToChat }, openTool });
-    render(FileList, { sel: new LocalSelection(s.client, structuredClone(DEFAULT_STATE)) });
+    render(FileExplorer, { sel: new LocalSelection(s.client, structuredClone(DEFAULT_STATE)) });
     await until(() => expect(screen.getByRole("button", { name: "reco.nii.gz" })).toBeTruthy());
 
     await fireEvent.click(screen.getByRole("button", { name: "reco.nii.gz" }));
@@ -247,7 +247,7 @@ describe("FileList", () => {
       const files = search ? [hit("tmp", "1".repeat(64)), hit("projects/p1", "2".repeat(64))] : [];
       return new Resource<FolderListing>(async () => ({ value: { folder, folders: [], files } }), null, `${folder}|${search?.query}`, { maxAge: DAY, persist: false }).ensure();
     });
-    render(FileList, { sel: new LocalSelection(s.client, structuredClone(DEFAULT_STATE)) });
+    render(FileExplorer, { sel: new LocalSelection(s.client, structuredClone(DEFAULT_STATE)) });
     await fireEvent.click(screen.getByRole("radio", { name: m.files_search() }));
     await until(() => expect(screen.getByRole("searchbox")).toBeTruthy());
     await fireEvent.input(screen.getByRole("searchbox"), { target: { value: "zip" } });

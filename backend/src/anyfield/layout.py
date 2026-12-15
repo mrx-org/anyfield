@@ -22,7 +22,7 @@ MAX_PANELS = 24
 MAX_DEPTH = 6
 
 
-class _FileListOptions(BaseModel):
+class _FileExplorerOptions(BaseModel):
     model_config = ConfigDict(extra="forbid")
     mode: FileMode | None = None
     download: bool | None = None
@@ -70,9 +70,7 @@ TOOLS: dict[str, type[BaseModel]] = {
     "protocol": _NoOptions,
     "scanner": _NoOptions,
     "scanner_config": _NoOptions,
-    "file_upload": _NoOptions,
-    "file_list": _FileListOptions,
-    "file_manager": _NoOptions,
+    "file_explorer": _FileExplorerOptions,
     "state": _NoOptions,
     "history": _HistoryOptions,
     "log_viewer": _NoOptions,

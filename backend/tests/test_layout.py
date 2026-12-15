@@ -47,7 +47,7 @@ async def test_ids_sizes_and_options_are_normalized(client):
                 "children": [
                     stack(
                         "phantom_browser",
-                        {"id": "list", "tool": "file_list", "options": {"mode": "sequence"}},
+                        {"id": "list", "tool": "file_explorer", "options": {"mode": "sequence"}},
                     ),
                     stack("fov_viewer"),
                 ],
@@ -57,7 +57,7 @@ async def test_ids_sizes_and_options_are_normalized(client):
     root = layout["root"]
     assert root["sizes"] == [0.25, 0.75]
     tabs = root["children"][0]["tabs"]
-    assert tabs[1] == {"id": "list", "tool": "file_list", "options": {"mode": "sequence"}}
+    assert tabs[1] == {"id": "list", "tool": "file_explorer", "options": {"mode": "sequence"}}
     assert tabs[0]["id"] and tabs[0]["id"] != "list"
     assert root["children"][1]["tabs"][0]["id"]
     # Stored as normalized: patching it again changes nothing
@@ -94,7 +94,7 @@ async def test_an_empty_workspace(client):
     ("root", "message"),
     [
         (stack("workspace"), "Unknown tool"),
-        (stack({"tool": "file_list", "options": {"mode": "x"}}), "Options of file_list"),
+        (stack({"tool": "file_explorer", "options": {"mode": "x"}}), "Options of file_explorer"),
         (stack({"tool": "fov_viewer", "options": {"x": 1}}), "Options of fov_viewer"),
         (stack({"tool": "nifti_viewer", "options": {"url": "javascript:x"}}), "Options of nifti_viewer"),
         (stack({"id": "a", "tool": "fov_viewer"}, {"id": "a", "tool": "fov_planner"}), "used twice"),
@@ -219,13 +219,13 @@ async def test_the_layout_is_stored_with_its_version(client):
 
 
 async def test_an_old_layout_is_migrated_when_read(client):
-    old = {"root": {"tabs": [{"id": "a", "tool": "file_list", "options": {"mode": "nifti"}}], "active": 0}}
+    old = {"root": {"tabs": [{"id": "a", "tool": "file_list", "options": {"mode": "bifti"}}], "active": 0}}
     await client.store.put_workspace("alice", client.key, json.dumps(old))
     got = (await client.call_tool("get_layout", {"session_key": client.key})).structured_content
     assert got["layout"]["root"]["tabs"][0] == {
         "id": "a",
         "tool": "file_explorer",
-        "options": {"mode": "nifti"},
+        "options": {"mode": "bifti"},
     }
     raw = json.loads(await client.store.get_workspace("alice", client.key))
     assert raw["version"] == LAYOUT_VERSION

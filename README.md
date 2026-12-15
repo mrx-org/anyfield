@@ -130,7 +130,7 @@ Der Text ist Markdown und bleibt englisch (Rechtstext, wie in v3):
 | Projekte (Login) | `list_projects`, `open_home`, `create_project`, `rename_project`, `delete_project` |
 | Sessions, Verlauf | `list_sessions`, `create_session` (abzweigen), `rename_session`, `delete_session`, `get_history`, `undo`, `redo`, `goto_state`, `open_history` |
 | Zustand | `get_state` (`at`: ein früherer Zustand), `patch_state` (JSON Merge Patch), `open_state` (JSON-Editor) |
-| Dateien | `list_user_files`, `edit_user_files`, `create_file_upload_url`, `open_file_upload`, `open_file_list`, `open_file_manager` |
+| Dateien | `list_user_files`, `edit_user_files`, `create_file_upload_url`, `open_file_explorer` |
 | FOV-Planer | `set_fov`, `move_fov`, `rotate_fov`, `open_fov_planner`, `open_fov_viewer` |
 | Phantom (BIfTI) | `list_phantom_collections`, `list_phantoms`, `list_phantom_tissues`, `select_phantom`, `set_phantom_property`, `get_phantom_maps`, `get_phantom_zip`, `open_phantom_browser`, `open_nifti_viewer` |
 | Einstellungen | `get_user_settings`, `set_user_settings` (pro Nutzer, siehe unten) |
@@ -197,7 +197,7 @@ angemeldeten Nutzers, jede Session mit `web_url`. Dieselbe Ansicht hängt die We
 auf `/` ein. Sie ist kein Workspace-Panel.
 
 Der Phantom-Browser hat zwei Reiter: **Katalog** (bifti-Registry; darüber ein noch deaktiviertes Suchfeld und Aktualisieren) und **CAS**, die
-Dateiliste (`file_list`, siehe Datei-Tools) fest im Modus BIfTI, ohne Download; ein Klick
+File Explorer (`file_explorer`, siehe Datei-Tools) fest im Modus BIfTI, ohne Download; ein Klick
 wählt das Phantom. Ein geteiltes CAS-Phantom, das nicht in den eigenen Dateien liegt,
 steht dort nicht (MRX-90). Die KI findet BIfTIs mit `list_user_files(recursive=true, mode="bifti")`. Ob ein Zip ein
 Phantom ist, zeigt sich erst beim Laden der Karten. Wer was listen darf, regelt das Gateway.
@@ -394,7 +394,7 @@ gespeichert und der Workspace geöffnet), etwa um ein Ergebnis mit passenden Too
 
 ```json
 "layout": { "root": { "split": "row", "sizes": [0.3, 0.7], "children": [
-  { "tabs": [{ "id": "p1", "tool": "phantom_browser" }, { "id": "p2", "tool": "file_list", "options": { "mode": "sequence" } }], "active": 1 },
+  { "tabs": [{ "id": "p1", "tool": "phantom_browser" }, { "id": "p2", "tool": "file_explorer", "options": { "mode": "sequence" } }], "active": 1 },
   { "split": "column", "children": [{ "tabs": [{ "id": "p3", "tool": "fov_viewer" }] }, { "tabs": [{ "id": "p4", "tool": "fov_planner" }] }] }
 ] } }
 ```
@@ -515,33 +515,34 @@ Zustand; hat sich die Session seit dem Laden geändert, zeigt er ein Warn-Icon.
 sind dann aus (pro Ansicht, nicht im Zustand). Im Workspace ist er ein Panel.
 
 Die **Datei-Tools** zeigen die Dateien des Nutzers im Speicher (CAS) des Gateways.
-anyfield hält keine Dateien, die Bytes gehen direkt zwischen Browser und Gateway:
+anyfield hält keine Dateien, die Bytes gehen direkt zwischen Browser und Gateway. Ein
+Tool, der **File Explorer** (`file_explorer`, `open_file_explorer`, Workspace-Panel):
 
-- `file_upload` (`open_file_upload`): Dateien in eine Box ziehen oder anklicken. Der
-  Browser holt je Datei eine kurzlebige Upload-URL (`create_file_upload_url`, beim
-  Gateway `files_upload_url`) und lädt per POST dorthin hoch (CORS des Gateways
-  erlaubt kein PUT), mit Fortschritt. Danach Name und Hash; im Chat erfährt auch das
-  Modell davon.
-- `file_list` (`open_file_list`): die Ordner des Nutzers beim Gateway (`files_list`,
-  siehe unten) als Tabelle, nach jeder Spalte sortierbar, schmal horizontal scrollbar.
-  Oben ein Pfad zurück bis „Alle Ordner“. Die Suche fragt das Gateway nach Name oder
-  Pfad in allen Ordnern (`list_user_files` mit `recursive` und `query`, sobald das
-  Tippen pausiert); eine Datei an zwei Orten steht zweimal da. `list_user_files` gibt
-  wie das Gateway Seiten zurück (`next_cursor`), die Liste lädt alle. Erste Spalte lädt herunter
-  (`<gateway>/files/<hash>`, ohne Login: der Hash ist die Berechtigung; im Chat über
-  `openLink`, das iframe darf nicht selbst herunterladen). Ein Dropdown neben der Suche
-  zeigt alle Dateien, nur BIfTIs (`.zip`) oder nur Sequenzdateien (`.seq`, `.py`,
-  `.ipynb`). Optionen des Tools: `mode` (`all`, `bifti` oder `sequence`) legt das
-  Dropdown fest und graut es aus, bei `bifti` ohne Spalte „Typ“;
-  `download=false` blendet die Downloads aus. Ein Klick auf den Namen schickt
-  `"name": <hash>` in den Chat (auf der Website kopiert er, mit Benachrichtigung unten
-  rechts); nur mit Session im Modus `bifti` wird die Datei stattdessen Phantom der Session,
-  im Modus `sequence` ihre Sequenz (Knopf gefüllt). Option `folder` öffnet einen Ordner.
-  Außer in den Browsern (`select`) hat jede Zeile die Aktionen ihres Ordners
-  (`edit_user_files`): in `tmp` Behalten (nach `my_files`) und Löschen, in `my_files`
-  Umbenennen, Verschieben, Löschen und neue Ordner, in `projects` Kopieren nach `my_files`.
-- `file_manager` (`open_file_manager`): beides untereinander; ein Upload lädt die Liste
-  neu. Im Workspace ist er ein Panel.
+- Oben zentriert ein Segmented Control mit den Bereichen `tmp`, `projects`, `my_files`
+  (je ein Top-Ordner beim Gateway, `files_list`, siehe unten) und der Suche, daneben
+  Aktualisieren. Darunter der Pfad des offenen Ordners (mit „Neuer Ordner“ in
+  `my_files`: ein Eingabefeld als letztes Glied, Enter öffnet den neuen Ordner) oder das
+  Suchfeld mit dem Filter (alle Dateien, nur BIfTIs `.zip`, nur Sequenzen `.seq`, `.py`,
+  `.ipynb`). Unten ein kurzer Hinweis zum Bereich. Start: `tmp` (Option `folder`).
+- Die Suche fragt das Gateway nach Name oder Pfad in allen Ordnern (`list_user_files`
+  mit `recursive` und `query`, sobald das Tippen pausiert); vor jedem Treffer das Symbol
+  seines Bereichs. `list_user_files` gibt Seiten zurück (`next_cursor`), die Liste lädt alle.
+- Tabelle nach jeder Spalte sortierbar, schmal horizontal scrollbar. Die Liste kommt sofort
+  aus dem Cache des Browsers; eine Aktion erscheint sofort, danach lädt die Liste im
+  Hintergrund neu (Aktualisieren dreht sich).
+- Klick auf eine Zeile: ein Ordner öffnet sich; mit Session im Modus `bifti` wird die
+  Datei Phantom der Session, im Modus `sequence` ihre Sequenz; im Chat ohne Session wird
+  die Datei markiert und das Modell erfährt es über den Modell-Kontext (keine Nachricht,
+  die würde der Host als Warnung zeigen); sonst öffnet sich ein NIfTI im NIfTI-Viewer,
+  andere Dateien melden, dass sie sich nicht öffnen lassen.
+- Kontextmenü je Zeile (`edit_user_files`), soweit der Ordner es erlaubt: Hash kopieren,
+  Umbenennen, Behalten (nach `my_files`), Nach `my_files` kopieren (aus `projects`),
+  Verschieben, Herunterladen (`<gateway>/files/<hash>`, ohne Login: der Hash ist die
+  Berechtigung; im Chat über `openLink`), Löschen. Löschen fragt nicht: in `my_files`
+  wandert die Datei nach `tmp` (Papierkorb, einen Tag später weg), in `tmp` ist sie weg.
+- Optionen: `mode` (`all`, `bifti`, `sequence`) legt den Filter fest, auch für die Ordner,
+  ohne Dropdown (`bifti`: ohne Spalte „Typ“); `download=false` ohne Download. Phantom- und
+  Sequenz-Browser zeigen ihn fest im Modus ihrer Dateien, ohne Aktionen (`select`).
 
 Ordner beim Gateway (`mcp-gateway`, `docs/files.md`): `tmp` (Uploads und Tool-Ergebnisse,
 weg einen Tag nach der letzten Nutzung), `my_files` (gehört dem Nutzer) und
@@ -586,7 +587,7 @@ backend/   Python (uv), FastMCP, Modal
   src/anyfield/layout.py     Workspace-Layout: Prüfung und Normierung
   src/anyfield/views.py      Form der Tool-Ergebnisse, die das Frontend liest (für die Typen)
   src/anyfield/schema.py     JSON-Schema der Modelle für `pnpm gen`
-  src/anyfield/file_tools.py     Datei-Tools (Upload, Liste, Download über das Gateway)
+  src/anyfield/file_tools.py     Datei-Tools (Upload, Liste, Ordner, Download über das Gateway)
   src/anyfield/modal_app.py  Deployment
 frontend/  Svelte 5, TypeScript, Vite, NiiVue, Skeleton (UI), Lucide (Icons)
   src/lib/generated/         Erzeugt (`pnpm gen`): TypeScript-Typen der Backend-Modelle
@@ -600,7 +601,7 @@ frontend/  Svelte 5, TypeScript, Vite, NiiVue, Skeleton (UI), Lucide (Icons)
   src/lib/components/session/  Zustands-Editor (JSON, Tool `state`)
   src/lib/components/history/  History-Tool (Graph aus src/lib/history.ts)
   src/lib/components/log/    Log Viewer (Helfer in src/lib/log.ts, Ereignisse aus src/lib/events.ts)
-  src/lib/components/files/    Datei-Upload, Dateiliste, Dateimanager
+  src/lib/components/files/    File Explorer
   src/lib/components/sequence/ Sequenz-Browser
   src/lib/components/scanner/  Scanner und Scanner-Konfiguration (Helfer in src/lib/measure.ts)
   src/lib/components/workspace/ Workspace (dockview), Verzeichnis der Tools in src/lib/tools.ts,

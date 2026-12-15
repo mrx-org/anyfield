@@ -499,7 +499,7 @@ export interface Panel {
     [k: string]: unknown;
   };
   /**
-   * e.g. 'phantom_browser', 'fov_viewer', 'file_list'
+   * e.g. 'phantom_browser', 'fov_viewer', 'file_explorer'
    */
   tool: string;
 }

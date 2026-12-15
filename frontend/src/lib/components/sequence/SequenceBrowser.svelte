@@ -2,7 +2,7 @@
   // The sequence browser: a tab per sequence source of the session's sources.toml
   // (state `sources`, null: the default; list_sequence_sources) with its files,
   // sequence functions and protocols as a tree (lib/sequence.ts sequenceTree),
-  // and a tab for the user's sequence files in the gateway's CAS (file_list fixed to
+  // and a tab for the user's sequence files in the gateway's CAS (file_explorer fixed to
   // sequences). Picking a sequence or a protocol (or a .seq file) makes it the
   // sequence (state field `sequence`); a file is never picked. There is always one:
   // without, the first sequence of the first source is chosen. A sequence with
@@ -47,7 +47,7 @@
   import type { Resource } from "../../state/resource.svelte";
   import type { Selection } from "../../state/selection";
   import type { CasSequenceFunctions, SeqSource, SequenceChoice, SequenceFile, SequenceListing, SequenceSource, SequenceSources } from "../../types";
-  import FileList from "../files/FileList.svelte";
+  import FileExplorer from "../files/FileExplorer.svelte";
   import Markdown from "../Markdown.svelte";
   import RefreshButton from "../RefreshButton.svelte";
   import Tip from "../Tip.svelte";
@@ -328,10 +328,10 @@
         </Tabs.Content>
       {/each}
       <Tabs.Content value={CAS}>
-        <!-- The user's sequence files: file_list, fixed to sequences, a click picks the
+        <!-- The user's sequence files: file_explorer, fixed to sequences, a click picks the
              file (also without a session); it loads when the tab is first shown -->
         {#if tab === CAS}
-          <ToolFrame name="file_list"><FileList {sel} mode="sequence" download={false} select /></ToolFrame>
+          <ToolFrame name="file_explorer"><FileExplorer {sel} mode="sequence" download={false} select /></ToolFrame>
         {/if}
       </Tabs.Content>
     </Tabs>

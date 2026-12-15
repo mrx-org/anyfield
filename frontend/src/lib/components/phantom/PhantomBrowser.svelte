@@ -1,6 +1,6 @@
 <script lang="ts">
   // The phantom browser: browse the BIfTI catalog or the phantoms in the gateway's
-  // CAS and pick one. The CAS tab is the file list (file_list) fixed to the caller's
+  // CAS and pick one. The CAS tab is the file explorer (file_explorer) fixed to the caller's
   // biftis (.zip); a phantom someone shared that is not among them does not show
   // there (see MRX-90).
   // Bound to a Selection: a session or local (MCP App without session, result back
@@ -16,7 +16,7 @@
   import type { Resource } from "../../state/resource.svelte";
   import type { Selection } from "../../state/selection";
   import type { CatalogPhantom, PhantomCollection, PhantomTree } from "../../types";
-  import FileList from "../files/FileList.svelte";
+  import FileExplorer from "../files/FileExplorer.svelte";
   import RefreshButton from "../RefreshButton.svelte";
   import ToolFrame from "../ToolFrame.svelte";
   import TissueMenu from "./TissueMenu.svelte";
@@ -219,10 +219,10 @@
   </section>
   </Tabs.Content>
   <Tabs.Content value="cas">
-    <!-- The user's bifti phantoms: file_list, fixed to biftis, a click picks the phantom
+    <!-- The user's bifti phantoms: file_explorer, fixed to biftis, a click picks the phantom
          (also without a session); it loads when the tab is first shown -->
     {#if tab === "cas"}
-      <ToolFrame name="file_list"><FileList {sel} mode="bifti" download={false} select /></ToolFrame>
+      <ToolFrame name="file_explorer"><FileExplorer {sel} mode="bifti" download={false} select /></ToolFrame>
     {/if}
   </Tabs.Content>
   </Tabs>

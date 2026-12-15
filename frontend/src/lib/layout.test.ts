@@ -11,7 +11,7 @@ describe("dockview round trip", () => {
         split: "row",
         sizes: [0.25, 0.75],
         children: [
-          { tabs: [{ id: "a", tool: "phantom_browser" }, { id: "b", tool: "file_list", options: { mode: "sequence" } }], active: 1 },
+          { tabs: [{ id: "a", tool: "phantom_browser" }, { id: "b", tool: "file_explorer", options: { mode: "sequence" } }], active: 1 },
           { split: "column", sizes: [0.4, 0.6], children: [{ tabs: [{ id: "c", tool: "fov_viewer" }] }, { tabs: [{ id: "d", tool: "fov_planner" }] }] },
         ],
       },
@@ -27,7 +27,7 @@ describe("dockview round trip", () => {
   it("handles a single stack, a column root and the default", () => {
     for (const layout of [
       { root: { tabs: [{ id: "x", tool: "session" }] } },
-      { root: { split: "column" as const, children: [{ tabs: [{ id: "x", tool: "session" }] }, { tabs: [{ id: "y", tool: "file_upload" }] }] } },
+      { root: { split: "column" as const, children: [{ tabs: [{ id: "x", tool: "session" }] }, { tabs: [{ id: "y", tool: "file_explorer" }] }] } },
       DEFAULT_LAYOUT,
     ]) {
       expect(sameLayout(fromDockview(toDockview(layout, 640, 480, title)), layout)).toBe(true);

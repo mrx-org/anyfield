@@ -1,5 +1,5 @@
 """The caller's files in the gateway: upload, list, sort into folders, download. A
-tool of its own (three UI tools: upload, list, both as file manager). anyfield keeps
+tool of its own (one UI tool: the file explorer). anyfield keeps
 no files; the bytes go straight between the browser and the gateway:
 
 - upload: `create_file_upload_url` hands out the gateway's short-lived upload URL
@@ -48,9 +48,7 @@ MODE_TYPES: dict[str, str] = {"bifti": "zip", "sequence": "seq,py,ipynb"}
 LIMIT = 200
 EditAction = Literal["move", "copy", "delete", "rename", "make_folder"]
 
-UPLOAD_APP_URI = "ui://anyfield/file-upload.html"
-LIST_APP_URI = "ui://anyfield/file-list.html"
-MANAGER_APP_URI = "ui://anyfield/file-manager.html"
+EXPLORER_APP_URI = "ui://anyfield/file-explorer.html"
 
 # The gateway's tool per action of `edit_user_files`
 EDIT_TOOLS: dict[str, str] = {
@@ -238,50 +236,36 @@ def register(
     ) -> dict[str, Any]:
         """A short-lived URL (`url`, valid `expires_in` seconds) to upload one file to
         the caller's files: PUT the bytes there, the response body is its sha256. The
-        file upload tool uses it; an agent with a shell can too (`curl -T <path> <url>`)."""
+        file explorer uses it; an agent with a shell can too (`curl -T <path> <url>`)."""
         return await files.upload_url(file_name)
 
-    @mcp.tool(app=AppConfig(resource_uri=UPLOAD_APP_URI), annotations={"readOnlyHint": True})
-    async def open_file_upload() -> dict[str, Any]:
-        """Show the file upload: the user drops files (or picks them) to store them in
-        their files; each upload's name and sha256 come back to the chat. In clients
-        without MCP Apps: use create_file_upload_url."""
-        return await opened(None)
-
-    @mcp.tool(app=AppConfig(resource_uri=LIST_APP_URI), annotations={"readOnlyHint": True})
-    async def open_file_list(
+    @mcp.tool(app=AppConfig(resource_uri=EXPLORER_APP_URI), annotations={"readOnlyHint": True})
+    async def open_file_explorer(
         session_key: OptionalSessionKey = None,
         mode: Annotated[
             FileMode | None,
             Field(
-                description="Fix what the list shows: 'all' files, only 'bifti' phantoms (the type "
-                "column is left out) or only 'sequence' files. Omit to let the user switch."
+                description="Fix what it shows: 'all' files, only 'bifti' phantoms (the type "
+                "column is left out) or only 'sequence' files. Omit to let the user filter the search."
             ),
         ] = None,
-        download: Annotated[bool, Field(description="Show the download buttons")] = True,
+        download: Annotated[bool, Field(description="Offer the download")] = True,
         folder: Annotated[
-            str | None, Field(description="The folder to open, e.g. `my_files/phantoms` (default: the top)")
+            str | None, Field(description="The folder to open, e.g. `my_files/phantoms` (default: tmp)")
         ] = None,
     ) -> dict[str, Any]:
-        """Show the user's files by folder (tmp, my_files, projects; see
-        list_user_files) as a sortable table (name, type, size, uploaded) with
-        download buttons; the search finds files in every folder. Clicking a name:
-        without a session it sends `"name": <sha256>` to the chat; with a session it
-        depends on the mode - in 'bifti' mode it makes the file the session's phantom,
-        in 'sequence' mode its sequence, in 'all' mode nothing.
-        E.g. mode='bifti' to let the user pick one of their phantoms. Returns the
-        folder it opens (as list_user_files; with a session the session too)."""
-        listed = await files.list(folder or "", mode=mode or "all")
+        """Show the file explorer: the user's files (see list_user_files) by section
+        (tmp, projects, my_files) as a sortable table, with a search over all of them.
+        The user uploads files (button, or drop them anywhere on it: into the open
+        my_files folder, else into tmp; in a chat the model learns each upload's name
+        and sha256), keeps, renames, moves, downloads and deletes them (context menu).
+        Clicking a file: with a session in 'bifti' mode it becomes the session's phantom,
+        in 'sequence' mode its sequence; in a chat without a session it marks the file
+        (the model learns which); else a NIfTI opens in the NIfTI viewer.
+        E.g. mode='bifti' to let the user pick one of their phantoms. In clients
+        without MCP Apps: create_file_upload_url to upload. Returns the folder it opens
+        (as list_user_files; with a session the session too)."""
+        listed = await files.list(folder or "tmp", mode=mode or "all")
         return {**await opened(session_key), **listed}
 
-    @mcp.tool(app=AppConfig(resource_uri=MANAGER_APP_URI), annotations={"readOnlyHint": True})
-    async def open_file_manager() -> dict[str, Any]:
-        """Show the file manager: the file upload above the file list (see
-        open_file_upload and open_file_list), where the user also keeps files (moves
-        them from tmp to my_files), sorts them into folders, renames and deletes them.
-        Returns the top folder too."""
-        return {**await opened(None), **await files.list()}
-
-    app_html(mcp, UPLOAD_APP_URI, "File upload", "file-upload-app.html", base_url, static_dir)
-    app_html(mcp, LIST_APP_URI, "File list", "file-list-app.html", base_url, static_dir)
-    app_html(mcp, MANAGER_APP_URI, "File manager", "file-manager-app.html", base_url, static_dir)
+    app_html(mcp, EXPLORER_APP_URI, "File explorer", "file-explorer-app.html", base_url, static_dir)

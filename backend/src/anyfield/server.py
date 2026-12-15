@@ -82,7 +82,7 @@ WORKSPACE_DESCRIPTION = (
     '"sizes": [fractions]} or a stack of tabs {"tabs": [{"id"?, "tool", "options"?}], '
     '"active": index}. {"root": null} is an empty workspace. Tools: '
     + ", ".join(layout_ops.TOOLS)
-    + ' (their open_* tool without `open_`; options as there, e.g. file_list {"mode": '
+    + ' (their open_* tool without `open_`; options as there, e.g. file_explorer {"mode": '
     '"sequence"}). Panel ids are given by the server if left out. With a session, pass '
     "`layout` to store it for the logged-in user and open the workspace (or call set_layout, "
     "then open_workspace). Without a session the layout is only the starting view, returned "

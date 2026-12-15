@@ -105,33 +105,27 @@ async def test_file_tools():
 
         tools = {t.name: t for t in await c.list_tools()}
         resources = {str(r.uri) for r in await c.list_resources()}
-        for tool, app in [
-            ("open_file_upload", "file-upload"),
-            ("open_file_list", "file-list"),
-            ("open_file_manager", "file-manager"),
-        ]:
-            assert tools[tool].meta["ui"]["resourceUri"] == f"ui://anyfield/{app}.html"
-            assert f"ui://anyfield/{app}.html" in resources
-        manager = await call(c, "open_file_manager")
-        assert [f["path"] for f in manager["folders"]] == ["my_files", "projects", "tmp"]
+        uri = "ui://anyfield/file-explorer.html"
+        assert tools["open_file_explorer"].meta["ui"]["resourceUri"] == uri and uri in resources
+        assert not {"open_file_upload", "open_file_list", "open_file_manager"} & set(tools)
 
         # The name of a file the caller has, for a phantom or sequence without one
         assert await UserFiles(gw, GATEWAY).name_of(S) == "b.seq"
         assert await UserFiles(gw, GATEWAY).name_of("f" * 64) is None
 
-        r = await call(c, "open_file_list", mode="bifti", download=False, folder="my_files/phantoms")
+        r = await call(c, "open_file_explorer", mode="bifti", download=False, folder="my_files/phantoms")
         assert [f["name"] for f in r["files"]] == ["brain.zip"] and r["key"] is None
         assert r["folder"] == "my_files/phantoms"
 
 
-async def test_file_list_with_a_session(as_user):
+async def test_file_explorer_with_a_session(as_user):
     as_user("alice")
     mcp = build(MemoryStore(), "https://anyfield.test", files=UserFiles(FakeGateway(), GATEWAY))
     async with Client(mcp) as c:
         key = (await call(c, "create_project"))["key"]
-        r = await call(c, "open_file_list", session_key=key, mode="bifti")
+        r = await call(c, "open_file_explorer", session_key=key, mode="bifti")
         # The session for the app (a click makes a bifti its phantom), and the files
-        assert r["key"] == key and "state" in r and r["folder"] == ""
+        assert r["key"] == key and "state" in r and r["folder"] == "tmp"
 
 
 def test_hashes_of_a_state():

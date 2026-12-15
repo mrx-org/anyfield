@@ -130,7 +130,7 @@ class Panel(BaseModel):
     model_config = STRICT
 
     id: str | None = Field(default=None, description="Unique short id; given by the server if left out")
-    tool: str = Field(description="e.g. 'phantom_browser', 'fov_viewer', 'file_list'")
+    tool: str = Field(description="e.g. 'phantom_browser', 'fov_viewer', 'file_explorer'")
     options: dict[str, Any] = Field(
         default_factory=dict, description="Its options, e.g. {'mode': 'sequence'}"
     )

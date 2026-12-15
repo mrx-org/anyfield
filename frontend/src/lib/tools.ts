@@ -8,7 +8,6 @@ import Atom from "@lucide/svelte/icons/atom";
 import AudioWaveform from "@lucide/svelte/icons/audio-waveform";
 import Braces from "@lucide/svelte/icons/braces";
 import Brain from "@lucide/svelte/icons/brain";
-import Files from "@lucide/svelte/icons/files";
 import FolderOpen from "@lucide/svelte/icons/folder-open";
 import Move3d from "@lucide/svelte/icons/move-3d";
 import ScanEye from "@lucide/svelte/icons/scan-eye";
@@ -18,11 +17,8 @@ import ListChecks from "@lucide/svelte/icons/list-checks";
 import MessageSquareHeart from "@lucide/svelte/icons/message-square-heart";
 import ScrollText from "@lucide/svelte/icons/scroll-text";
 import Settings from "@lucide/svelte/icons/settings";
-import Upload from "@lucide/svelte/icons/upload";
 import FeedbackForm from "./components/feedback/FeedbackForm.svelte";
-import FileList from "./components/files/FileList.svelte";
-import FileManager from "./components/files/FileManager.svelte";
-import FileUpload from "./components/files/FileUpload.svelte";
+import FileExplorer from "./components/files/FileExplorer.svelte";
 import FovPlanner from "./components/fov/FovPlanner.svelte";
 import FovViewer from "./components/fov/FovViewer.svelte";
 import History from "./components/history/History.svelte";
@@ -63,9 +59,7 @@ export const TOOLS: Record<string, ToolDef> = {
   protocol: tool(m.tool_protocol, ListChecks, Protocol),
   scanner: tool(m.tool_scanner, Atom, Scanner),
   scanner_config: tool(m.tool_scanner_config, Settings, ScannerConfig),
-  file_manager: tool(m.tool_file_manager, FolderOpen, FileManager),
-  file_list: tool(m.tool_file_list, Files, FileList),
-  file_upload: tool(m.tool_file_upload, Upload, FileUpload),
+  file_explorer: tool(m.tool_file_explorer, FolderOpen, FileExplorer),
   history: tool(m.tool_history, GitGraph, History, true),
   state: tool(m.tool_state, Braces, SessionEditor, true),
   log_viewer: tool(m.tool_log_viewer, ScrollText, LogViewer, true),

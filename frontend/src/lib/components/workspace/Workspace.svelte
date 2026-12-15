@@ -81,10 +81,7 @@
   const homeSel = new LocalSelection(sel.client);
   const addable = $derived(Object.entries(TOOLS).filter(([, t]) => !t.needsSession || sel.sessionKey));
   /** Tools that belong together share a submenu. Everything else stays one click away. */
-  const GROUP_AT: Record<string, "files" | "scanner" | "session"> = {
-    file_manager: "files",
-    file_list: "files",
-    file_upload: "files",
+  const GROUP_AT: Record<string, "scanner" | "session"> = {
     scanner: "scanner",
     scanner_config: "scanner",
     history: "session",
@@ -92,13 +89,12 @@
     log_viewer: "session",
   };
   const groupLabel = {
-    files: () => m.workspace_group_files(),
     scanner: () => m.workspace_group_scanner(),
     session: () => m.workspace_group_session(),
   };
   const menuEntries = $derived.by(() => {
     const names = addable.map(([name]) => name);
-    const out: ({ kind: "tool"; name: string } | { kind: "group"; id: "files" | "scanner" | "session"; names: string[] })[] = [];
+    const out: ({ kind: "tool"; name: string } | { kind: "group"; id: "scanner" | "session"; names: string[] })[] = [];
     const seen = new Set<string>();
     for (const name of names) {
       const id = GROUP_AT[name];
