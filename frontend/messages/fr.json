@@ -138,8 +138,6 @@
   "files_copy_title": "Copier {name} vers …",
   "files_target_hint": "Un dossier dans my_files, p. ex. my_files/phantoms",
   "files_rename_title": "Renommer {name}",
-  "files_delete_title": "Supprimer {name} ?",
-  "files_delete_hint": "Seulement de ce dossier : les projets qui utilisent le fichier le gardent.",
   "files_edit_failed": "Non effectué",
   "files_download_failed": "Non téléchargé",
   "session_no_change": "Aucune modification.",

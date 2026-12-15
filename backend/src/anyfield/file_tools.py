@@ -140,7 +140,7 @@ class UserFiles:
         tool = EDIT_TOOLS[action]
         if action in ("move", "copy"):
             if not to:
-                raise ToolError(f"{action} needs `to`: a folder in my_files.")
+                raise ToolError(f"{action} needs `to`: a folder in my_files (move: or tmp).")
             args: dict[str, Any] = {"items": items, "to": to}
         elif action == "delete":
             args = {"items": items}
@@ -207,9 +207,11 @@ def register(
         action: Annotated[
             EditAction,
             Field(
-                description="'move' (out of tmp, or within my_files, into `to`), 'copy' (from anywhere "
-                "into `to`), 'delete' (from tmp or my_files), 'rename' (one file or folder in my_files, "
-                "to `name`), 'make_folder' (items: the new folder in my_files)"
+                description="'move' (out of tmp, or within my_files, into `to`; with `to` 'tmp' files and "
+                "folders of my_files back into tmp, a bin: gone a day later unless moved out again, a "
+                "folder's files flat), 'copy' (from anywhere into `to`), 'delete' (from tmp or my_files, "
+                "at once), 'rename' (one file or folder in my_files, to `name`), 'make_folder' (items: "
+                "the new folder in my_files)"
             ),
         ],
         items: Annotated[
@@ -219,12 +221,14 @@ def register(
                 min_length=1,
             ),
         ],
-        to: Annotated[str | None, Field(description="move, copy: a folder in my_files")] = None,
+        to: Annotated[
+            str | None, Field(description="move, copy: a folder in my_files; move: or 'tmp' (the bin)")
+        ] = None,
         name: Annotated[str | None, Field(description="rename: the new name")] = None,
     ) -> dict[str, Any]:
         """Sort the caller's files. Everything the user changes is in my_files: tmp only
-        empties (delete, or move a file out to keep it), a project is anyfield's (copy
-        files out of it). The data is never copied: every folder links to the same
+        empties (delete, or move a file out to keep it) and takes back what my_files
+        throws away (move to 'tmp'), a project is anyfield's (copy files out of it). The data is never copied: every folder links to the same
         stored file."""
         return await files.edit(action, items, to, name)
 

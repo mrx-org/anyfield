@@ -138,8 +138,6 @@
   "files_copy_title": "Copy {name} to …",
   "files_target_hint": "A folder in my_files, e.g. my_files/phantoms",
   "files_rename_title": "Rename {name}",
-  "files_delete_title": "Delete {name}?",
-  "files_delete_hint": "Only from this folder: projects that use the file keep it.",
   "files_edit_failed": "Not done",
   "files_download_failed": "Not downloaded",
   "session_no_change": "No change.",

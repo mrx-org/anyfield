@@ -138,8 +138,6 @@
   "files_copy_title": "Copiar {name} a …",
   "files_target_hint": "Una carpeta en my_files, p. ej. my_files/phantoms",
   "files_rename_title": "Renombrar {name}",
-  "files_delete_title": "¿Eliminar {name}?",
-  "files_delete_hint": "Solo de esta carpeta: los proyectos que usan el archivo lo conservan.",
   "files_edit_failed": "No realizado",
   "files_download_failed": "No descargado",
   "session_no_change": "Sin cambios.",

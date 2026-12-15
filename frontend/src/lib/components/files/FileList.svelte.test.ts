@@ -139,4 +139,31 @@ describe("FileList", () => {
       m.files_move(),
     ]);
   });
+
+  it("deletes without asking: from my_files into tmp, from tmp for good", async () => {
+    const sha = "c".repeat(64);
+    const file = (folder: string) => ({ sha256: sha, name: "t1.nii", type: null, size: 1, uploaded_at: null, url: "u", folder, path: `${folder}/${sha}` });
+    const s = server({
+      my_files: { folder: "my_files", folders: [], files: [file("my_files")] },
+      tmp: { folder: "tmp", folders: [], files: [file("tmp")] },
+    });
+    render(FileList, { sel: new LocalSelection(s.client, structuredClone(DEFAULT_STATE)), folder: "my_files" });
+    const del = async () => {
+      await until(() => expect(screen.getByRole("button", { name: "t1.nii" })).toBeTruthy());
+      await fireEvent.contextMenu(screen.getByRole("button", { name: "t1.nii" }));
+      await until(() => expect(screen.getByRole("menuitem", { name: m.files_delete() })).toBeTruthy());
+      await fireEvent.click(screen.getByRole("menuitem", { name: m.files_delete() }));
+    };
+    await del();
+    expect(dialogs.current).toBeNull();
+    await until(() => expect(s.editUserFiles).toHaveBeenCalledWith("move", [`my_files/${sha}`], "tmp", undefined));
+    // Gone from the list at once
+    await until(() => expect(screen.queryByRole("button", { name: "t1.nii" })).toBeNull());
+    s.edits[0].finish();
+
+    await fireEvent.click(screen.getByRole("radio", { name: "tmp" }));
+    await del();
+    await until(() => expect(s.editUserFiles).toHaveBeenLastCalledWith("delete", [`tmp/${sha}`], undefined, undefined));
+    expect(dialogs.current).toBeNull();
+  });
 });

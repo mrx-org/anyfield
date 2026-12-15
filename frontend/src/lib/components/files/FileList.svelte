@@ -17,6 +17,8 @@
   // leads back. The search finds files in every folder. `manage` (default:
   // unless `select`) adds the actions each folder allows: tmp keep (into my_files) and
   // delete; my_files new folder, rename, move, delete; projects copy into my_files.
+  // Delete asks nothing: in my_files it moves into tmp (the bin, gone a day later
+  // unless kept again), in tmp it deletes for good.
   // A row's actions are in its context menu (right click, or the context menu key on
   // its name): select (what a click on the name does), copy hash, delete, download,
   // rename, move, keep, copy to my_files, as far as the folder allows; none in the
@@ -44,7 +46,7 @@
   import Search from "@lucide/svelte/icons/search";
   import Trash from "@lucide/svelte/icons/trash";
   import { Menu, Portal, SegmentedControl } from "@skeletonlabs/skeleton-svelte";
-  import { askConfirm, askText } from "../../dialog.svelte";
+  import { askText } from "../../dialog.svelte";
   import { toaster } from "../../toast";
   import {
     applyEdit,
@@ -259,9 +261,10 @@
     const name = await askText({ title: m.files_rename_title({ name: old }), input: old, confirm: m.files_rename() });
     if (name && name.trim() !== old) await edit("rename", [item], undefined, name.trim());
   }
-  async function remove(item: string, name: string) {
-    if (await askConfirm({ title: m.files_delete_title({ name }), message: m.files_delete_hint(), confirm: m.files_delete(), danger: true }))
-      await edit("delete", [item]);
+  /** Without asking: from my_files into tmp (the bin, gone a day later unless kept
+   * again), from tmp for good. */
+  async function remove(item: string) {
+    await (folderRoot(item) === "my_files" ? edit("move", [item], "tmp") : edit("delete", [item]));
   }
   async function makeFolder() {
     const name = await askText({ title: m.files_new_folder(), input: "", placeholder: m.files_new_folder_name(), confirm: m.common_ok() });
@@ -315,7 +318,7 @@
         value: "delete",
         label: m.files_delete(),
         icon: Trash,
-        run: () => void remove(f.path!, f.name),
+        run: () => void remove(f.path!),
         danger: true,
       }),
       ...can(showDownload, { value: "download", label: m.files_download(), icon: Download, run: () => void download(f) }),
@@ -339,7 +342,7 @@
   function folderEntries(d: UserFolder): Entry[] {
     if (!managing || folderRoot(d.path) !== "my_files" || d.path === "my_files") return [];
     return [
-      { value: "delete", label: m.files_delete(), icon: Trash, run: () => void remove(d.path, d.name), danger: true },
+      { value: "delete", label: m.files_delete(), icon: Trash, run: () => void remove(d.path), danger: true },
       { value: "rename", label: m.files_rename(), icon: Pencil, run: () => void rename(d.path, d.name) },
     ];
   }
