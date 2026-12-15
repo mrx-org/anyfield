@@ -412,7 +412,7 @@
                       {/if}
                       {#each files as d (d.kind)}
                         <Menu.Item value={d.kind} title={DOWNLOAD_LABEL[d.kind]()}>
-                          <Menu.ItemText class="font-mono text-xs">{d.file.file_name}</Menu.ItemText>
+                          <Menu.ItemText class="text-xs">{d.file.file_name}</Menu.ItemText>
                         </Menu.Item>
                       {/each}
                     </Menu.Content>
