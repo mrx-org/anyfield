@@ -1,25 +1,10 @@
 import { m } from "../paraglide/messages.js";
 import { compareText, formatDateTime, formatNumber } from "./i18n.svelte";
-import type { AnyfieldClient } from "./client/anyfield";
 import { toaster } from "./toast";
 import type { FileAction, FolderListing, UserFile } from "./types";
 
 /** What clicking a file's name hands over: its name and its hash, for the chat. */
 export const fileLine = (name: string, sha256: string) => `"${name}": ${sha256}`;
-
-/** Hands a file over: in a chat `"name": <sha256>` goes there, elsewhere that line is
- * copied; a notice says it worked, or why not. */
-export async function handFile(client: AnyfieldClient, name: string, sha256: string): Promise<void> {
-  const line = fileLine(name, sha256);
-  const chat = !!client.transport.sendToChat;
-  try {
-    if (client.transport.sendToChat) await client.transport.sendToChat(line);
-    else await navigator.clipboard.writeText(line);
-    toaster.success({ title: chat ? m.files_sent_to_chat() : m.common_copied(), description: line });
-  } catch (e) {
-    toaster.error({ title: chat ? m.files_not_sent() : m.common_not_copied(), description: e instanceof Error ? e.message : String(e) });
-  }
-}
 
 /** Copies a file's hash; a notice says it worked, or why not. */
 export async function copyHash(sha256: string): Promise<void> {

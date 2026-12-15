@@ -1,23 +1,27 @@
 <script lang="ts">
-  // A file's name as a button: in a chat it sends `"name": <sha256>` there (so the
-  // user and the AI get the hash without a copy button); elsewhere it copies that line.
-  // A notice bottom right (Toaster) says it worked, or why not.
+  // A file's name. In a chat without a session a button: a click marks the file for
+  // the model, again unmarks it (lib/chat-files: the model context, no message), as in
+  // the file list. Elsewhere plain text.
   import { m } from "../../../paraglide/messages.js";
-  import type { AnyfieldClient } from "../../client/anyfield";
-  import { handFile } from "../../files";
+  import { chatFiles } from "../../chat-files.svelte";
+  import type { Selection } from "../../state/selection";
 
-  let { client, name, sha256 }: { client: AnyfieldClient; name: string; sha256: string } = $props();
+  let { sel, name, sha256 }: { sel: Selection; name: string; sha256: string } = $props();
 
-  const chat = $derived(!!client.transport.sendToChat);
-
-  const hand = () => handFile(client, name, sha256);
+  const label = $derived(name || sha256.slice(0, 12));
+  const marked = $derived(chatFiles.marked === sha256);
 </script>
 
-<button
-  type="button"
-  class="btn btn-sm preset-tonal max-w-full justify-start"
-  title={chat ? m.files_send_name() : m.files_copy_name()}
-  onclick={hand}
->
-  <span class="truncate">{name || sha256.slice(0, 12)}</span>
-</button>
+{#if chatFiles.marks(sel)}
+  <button
+    type="button"
+    class="btn btn-sm max-w-full justify-start {marked ? 'preset-tonal-primary' : 'hover:preset-tonal'}"
+    title={m.files_mark()}
+    aria-pressed={marked}
+    onclick={() => chatFiles.toggle(sel, { name, sha256 })}
+  >
+    <span class="truncate">{label}</span>
+  </button>
+{:else}
+  <span class="block truncate">{label}</span>
+{/if}

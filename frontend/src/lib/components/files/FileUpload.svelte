@@ -1,13 +1,14 @@
 <script lang="ts">
   // Upload into the user's files: drop files on the box or click it to pick them.
   // Each file goes straight to the gateway (AnyfieldClient.uploadFile), with its
-  // progress; afterwards its name (click: name and hash to the chat) and hash. In a
-  // chat the model is told about the uploads too. `onuploaded` fires per file.
+  // progress; afterwards its name and hash. In a chat the model is told about the
+  // uploads (lib/chat-files), and without a session a click on a name marks the file. `onuploaded` fires per file.
   import { m } from "../../../paraglide/messages.js";
   import CircleAlert from "@lucide/svelte/icons/circle-alert";
   import Upload from "@lucide/svelte/icons/upload";
   import { FileUpload } from "@skeletonlabs/skeleton-svelte";
-  import { fileLine, formatSize } from "../../files";
+  import { chatFiles } from "../../chat-files.svelte";
+  import { formatSize } from "../../files";
   import type { Selection } from "../../state/selection";
   import FileName from "./FileName.svelte";
 
@@ -30,8 +31,7 @@
       item().sha256 = sha256;
       item().progress = 1;
       onuploaded?.(sha256);
-      const done = items.filter((i) => i.sha256).map((i) => fileLine(i.name, i.sha256!));
-      sel.client.transport.setChatContext?.(`Files the user uploaded (name: sha256):\n${done.join("\n")}`).catch(() => {});
+      chatFiles.uploaded(sel, { name: file.name, sha256 });
     } catch (e) {
       item().error = e instanceof Error ? e.message : String(e);
     }
@@ -56,7 +56,7 @@
           <div class="flex items-center gap-2">
             <div class="min-w-0 flex-1">
               {#if item.sha256}
-                <FileName client={sel.client} name={item.name} sha256={item.sha256} />
+                <FileName {sel} name={item.name} sha256={item.sha256} />
               {:else}
                 <span class="truncate">{item.name}</span>
               {/if}

@@ -48,6 +48,7 @@
   import Search from "@lucide/svelte/icons/search";
   import Trash from "@lucide/svelte/icons/trash";
   import { Menu, Portal, SegmentedControl } from "@skeletonlabs/skeleton-svelte";
+  import { chatFiles } from "../../chat-files.svelte";
   import { askText } from "../../dialog.svelte";
   import { toaster } from "../../toast";
   import {
@@ -57,7 +58,6 @@
     folderRoot,
     formatSize,
     formatTime,
-    fileLine,
     isNifti,
     sortFiles,
     type FileEdit,
@@ -175,18 +175,16 @@
       ? mode === "bifti"
         ? "phantom"
         : "sequence"
-      : !sel.sessionKey && sel.client.transport.setChatContext
+      : chatFiles.marks(sel)
         ? "mark"
         : "open",
   );
-  /** The file marked for the model (a chat without a session). */
-  let marked = $state<string | null>(null);
   const phantomSha = $derived(sel.state?.phantom && isCas(sel.state.phantom) ? sel.state.phantom.sha256 : null);
   const sequenceSha = $derived(
     sel.state?.sequence && isCasSequence(sel.state.sequence) ? sel.state.sequence.sha256 : null,
   );
   /** The file picked in this mode (its row marked). */
-  const picked = $derived(click === "phantom" ? phantomSha : click === "sequence" ? sequenceSha : click === "mark" ? marked : null);
+  const picked = $derived(click === "phantom" ? phantomSha : click === "sequence" ? sequenceSha : click === "mark" ? chatFiles.marked : null);
 
   function pick(f: UserFile) {
     if (f.sha256 === picked) return;
@@ -205,15 +203,8 @@
     else pick(f);
   }
 
-  /** Marks the file for the model (again: unmarks it): it learns which without a
-   * message in the chat. */
-  function mark(f: UserFile) {
-    marked = marked === f.sha256 ? null : f.sha256;
-    const text = marked
-      ? `The user selected this file in the file list (name: sha256):\n${fileLine(f.name, f.sha256)}`
-      : "The user selected no file in the file list.";
-    sel.client.transport.setChatContext?.(text).catch(() => {});
-  }
+  /** Marks the file for the model (again: unmarks it; lib/chat-files). */
+  const mark = (f: UserFile) => chatFiles.toggle(sel, f);
 
   /** A NIfTI in the NIfTI viewer (in front of the NIfTIs opened, a viewer to the
    * front); other files cannot be opened. */
