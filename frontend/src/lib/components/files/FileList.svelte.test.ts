@@ -96,9 +96,14 @@ describe("FileList", () => {
     await until(() => expect(screen.getByRole("button", { name: m.files_new_folder() })).toBeTruthy());
 
     await fireEvent.click(screen.getByRole("button", { name: m.files_new_folder() }));
-    await until(() => expect(dialogs.current).not.toBeNull());
-    dialogs.current!.resolve("scans");
-    await until(() => expect(screen.getByRole("button", { name: "scans" })).toBeTruthy());
+    const field = () => screen.getByRole("textbox", { name: m.files_new_folder_name() }) as HTMLInputElement;
+    await until(() => expect(document.activeElement).toBe(field()));
+    await fireEvent.input(field(), { target: { value: "scans" } });
+    await fireEvent.keyDown(field(), { key: "Enter" });
+    // In the new folder at once, the button turns while the gateway makes it
+    await until(() => expect(s.userFiles).toHaveBeenCalledWith("my_files/scans", "all"));
+    expect(screen.getByRole("navigation").textContent).toContain("scans");
+    expect(screen.queryByRole("textbox", { name: m.files_new_folder_name() })).toBeNull();
     expect(refresh().getAttribute("aria-busy")).toBe("true");
     expect(s.editUserFiles).toHaveBeenCalledWith("make_folder", ["my_files/scans"], undefined, undefined);
 
@@ -106,7 +111,24 @@ describe("FileList", () => {
     s.folders.my_files.folders.push({ path: "my_files/scans", name: "scans" });
     s.edits[0].finish();
     await until(() => expect(refresh().getAttribute("aria-busy")).toBe("false"));
-    expect(screen.getByRole("button", { name: "scans" })).toBeTruthy();
+  });
+
+  it("cancels a new folder with Escape or the X: the crumbs as before", async () => {
+    const s = server({ my_files: { folder: "my_files", folders: [], files: [] } });
+    render(FileList, { sel: new LocalSelection(s.client, structuredClone(DEFAULT_STATE)), folder: "my_files" });
+    const field = () => screen.queryByRole("textbox", { name: m.files_new_folder_name() });
+    for (const cancel of [
+      () => fireEvent.keyDown(field()!, { key: "Escape" }),
+      () => fireEvent.click(screen.getByRole("button", { name: m.common_cancel() })),
+    ]) {
+      await until(() => expect(screen.getByRole("button", { name: m.files_new_folder() })).toBeTruthy());
+      await fireEvent.click(screen.getByRole("button", { name: m.files_new_folder() }));
+      await fireEvent.input(field()!, { target: { value: "x" } });
+      await cancel();
+      await until(() => expect(field()).toBeNull());
+    }
+    expect(s.editUserFiles).not.toHaveBeenCalled();
+    expect(screen.getByRole("navigation").textContent?.trim()).toBe("my_files");
   });
 
   it("offers a row's actions in its context menu, as far as its folder allows", async () => {

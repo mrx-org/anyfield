@@ -20,7 +20,8 @@
   // (anyfield's, one folder per project) and my_files (the user's own); a breadcrumb
   // leads back. The search finds files in every folder. `manage` (default:
   // unless `select`) adds the actions each folder allows: tmp keep (into my_files) and
-  // delete; my_files new folder, rename, move, delete; projects copy into my_files.
+  // delete; my_files new folder (a crumb to type its name in, then open), rename,
+  // move, delete; projects copy into my_files.
   // Delete asks nothing: in my_files it moves into tmp (the bin, gone a day later
   // unless kept again), in tmp it deletes for good.
   // A row's actions are in its context menu (right click, or the context menu key on
@@ -33,6 +34,7 @@
   import { m } from "../../../paraglide/messages.js";
   import ArrowDown from "@lucide/svelte/icons/arrow-down";
   import ArrowUp from "@lucide/svelte/icons/arrow-up";
+  import Check from "@lucide/svelte/icons/check";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Copy from "@lucide/svelte/icons/copy";
   import Hash from "@lucide/svelte/icons/hash";
@@ -47,6 +49,7 @@
   import RotateCwFadingClock from "@lucide/svelte/icons/rotate-cw-fading-clock";
   import Search from "@lucide/svelte/icons/search";
   import Trash from "@lucide/svelte/icons/trash";
+  import X from "@lucide/svelte/icons/x";
   import { Menu, Portal, SegmentedControl } from "@skeletonlabs/skeleton-svelte";
   import { chatFiles } from "../../chat-files.svelte";
   import { askText } from "../../dialog.svelte";
@@ -262,6 +265,7 @@
   }
 
   function open(path: string) {
+    newFolder = null;
     folder = path;
     searchOpen = false;
     query = searched = "";
@@ -275,6 +279,9 @@
     searchField?.focus();
   }
 
+  /** The lists of the edits under way (the update button turns for them too). */
+  let editing = $state<Resource<FolderListing>[]>([]);
+
   /** Runs an action of `edit_user_files`: the list shown changes at once, the lists load
    * again once it is done (the server has the last word); errors as a notice. */
   async function edit(action: FileAction, items: string[], to?: string, name?: string) {
@@ -282,12 +289,16 @@
     const shown = current;
     const inSearch = searchOpen;
     const done = sel.client.editUserFiles(action, items, to, name);
+    // The update button turns for it even when another folder is open by then
+    if (shown) editing = [...editing, shown];
     try {
       await (shown ? shown.optimistic((l) => applyEdit(l, change, inSearch), done) : done);
     } catch (e) {
       toaster.error({ title: m.files_edit_failed(), description: e instanceof Error ? e.message : String(e) });
     } finally {
       for (const r of [searchRes, folderRes]) if (r && r !== shown) void r.refresh(true);
+      const i = shown ? editing.indexOf(shown) : -1;
+      if (i >= 0) editing = [...editing.slice(0, i), ...editing.slice(i + 1)];
     }
   }
 
@@ -315,9 +326,18 @@
   async function remove(item: string) {
     await (folderRoot(item) === "my_files" ? edit("move", [item], "tmp") : edit("delete", [item]));
   }
-  async function makeFolder() {
-    const name = await askText({ title: m.files_new_folder(), input: "", placeholder: m.files_new_folder_name(), confirm: m.common_ok() });
-    if (name?.trim()) await edit("make_folder", [`${folder}/${name.trim()}`]);
+  /** The name of the folder being made, inline as the last crumb; null: none. */
+  let newFolder = $state<string | null>(null);
+
+  /** The new folder's name typed: made at once in the list, then open (it lists empty
+   * until the gateway has it); an empty name cancels. */
+  function makeFolder() {
+    const name = newFolder?.trim();
+    newFolder = null;
+    if (!name) return;
+    const path = `${folder}/${name}`;
+    void edit("make_folder", [path]);
+    open(path);
   }
 
   function sortBy(key: SortKey) {
@@ -411,13 +431,13 @@
         {/each}
       </SegmentedControl.Control>
     </SegmentedControl>
-    <RefreshButton resources={[current]} icon />
+    <RefreshButton resources={[current, ...editing]} icon />
   </div>
 
-  <!-- Where the list is (each folder from the section down to the open one), or the
-       search field with its filter; centred, a new folder at the right -->
-  <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-    <span></span>
+  <!-- Where the list is (each folder from the section down to the open one, then the
+       new folder button: it adds a crumb to type the name in), or the search field
+       with its filter; centred -->
+  <div class="flex min-w-0 items-center justify-center gap-2">
     {#if searchOpen}
       <div class="flex min-w-0 items-center gap-2">
         <input
@@ -450,15 +470,50 @@
             onclick={() => open(c.path)}><span class="truncate">{c.name}</span></button
           >
         {/each}
+        {#if newFolder !== null}
+          <ChevronRight class="size-3 text-muted" aria-hidden="true" />
+          <input
+            {@attach (el) => el.focus()}
+            class="input h-7 w-36 px-1 py-0 text-xs"
+            placeholder={m.files_new_folder_name()}
+            aria-label={m.files_new_folder_name()}
+            bind:value={newFolder}
+            onkeydown={(e) => {
+              if (e.key === "Enter" && !e.isComposing) {
+                e.preventDefault();
+                makeFolder();
+              } else if (e.key === "Escape") {
+                e.preventDefault();
+                e.stopPropagation();
+                newFolder = null;
+              }
+            }}
+          />
+          <button type="button" class="btn-icon btn-icon-sm hover:preset-tonal" aria-label={m.common_ok()} title={m.common_ok()} onclick={makeFolder}>
+            <Check class="size-4" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            class="btn-icon btn-icon-sm hover:preset-tonal"
+            aria-label={m.common_cancel()}
+            title={m.common_cancel()}
+            onclick={() => (newFolder = null)}
+          >
+            <X class="size-4" aria-hidden="true" />
+          </button>
+        {:else if managing && root === "my_files"}
+          <button
+            type="button"
+            class="btn-icon btn-icon-sm ml-1 hover:preset-tonal"
+            aria-label={m.files_new_folder()}
+            title={m.files_new_folder()}
+            onclick={() => (newFolder = "")}
+          >
+            <FolderPlus class="size-4" aria-hidden="true" />
+          </button>
+        {/if}
       </nav>
     {/if}
-    <div class="justify-self-end">
-      {#if managing && !searchOpen && root === "my_files"}
-        <button type="button" class="btn-icon btn-icon-sm preset-tonal" aria-label={m.files_new_folder()} title={m.files_new_folder()} onclick={makeFolder}>
-          <FolderPlus class="size-4" aria-hidden="true" />
-        </button>
-      {/if}
-    </div>
   </div>
 
   {#if error}<p class="text-xs text-error-500">{error}</p>{/if}
