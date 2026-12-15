@@ -3,6 +3,10 @@
   // Selection. With a `session_key` in the tool call: the session (shared with
   // the website and the AI). Without: a local selection; every change updates
   // the chat's model context, and "In den Chat" sends the choice as a message.
+  // No frame of its own and `prefersBorder: false` (backend): the chat's card is the
+  // frame. The host's safe-area insets (mobile) become padding. Every app offers
+  // fullscreen (`availableDisplayModes`); a button asks for it where the host allows
+  // it (the workspace has its own in its bar).
   // The app is as tall as its content: the SDK reports that height to the host
   // (`ui/notifications/size-changed`, autoResize). Only a height or maxHeight the
   // host gives (`containerDimensions`) limits it; then the content scrolls inside.
@@ -12,7 +16,8 @@
   import { onDestroy, type Component } from "svelte";
   import { AnyfieldClient } from "../lib/client/anyfield";
   import { McpAppTransport } from "../lib/client/mcp-app";
-  import ToolFrame from "../lib/components/ToolFrame.svelte";
+  import Maximize2 from "@lucide/svelte/icons/maximize-2";
+  import Minimize2 from "@lucide/svelte/icons/minimize-2";
   import Dialogs from "../lib/components/Dialogs.svelte";
   import Paused from "../lib/components/Paused.svelte";
   import ServerStatus from "../lib/components/ServerStatus.svelte";
@@ -43,7 +48,7 @@
   } = $props();
 
   // svelte-ignore state_referenced_locally
-  const app = new App({ name, version: "0.1.0" });
+  const app = new App({ name, version: "0.1.0" }, { availableDisplayModes: ["inline", "fullscreen"] });
   // Everything towards the chat goes through the transport, as in the components
   // svelte-ignore state_referenced_locally
   const transport = new McpAppTransport(app, name, toolName);
@@ -62,14 +67,36 @@
   let error = $state<string | null>(null);
   let sent = $state(false);
   let container = $state<McpUiHostContext["containerDimensions"]>(undefined);
-  /** The host's limit on our height, as inline style ("" = as tall as the content). */
+  let insets = $state<McpUiHostContext["safeAreaInsets"]>(undefined);
+  let fullscreen = $state({ available: false, active: false });
+  /** ServerStatus shows a notice: the bar above the tool is needed. */
+  const starting = $derived(client.status.anyfield === "starting" || client.status.gateway === "starting");
+  /** The workspace has its own fullscreen button in its bar. */
+  const fullscreenButton = $derived(fullscreen.available && toolName !== "workspace");
+  /** The host's limit on our height and its safe area, as inline style ("" = as tall as the content). */
   const sizeStyle = $derived(
-    container && "height" in container
-      ? `height: ${container.height}px`
-      : container?.maxHeight
-        ? `max-height: ${container.maxHeight}px`
+    [
+      container && "height" in container
+        ? `height: ${container.height}px`
+        : container?.maxHeight
+          ? `max-height: ${container.maxHeight}px`
+          : "",
+      insets
+        ? `padding: ${insets.top}px ${insets.right}px ${insets.bottom}px ${insets.left}px`
         : "",
+    ]
+      .filter(Boolean)
+      .join("; "),
   );
+
+  async function toggleFullscreen() {
+    try {
+      await transport.setFullscreen(!fullscreen.active);
+    } catch {
+      // the host said no: the button stays as it is
+    }
+    fullscreen = transport.fullscreen();
+  }
 
   applyPrefs();
 
@@ -151,6 +178,8 @@
     if (ctx.styles?.variables) applyHostStyleVariables(ctx.styles.variables);
     if (ctx.styles?.css?.fonts && chatTheme()) applyHostFonts(ctx.styles.css.fonts);
     if (ctx.containerDimensions) container = ctx.containerDimensions;
+    if (ctx.safeAreaInsets) insets = ctx.safeAreaInsets;
+    if (ctx.availableDisplayModes || ctx.displayMode) fullscreen = transport.fullscreen();
   }
   app.onhostcontextchanged = applyHost;
   app.connect().then(
@@ -168,9 +197,22 @@
   const Tool = $derived(tool);
 </script>
 
-<div class="flex w-full flex-col p-1" style={sizeStyle}>
-  <ServerStatus {client} class="mb-1 self-end" />
-  <ToolFrame name={toolName} class="flex-1">
+<div class="flex w-full flex-col" style={sizeStyle}>
+  {#if fullscreenButton || starting}<div class="flex items-center justify-end gap-1">
+    <ServerStatus {client} />
+    {#if fullscreenButton}
+      <button
+        type="button"
+        class="btn-icon btn-icon-sm hover:preset-tonal"
+        aria-label={fullscreen.active ? m.app_exit_fullscreen() : m.app_fullscreen()}
+        title={fullscreen.active ? m.app_exit_fullscreen() : m.app_fullscreen()}
+        onclick={toggleFullscreen}
+      >
+        {#if fullscreen.active}<Minimize2 class="size-4" aria-hidden="true" />{:else}<Maximize2 class="size-4" aria-hidden="true" />{/if}
+      </button>
+    {/if}
+  </div>{/if}
+  <div class="flex min-h-0 min-w-0 flex-1 flex-col">
     {#if sel}
       <!-- Messages read the locale when called: a new language renders the tool anew -->
       {#key i18n.locale}<div class="min-h-0 min-w-0 flex-1 overflow-y-auto"><Tool {sel} {...current} {onlayout} /></div>{/key}
@@ -187,7 +229,7 @@
     {:else}
       <p class="p-4 text-sm text-muted">{error ?? m.mcp_waiting()}</p>
     {/if}
-  </ToolFrame>
+  </div>
 </div>
 <Paused />
 <Toaster />

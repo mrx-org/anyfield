@@ -573,8 +573,12 @@ def app_html(mcp: FastMCP, uri: str, name: str, file: str, base_url: str, static
     @mcp.resource(
         uri,
         name=name,
+        # No border from the host: the app fills the chat's card itself
         app=AppConfig(
-            csp=ResourceCSP(connect_domains=[base_url, GATEWAY_URL], resource_domains=[base_url, GATEWAY_URL])
+            csp=ResourceCSP(
+                connect_domains=[base_url, GATEWAY_URL], resource_domains=[base_url, GATEWAY_URL]
+            ),
+            prefers_border=False,
         ),
     )
     def html() -> str:

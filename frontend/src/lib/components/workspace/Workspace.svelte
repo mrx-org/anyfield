@@ -520,8 +520,8 @@
         <button
           type="button"
           class="btn-icon btn-icon-sm hover:preset-tonal"
-          aria-label={fullscreen.active ? m.workspace_exit_fullscreen() : m.workspace_fullscreen()}
-          title={fullscreen.active ? m.workspace_exit_fullscreen() : m.workspace_fullscreen()}
+          aria-label={fullscreen.active ? m.app_exit_fullscreen() : m.app_fullscreen()}
+          title={fullscreen.active ? m.app_exit_fullscreen() : m.app_fullscreen()}
           onclick={toggleFullscreen}
         >
           {#if fullscreen.active}<Minimize2 class="size-4" aria-hidden="true" />{:else}<Maximize2 class="size-4" aria-hidden="true" />{/if}

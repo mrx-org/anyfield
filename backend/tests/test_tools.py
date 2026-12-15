@@ -126,6 +126,8 @@ async def test_fov_planner_is_an_app(client):
         "https://anyfield.test",
         "https://mcp.anyfield.net",
     ]
+    # Every app: no border from the host
+    assert all(r.meta["ui"]["prefersBorder"] is False for u, r in resources.items() if u.startswith("ui://"))
 
 
 async def test_patch_state(client, as_user):

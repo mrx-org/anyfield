@@ -190,7 +190,11 @@ bei einer Reco Hintergrund und Schädel ab.
 `open_*` zeigen in Clients mit MCP Apps das jeweilige Tool im Chat. Mit `session_key`
 arbeitet es auf der Session; ohne wählt der Nutzer lokal, jede Änderung geht als
 Kontext an das Modell (`updateModelContext`), „In den Chat“ schickt die Auswahl als
-Nachricht. `select_phantom` geht auch ohne Session (prüft nur die Wahl). Die Website
+Nachricht. Die Apps haben keinen eigenen Rahmen und bitten den Host um keinen
+(`_meta.ui.prefersBorder: false`); die Safe-Area-Ränder des Hosts (`safeAreaInsets`) werden
+zu Innenabstand. Jede App meldet `availableDisplayModes: inline, fullscreen` und zeigt
+oben rechts einen Vollbild-Knopf, wo der Host Vollbild anbietet (der Workspace in seiner
+Leiste). `select_phantom` geht auch ohne Session (prüft nur die Wahl). Die Website
 zeigt unter `/s/{key}` den Workspace der Session (siehe unten). `open_home` braucht
 ein Login und keine Session: Sprache, Farbschema, Hell/Dunkel und die Projekte des
 angemeldeten Nutzers, jede Session mit `web_url`. Dieselbe Ansicht hängt die Website
