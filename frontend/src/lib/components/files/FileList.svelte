@@ -140,6 +140,12 @@
     { value: "search", icon: Search, label: m.files_search },
   ];
   const segment = $derived(searchOpen ? "search" : root);
+  const HINTS: Record<Section | "search", () => string> = {
+    tmp: m.files_hint_tmp,
+    projects: m.files_hint_projects,
+    my_files: m.files_hint_my_files,
+    search: m.files_hint_search,
+  };
   const empty = $derived(!!files && !files.length && !folders.length);
   /** The search's filter (the dropdown next to its field); a folder shows all files. */
   let chosenMode = $state<FileMode>("all");
@@ -338,8 +344,6 @@
       {/if}
     </div>
   </div>
-  {#if !searchOpen && root === "tmp"}<p class="text-center text-xs text-muted">{m.files_hint_tmp()}</p>{/if}
-  {#if !searchOpen && root === "projects"}<p class="text-center text-xs text-muted">{m.files_hint_projects()}</p>{/if}
 
   {#if error}<p class="text-xs text-error-500">{error}</p>{/if}
 
@@ -421,6 +425,9 @@
   {:else if current?.refreshing}
     <p class="p-2 text-xs text-muted">{m.files_loading()}</p>
   {/if}
+
+  <!-- What the chosen section (or the search) is, at the bottom -->
+  <p class="mt-auto text-center text-xs text-muted">{HINTS[segment]()}</p>
 </div>
 
 {#snippet iconButton(label: string, onclick: () => void, Icon: typeof Pin)}
