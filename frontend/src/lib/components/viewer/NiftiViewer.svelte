@@ -5,7 +5,7 @@
   //   pick (state field `view`). The tissues are combined here, in a Web Worker, from
   //   the phantom's .zip (PhantomVolume). Loads the phantom only while it is shown.
   // - or a NIfTI (e.g. a reconstruction in the gateway's CAS, `/files/<hash>`).
-  // As a tool its title is a dropdown: the phantom and the NIfTIs opened (state field
+  // As a tool, next to the plane a dropdown: the phantom and the NIfTIs opened (state field
   // `niftis`, newest first). Picking one puts it in front; every viewer follows the
   // front, so a NIfTI opened elsewhere (a finished measurement, the AI) shows here.
   // Which one a viewer shows is per viewer, not in the state; it starts with `url`, else
@@ -150,34 +150,41 @@
   const phantomTitle = $derived(`${(phantom ?? DEFAULT_PHANTOM).name} (${phantomSource(phantom ?? DEFAULT_PHANTOM)})`);
 </script>
 
-<div class="flex h-full min-h-64 flex-col gap-1 text-sm text-text">
-  <div class="flex items-baseline gap-2">
-    {#if choosable && sel.state}
-      <select
-        class="select min-w-0 flex-1 text-xs font-medium"
-        aria-label={m.viewer_source()}
-        title={shownUrl ?? phantomTitle}
-        value={shownUrl ?? ""}
-        onchange={(e) => pick(e.currentTarget.value)}
-      >
-        <option value="">{m.viewer_source_phantom({ name })}{phantom ? "" : ` (${m.common_default()})`}</option>
-        {#if shownUrl && !niftis.some((n) => n.url === shownUrl)}
-          <option value={shownUrl}>{shownTitle ?? niftiName(shownUrl)}</option>
-        {/if}
-        {#each niftis as n (n.url)}<option value={n.url}>{label(n)}</option>{/each}
-      </select>
-    {:else if shownUrl}
-      <span class="truncate font-medium" title={shownUrl}>{shownTitle ?? niftiName(shownUrl)}</span>
-    {:else}
-      <span class="truncate font-medium" title={phantomTitle}>
-        {name}{#if !phantom}<span class="ml-1 text-xs font-normal text-muted">({m.common_default()})</span>{/if}
-      </span>
+{#snippet source()}
+  <select
+    class="select min-w-0 flex-1 text-xs font-medium"
+    aria-label={m.viewer_source()}
+    title={shownUrl ?? phantomTitle}
+    value={shownUrl ?? ""}
+    onchange={(e) => pick(e.currentTarget.value)}
+  >
+    <option value="">{m.viewer_source_phantom({ name })}{phantom ? "" : ` (${m.common_default()})`}</option>
+    {#if shownUrl && !niftis.some((n) => n.url === shownUrl)}
+      <option value={shownUrl}>{shownTitle ?? niftiName(shownUrl)}</option>
     {/if}
-    {#if loading}<span class="shrink-0 text-xs text-accent">{m.common_preparing()}</span>{/if}
-  </div>
+    {#each niftis as n (n.url)}<option value={n.url}>{label(n)}</option>{/each}
+  </select>
+  {#if loading}<span class="shrink-0 text-xs text-accent">{m.common_preparing()}</span>{/if}
+{/snippet}
+
+<div class="flex h-full min-h-64 flex-col gap-1 text-sm text-text">
+  {#if !(choosable && sel.state)}
+    <div class="flex items-baseline gap-2">
+      {#if shownUrl}
+        <span class="truncate font-medium" title={shownUrl}>{shownTitle ?? niftiName(shownUrl)}</span>
+      {:else}
+        <span class="truncate font-medium" title={phantomTitle}>
+          {name}{#if !phantom}<span class="ml-1 text-xs font-normal text-muted">({m.common_default()})</span>{/if}
+        </span>
+      {/if}
+      {#if loading}<span class="shrink-0 text-xs text-accent">{m.common_preparing()}</span>{/if}
+    </div>
+  {/if}
 
   {#if shownUrl}
-    <VolumeViewer volume={fileVolume} fill />
+    <VolumeViewer volume={fileVolume} fill>
+      {#snippet controls()}{#if choosable && sel.state}{@render source()}{/if}{/snippet}
+    </VolumeViewer>
   {:else if scanGrid}
     <PhantomViewer
       maps={maps.maps}
@@ -193,6 +200,7 @@
     <VolumeViewer volume={local.volume} fill>
       {#snippet controls()}
         <PropertySelect properties={local.properties} {property} onproperty={(property) => sel.patch({ view: { property } })} />
+        {#if choosable && sel.state}{@render source()}{/if}
       {/snippet}
     </VolumeViewer>
   {/if}
