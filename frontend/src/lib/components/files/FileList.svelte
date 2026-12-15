@@ -1,16 +1,19 @@
 <script lang="ts">
   // The user's files as a table: download, name, type, size, uploaded. Every column
-  // sorts (click its header), a search field filters by name and type, a dropdown next
-  // to it shows all files or only the bifti phantoms. Narrow, the table scrolls sideways.
+  // sorts (click its header). On top, centred, a segmented control picks the section
+  // (tmp, projects, my_files: a top folder each) or the search, next to it the update
+  // button; at the right a dropdown shows all files or only the bifti phantoms or
+  // sequences. Below, centred, the breadcrumb of the open folder, or with the search
+  // its field. Narrow, the table scrolls sideways.
   // Options (MCP tool open_file_list, or set by a parent): `mode` fixes the dropdown
   // (bifti: no type column), `download` the download buttons.
   // Clicking a name: `"name": <sha256>` to the chat (website: copied, with a notice);
   // with a session in bifti mode instead the file becomes the session's phantom, in
   // sequence mode its sequence (its button filled). `select` (phantom and sequence
   // browser) picks it also into a local selection.
-  // Folders: the top has tmp (uploads and tool results, gone a day after their last
-  // use), my_files (the user's own) and projects (anyfield's, one per project); a
-  // breadcrumb leads back. The search finds files in every folder. `manage` (default:
+  // Sections: tmp (uploads and tool results, gone a day after their last use), projects
+  // (anyfield's, one folder per project) and my_files (the user's own); a breadcrumb
+  // leads back. The search finds files in every folder. `manage` (default:
   // unless `select`) adds the actions each folder allows: tmp keep (into my_files) and
   // delete; my_files new folder, rename, move, delete; projects copy into my_files.
   // Bump `reload` to load the list again (e.g. after an upload). The list shows at
@@ -25,11 +28,15 @@
   import Download from "@lucide/svelte/icons/download";
   import Folder from "@lucide/svelte/icons/folder";
   import FolderInput from "@lucide/svelte/icons/folder-input";
+  import FileStack from "@lucide/svelte/icons/files";
+  import FolderOpen from "@lucide/svelte/icons/folder-open";
   import FolderPlus from "@lucide/svelte/icons/folder-plus";
-  import House from "@lucide/svelte/icons/house";
   import Pencil from "@lucide/svelte/icons/pencil";
   import Pin from "@lucide/svelte/icons/pin";
+  import RotateCwFadingClock from "@lucide/svelte/icons/rotate-cw-fading-clock";
+  import Search from "@lucide/svelte/icons/search";
   import Trash from "@lucide/svelte/icons/trash";
+  import { SegmentedControl } from "@skeletonlabs/skeleton-svelte";
   import { askConfirm, askText } from "../../dialog.svelte";
   import { toaster } from "../../toast";
   import {
@@ -41,10 +48,11 @@
     sortFiles,
     type FileEdit,
     type FileMode,
+    type Section,
     type SortKey,
   } from "../../files";
   import { isCas, phantomPatch } from "../../phantom";
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
   import { casSequence, isCasSequence, sequencePatch } from "../../sequence";
   import type { Resource } from "../../state/resource.svelte";
   import type { Selection } from "../../state/selection";
@@ -72,7 +80,7 @@
     select?: boolean;
     /** Show the actions of each folder (default: unless `select`). */
     manage?: boolean;
-    /** The folder to open first (default: the top). */
+    /** The folder to open first (default: tmp). */
     folder?: string;
   } = $props();
   const managing = $derived(manage ?? !select);
@@ -89,7 +97,10 @@
   let searchRes = $state<Resource<FolderListing> | null>(null);
   /** The open folder (set in an effect, as `searchRes`). */
   let folderRes = $state<Resource<FolderListing> | null>(null);
-  let folder = $state(untrack(() => startFolder));
+  let folder = $state(untrack(() => startFolder || "tmp"));
+  /** The search is chosen (in the segmented control) instead of a section. */
+  let searchOpen = $state(false);
+  let searchField = $state<HTMLInputElement | null>(null);
   let query = $state("");
   /** What the server searches for: the query once typing pauses. */
   let searched = $state("");
@@ -98,14 +109,14 @@
     const timer = setTimeout(() => (searched = q), q ? 300 : 0);
     return () => clearTimeout(timer);
   });
-  /** Searching: the files of every folder that match; else the open folder's. */
-  const searching = $derived(!!searched);
+  /** Searching: the files of every folder that match; else the open folder's. With
+   * the search chosen and nothing typed yet: nothing. */
+  const searching = $derived(searchOpen && !!searched);
   const listing = $derived(folderRes?.data ?? null);
-  const files = $derived(searching ? (searchRes?.data?.files ?? null) : (listing?.files ?? null));
-  const folders = $derived(
-    [...((searching ? searchRes?.data?.folders : listing?.folders) ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
-  );
-  const current = $derived(searching ? searchRes : folderRes);
+  const shownListing = $derived(searchOpen ? (searched ? (searchRes?.data ?? null) : null) : listing);
+  const files = $derived(shownListing?.files ?? null);
+  const folders = $derived([...(shownListing?.folders ?? [])].sort((a, b) => a.name.localeCompare(b.name)));
+  const current = $derived(searchOpen ? searchRes : folderRes);
   const error = $derived(current && !current.data ? current.error : null);
   /** Names of folders seen (a project's folder is named by its id). */
   let names = $state<Record<string, string>>({});
@@ -121,7 +132,14 @@
         })
       : [],
   );
-  const root = $derived(folderRoot(folder));
+  const root = $derived(folderRoot(folder) as Section);
+  const SEGMENTS: { value: Section | "search"; icon: typeof Search; label: () => string }[] = [
+    { value: "tmp", icon: RotateCwFadingClock, label: () => "tmp" },
+    { value: "projects", icon: FileStack, label: () => "projects" },
+    { value: "my_files", icon: FolderOpen, label: () => "my_files" },
+    { value: "search", icon: Search, label: m.files_search },
+  ];
+  const segment = $derived(searchOpen ? "search" : root);
   const empty = $derived(!!files && !files.length && !folders.length);
   let chosenMode = $state<FileMode>("all");
   const mode = $derived(fixedMode ?? chosenMode);
@@ -154,7 +172,7 @@
 
   // The lists of the mode (filtered by the server)
   $effect(() => {
-    searchRes = searched ? sel.client.userFiles("", mode, { query: searched }) : null;
+    searchRes = searchOpen && searched ? sel.client.userFiles("", mode, { query: searched }) : null;
   });
   $effect(() => {
     folderRes = sel.client.userFiles(folder, mode);
@@ -177,7 +195,16 @@
 
   function open(path: string) {
     folder = path;
+    searchOpen = false;
     query = searched = "";
+  }
+
+  /** A section (its top folder) or the search, from the segmented control. */
+  async function choose(value: string) {
+    if (value !== "search") return open(value);
+    searchOpen = true;
+    await tick();
+    searchField?.focus();
   }
 
   /** Runs an action of `edit_user_files`: the list shown changes at once, the lists load
@@ -185,7 +212,7 @@
   async function edit(action: FileAction, items: string[], to?: string, name?: string) {
     const change: FileEdit = { action, items, to, name };
     const shown = current;
-    const inSearch = searching;
+    const inSearch = searchOpen;
     const done = sel.client.editUserFiles(action, items, to, name);
     try {
       await (shown ? shown.optimistic((l) => applyEdit(l, change, inSearch), done) : done);
@@ -246,10 +273,27 @@
 <!-- min-w-0 down to the table-wrap: flex items are otherwise as wide as the table,
      and nothing scrolls -->
 <div class="flex min-h-0 min-w-0 flex-col gap-2 text-sm text-text">
-  <div class="flex items-center gap-2">
-    <input class="input min-w-0 flex-1 text-xs" type="search" placeholder={m.files_search()} bind:value={query} />
+  <!-- The section or the search, and the update button, centred; the mode at the right -->
+  <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+    <span></span>
+    <div class="flex items-center gap-2">
+      <SegmentedControl value={segment} onValueChange={(d) => d.value && choose(d.value)}>
+        <SegmentedControl.Control class="gap-1 p-1" aria-label={m.files_folders()}>
+          <SegmentedControl.Indicator />
+          {#each SEGMENTS as s (s.value)}
+            <SegmentedControl.Item value={s.value} class="btn-sm px-2" title={s.label()}>
+              <SegmentedControl.ItemText>
+                <s.icon class="size-4" aria-hidden="true" /><span class="sr-only">{s.label()}</span>
+              </SegmentedControl.ItemText>
+              <SegmentedControl.ItemHiddenInput />
+            </SegmentedControl.Item>
+          {/each}
+        </SegmentedControl.Control>
+      </SegmentedControl>
+      <RefreshButton resources={[current]} icon />
+    </div>
     <select
-      class="select w-auto shrink-0 text-xs"
+      class="select w-auto justify-self-end text-xs"
       aria-label={m.files_mode()}
       value={mode}
       disabled={!!fixedMode}
@@ -257,32 +301,48 @@
     >
       {#each FILE_MODES as mode (mode.key)}<option value={mode.key}>{mode.label()}</option>{/each}
     </select>
-    <RefreshButton resources={[current]} />
   </div>
 
-  {#if !searching}
-    <!-- Where the list is: the top, then each folder down to the open one -->
-    <nav class="flex min-w-0 flex-wrap items-center gap-0.5 text-xs" aria-label={m.files_folders()}>
-      <button type="button" class="btn btn-sm px-1 hover:preset-tonal" title={m.files_top()} aria-label={m.files_top()} onclick={() => open("")}>
-        <House class="size-4" aria-hidden="true" />
-      </button>
-      {#each crumbs as c (c.path)}
-        <ChevronRight class="size-3 text-muted" aria-hidden="true" />
-        <button type="button" class="btn btn-sm max-w-40 px-1 hover:preset-tonal" onclick={() => open(c.path)}><span class="truncate">{c.name}</span></button>
-      {/each}
-      {#if managing && root === "my_files"}
-        <button type="button" class="btn btn-sm ml-auto preset-tonal" onclick={makeFolder}>
-          <FolderPlus class="size-4" aria-hidden="true" />{m.files_new_folder()}
+  <!-- Where the list is (each folder from the section down to the open one), or the
+       search field; centred, a new folder at the right -->
+  <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+    <span></span>
+    {#if searchOpen}
+      <input
+        bind:this={searchField}
+        class="input w-72 max-w-full text-xs"
+        type="search"
+        placeholder={m.files_search()}
+        aria-label={m.files_search()}
+        bind:value={query}
+      />
+    {:else}
+      <nav class="flex min-w-0 flex-wrap items-center justify-center gap-0.5 text-xs" aria-label={m.files_folders()}>
+        {#each crumbs as c, i (c.path)}
+          {#if i > 0}<ChevronRight class="size-3 text-muted" aria-hidden="true" />{/if}
+          <button
+            type="button"
+            class="btn btn-sm max-w-40 px-1 hover:preset-tonal {c.path === folder ? 'font-semibold' : ''}"
+            aria-current={c.path === folder ? "location" : undefined}
+            onclick={() => open(c.path)}><span class="truncate">{c.name}</span></button
+          >
+        {/each}
+      </nav>
+    {/if}
+    <div class="justify-self-end">
+      {#if managing && !searchOpen && root === "my_files"}
+        <button type="button" class="btn-icon btn-icon-sm preset-tonal" aria-label={m.files_new_folder()} title={m.files_new_folder()} onclick={makeFolder}>
+          <FolderPlus class="size-4" aria-hidden="true" />
         </button>
       {/if}
-    </nav>
-    {#if root === "tmp"}<p class="text-xs text-muted">{m.files_hint_tmp()}</p>{/if}
-    {#if root === "projects"}<p class="text-xs text-muted">{m.files_hint_projects()}</p>{/if}
-  {/if}
+    </div>
+  </div>
+  {#if !searchOpen && root === "tmp"}<p class="text-center text-xs text-muted">{m.files_hint_tmp()}</p>{/if}
+  {#if !searchOpen && root === "projects"}<p class="text-center text-xs text-muted">{m.files_hint_projects()}</p>{/if}
 
   {#if error}<p class="text-xs text-error-500">{error}</p>{/if}
 
-  {#if empty && !searching && folder}
+  {#if empty && !searching && folder.includes("/")}
     <p class="p-2 text-xs text-muted">{m.files_folder_empty()}</p>
   {:else if empty && !searching}
     <p class="p-2 text-xs text-muted">{m.files_none()}</p>

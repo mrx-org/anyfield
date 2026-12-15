@@ -119,7 +119,6 @@
   "files_copy_name": "Name und Hash kopieren",
   "files_drop": "Dateien hierher ziehen oder klicken zum Auswählen",
   "files_folders": "Ordner",
-  "files_top": "Alle Ordner",
   "files_hint_tmp": "Uploads und Ergebnisse. Jede Datei verschwindet einen Tag nach der letzten Nutzung; Behalten verschiebt sie nach my_files.",
   "files_hint_projects": "Die Dateien deiner Projekte, von anyfield verwaltet. Kopiere eine nach my_files, um sie einzusortieren.",
   "files_folder_empty": "Dieser Ordner ist leer.",

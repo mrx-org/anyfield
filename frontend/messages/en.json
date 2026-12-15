@@ -119,7 +119,6 @@
   "files_copy_name": "Copy name and hash",
   "files_drop": "Drag files here or click to choose",
   "files_folders": "Folders",
-  "files_top": "All folders",
   "files_hint_tmp": "Uploads and results. Each goes a day after its last use; keep it to move it to my_files.",
   "files_hint_projects": "The files your projects use, kept by anyfield. Copy one to my_files to sort it.",
   "files_folder_empty": "This folder is empty.",

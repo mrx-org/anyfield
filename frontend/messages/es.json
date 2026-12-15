@@ -119,7 +119,6 @@
   "files_copy_name": "Copiar nombre y hash",
   "files_drop": "Arrastra archivos aquí o haz clic para elegirlos",
   "files_folders": "Carpetas",
-  "files_top": "Todas las carpetas",
   "files_hint_tmp": "Subidas y resultados. Cada uno desaparece un día después de su último uso; consérvalo para moverlo a my_files.",
   "files_hint_projects": "Los archivos que usan tus proyectos, gestionados por anyfield. Copia uno a my_files para ordenarlo.",
   "files_folder_empty": "Esta carpeta está vacía.",

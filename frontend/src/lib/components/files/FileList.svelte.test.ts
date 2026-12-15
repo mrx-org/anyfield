@@ -1,0 +1,98 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import { tick } from "svelte";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { m } from "../../../paraglide/messages.js";
+import type { AnyfieldClient } from "../../client/anyfield";
+import { dialogs } from "../../dialog.svelte";
+import { LocalSelection } from "../../state/local.svelte";
+import { DEFAULT_STATE } from "../../state/patch";
+import { DAY, Resource } from "../../state/resource.svelte";
+import type { FolderListing } from "../../types";
+import FileList from "./FileList.svelte";
+
+afterEach(cleanup);
+
+/** The server's folders (each answer a copy), and the calls of edit_user_files, each
+ * answered when the test says so. */
+function server(start: Record<string, FolderListing>) {
+  const folders = structuredClone(start);
+  const resources = new Map<string, Resource<FolderListing>>();
+  const edits: { args: unknown[]; finish: () => void }[] = [];
+  const userFiles = vi.fn((folder: string, _mode: string, search?: { query: string }) => {
+    const key = `${folder}|${search?.query ?? ""}`;
+    let r = resources.get(key);
+    if (!r) {
+      r = new Resource<FolderListing>(
+        async () => ({ value: structuredClone(folders[folder] ?? { folder, folders: [], files: [] }) }),
+        null,
+        key,
+        { maxAge: DAY, persist: false },
+      );
+      resources.set(key, r);
+    }
+    return r.ensure();
+  });
+  const editUserFiles = vi.fn(
+    (...args: unknown[]) =>
+      new Promise((resolve) => {
+        edits.push({ args, finish: () => resolve({}) });
+      }),
+  );
+  const client = { transport: {}, userFiles, editUserFiles } as unknown as AnyfieldClient;
+  return { client, folders, edits, userFiles, editUserFiles };
+}
+
+async function until(assert: () => void) {
+  let last: unknown;
+  for (let i = 0; i < 30; i++) {
+    try {
+      assert();
+      return;
+    } catch (e) {
+      last = e;
+      await new Promise((r) => setTimeout(r, 0));
+      await tick();
+    }
+  }
+  throw last;
+}
+
+const refresh = () => screen.getByRole("button", { name: new RegExp(`^(${m.cache_refresh()}|${m.cache_updating()})$`) });
+
+describe("FileList", () => {
+  it("opens a section from the segmented control, the search in the row below", async () => {
+    const s = server({});
+    render(FileList, { sel: new LocalSelection(s.client, structuredClone(DEFAULT_STATE)) });
+    await until(() => expect(s.userFiles).toHaveBeenCalledWith("tmp", "all"));
+    const crumbs = () => screen.queryByRole("navigation", { name: m.files_folders() });
+    expect(crumbs()?.textContent).toContain("tmp");
+
+    await fireEvent.click(screen.getByRole("radio", { name: "my_files" }));
+    await until(() => expect(s.userFiles).toHaveBeenCalledWith("my_files", "all"));
+    expect(crumbs()?.textContent).toContain("my_files");
+
+    await fireEvent.click(screen.getByRole("radio", { name: m.files_search() }));
+    await until(() => expect(screen.getByRole("searchbox", { name: m.files_search() })).toBeTruthy());
+    expect(crumbs()).toBeNull();
+  });
+
+  it("shows a new folder at once and turns the update button until the list is in", async () => {
+    const s = server({ my_files: { folder: "my_files", folders: [], files: [] } });
+    render(FileList, { sel: new LocalSelection(s.client, structuredClone(DEFAULT_STATE)), folder: "my_files" });
+    await until(() => expect(screen.getByRole("button", { name: m.files_new_folder() })).toBeTruthy());
+
+    await fireEvent.click(screen.getByRole("button", { name: m.files_new_folder() }));
+    await until(() => expect(dialogs.current).not.toBeNull());
+    dialogs.current!.resolve("scans");
+    await until(() => expect(screen.getByRole("button", { name: "scans" })).toBeTruthy());
+    expect(refresh().getAttribute("aria-busy")).toBe("true");
+    expect(s.editUserFiles).toHaveBeenCalledWith("make_folder", ["my_files/scans"], undefined, undefined);
+
+    // The server has it: the list loads again, the button stops
+    s.folders.my_files.folders.push({ path: "my_files/scans", name: "scans" });
+    s.edits[0].finish();
+    await until(() => expect(refresh().getAttribute("aria-busy")).toBe("false"));
+    expect(screen.getByRole("button", { name: "scans" })).toBeTruthy();
+  });
+});
