@@ -21,9 +21,9 @@
   import Download from "@lucide/svelte/icons/download";
   import Eye from "@lucide/svelte/icons/eye";
   import Image from "@lucide/svelte/icons/image";
-  import Import from "@lucide/svelte/icons/import";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Play from "@lucide/svelte/icons/play";
+  import Redo2 from "@lucide/svelte/icons/redo-2";
   import Settings from "@lucide/svelte/icons/settings";
   import Square from "@lucide/svelte/icons/square";
   import { Menu, Portal } from "@skeletonlabs/skeleton-svelte";
@@ -367,7 +367,7 @@
               title={canApply(x) ? m.scanner_apply_protocol_title() : m.scanner_no_protocol()}
               onclick={() => apply(x)}
             >
-              <Import class="size-4" aria-hidden="true" />
+              <Redo2 class="size-4" aria-hidden="true" />
               {m.scanner_apply_protocol()}
             </button>
             <span title={m.scanner_coming_later()}>

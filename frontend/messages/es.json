@@ -317,7 +317,7 @@
   "scanner_status_failed": "fallida",
   "scanner_cancel": "Cancelar medición",
   "scanner_cancel_failed": "No cancelada",
-  "scanner_apply_protocol": "Adoptar protocolo",
+  "scanner_apply_protocol": "Reproducir",
   "scanner_apply_protocol_title": "Secuencia, parámetros, fantoma, tejidos, FOV, matriz y configuración tal como se midieron, como un cambio nuevo",
   "scanner_no_protocol": "No se conoce el estado medido",
   "scanner_protocol_applied": "Protocolo adoptado",

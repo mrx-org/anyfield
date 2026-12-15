@@ -317,7 +317,7 @@
   "scanner_status_failed": "fehlgeschlagen",
   "scanner_cancel": "Messung abbrechen",
   "scanner_cancel_failed": "Nicht abgebrochen",
-  "scanner_apply_protocol": "Protokoll übernehmen",
+  "scanner_apply_protocol": "Reproduzieren",
   "scanner_apply_protocol_title": "Sequenz, Parameter, Phantom, Gewebe, FOV, Matrix und Konfiguration wie gemessen, als neue Änderung",
   "scanner_no_protocol": "Der gemessene Zustand ist nicht bekannt",
   "scanner_protocol_applied": "Protokoll übernommen",

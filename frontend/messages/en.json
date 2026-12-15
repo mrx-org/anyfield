@@ -317,7 +317,7 @@
   "scanner_status_failed": "failed",
   "scanner_cancel": "Cancel measurement",
   "scanner_cancel_failed": "Not cancelled",
-  "scanner_apply_protocol": "Take over protocol",
+  "scanner_apply_protocol": "Reproduce",
   "scanner_apply_protocol_title": "Sequence, parameters, phantom, tissues, FOV, matrix and configuration as measured, as a new change",
   "scanner_no_protocol": "The measured state is not known",
   "scanner_protocol_applied": "Protocol taken over",
