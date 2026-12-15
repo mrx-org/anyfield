@@ -92,4 +92,29 @@ describe("LocalCache", () => {
     expect(new LocalCache(storage).get("u:files")).toBeNull();
     expect(new LocalCache(storage).get("catalog")).toEqual({ t: 1, v: [2] });
   });
+
+  it("shows an edit at once, turns until the server's list is in, then shows that", async () => {
+    const { load, calls } = loader([{ value: [1] }, { value: [1, 3] }]);
+    const r = new Resource(load, null, "k", { maxAge: DAY, persist: false });
+    expect(await r.value()).toEqual([1]);
+    let finish!: () => void;
+    const edit = new Promise<void>((resolve) => (finish = resolve));
+    const done = r.optimistic((d) => [...d, 2], edit);
+    expect(r.data).toEqual([1, 2]);
+    expect(r.refreshing).toBe(true);
+    finish();
+    await done;
+    expect(r.data).toEqual([1, 3]);
+    expect(r.refreshing).toBe(false);
+    expect(calls).toEqual([false, true]);
+  });
+
+  it("loads again after a failed edit and passes its error on", async () => {
+    const { load } = loader([{ value: [1] }, { value: [1] }]);
+    const r = new Resource(load, null, "k", { maxAge: DAY, persist: false });
+    await r.value();
+    await expect(r.optimistic((d) => [...d, 2], Promise.reject(new Error("refused")))).rejects.toThrow("refused");
+    expect(r.data).toEqual([1]);
+    expect(r.refreshing).toBe(false);
+  });
 });

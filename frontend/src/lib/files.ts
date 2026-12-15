@@ -1,6 +1,6 @@
 import { m } from "../paraglide/messages.js";
 import { compareText, formatDateTime, formatNumber } from "./i18n.svelte";
-import type { UserFile } from "./types";
+import type { FileAction, FolderListing, UserFile } from "./types";
 
 /** What clicking a file's name hands over: its name and its hash, for the chat. */
 export const fileLine = (name: string, sha256: string) => `"${name}": ${sha256}`;
@@ -53,3 +53,49 @@ export const FILE_MODES: { key: FileMode; label: () => string }[] = [
 
 /** The top folder a path is in: `tmp`, `my_files` or `projects` (`""`: the top itself). */
 export const folderRoot = (path: string): string => path.split("/")[0] ?? "";
+
+/** The sections of the user's files, each a top folder. */
+export const SECTIONS = ["tmp", "projects", "my_files"] as const;
+export type Section = (typeof SECTIONS)[number];
+
+/** What `edit_user_files` is asked to do. */
+export interface FileEdit {
+  action: FileAction;
+  items: string[];
+  to?: string;
+  name?: string;
+}
+
+const parentOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf("/")));
+
+/** A listing as it will be after `edit`, shown until the server's comes (a guess: what
+ * it cannot know, e.g. a copy's new entry, comes with the server's). `search`: a
+ * search's listing (files of many folders), where a moved file stays. */
+export function applyEdit(listing: FolderListing, edit: FileEdit, search = false): FolderListing {
+  const hit = new Set(edit.items);
+  const { folders, files } = listing;
+  switch (edit.action) {
+    case "delete":
+      return { ...listing, folders: folders.filter((d) => !hit.has(d.path)), files: files.filter((f) => !f.path || !hit.has(f.path)) };
+    case "move":
+      if (search || edit.to === listing.folder) return listing;
+      return { ...listing, folders: folders.filter((d) => !hit.has(d.path)), files: files.filter((f) => !f.path || !hit.has(f.path)) };
+    case "rename": {
+      const name = edit.name;
+      if (!name) return listing;
+      return {
+        ...listing,
+        folders: folders.map((d) => (hit.has(d.path) ? { path: `${parentOf(d.path)}/${name}`, name } : d)),
+        files: files.map((f) => (f.path && hit.has(f.path) ? { ...f, name } : f)),
+      };
+    }
+    case "make_folder": {
+      const added = edit.items
+        .filter((p) => parentOf(p) === listing.folder && !folders.some((d) => d.path === p))
+        .map((path) => ({ path, name: path.slice(path.lastIndexOf("/") + 1) }));
+      return added.length && !search ? { ...listing, folders: [...folders, ...added] } : listing;
+    }
+    default:
+      return listing;
+  }
+}

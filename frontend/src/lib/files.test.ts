@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { fileLine, folderRoot, formatSize, formatTime, sortFiles } from "./files";
+import { applyEdit, fileLine, folderRoot, formatSize, formatTime, sortFiles } from "./files";
 import { useLocale } from "./i18n.svelte";
-import type { UserFile } from "./types";
+import type { FolderListing, UserFile } from "./types";
 
 const f = (name: string, size: number | null, uploaded_at: string | null, type: string | null = null): UserFile => ({
   sha256: name,
@@ -50,5 +50,38 @@ describe("folderRoot", () => {
     expect(folderRoot("my_files/phantoms/brain")).toBe("my_files");
     expect(folderRoot("projects/p1")).toBe("projects");
     expect(folderRoot("")).toBe("");
+  });
+});
+
+describe("applyEdit", () => {
+  const file = (sha: string, folder: string): UserFile => ({ ...f(sha, 1, null), folder, path: `${folder}/${sha}` });
+  const listing: FolderListing = {
+    folder: "my_files",
+    folders: [{ path: "my_files/a", name: "a" }],
+    files: [file("x", "my_files"), file("y", "my_files")],
+  };
+
+  it("shows a new folder, a rename and a delete at once", () => {
+    expect(applyEdit(listing, { action: "make_folder", items: ["my_files/b"] }).folders.map((d) => d.path)).toEqual([
+      "my_files/a",
+      "my_files/b",
+    ]);
+    // Not in this folder: nothing to show
+    expect(applyEdit(listing, { action: "make_folder", items: ["my_files/a/c"] })).toBe(listing);
+    const renamed = applyEdit(listing, { action: "rename", items: ["my_files/a", "my_files/x"], name: "z" });
+    expect(renamed.folders).toEqual([{ path: "my_files/z", name: "z" }]);
+    expect(renamed.files.map((x) => x.name)).toEqual(["z", "y"]);
+    expect(applyEdit(listing, { action: "delete", items: ["my_files/a", "my_files/y"] })).toEqual({
+      ...listing,
+      folders: [],
+      files: [listing.files[0]],
+    });
+  });
+
+  it("takes a moved file out of its folder, not out of a search", () => {
+    const moved = { action: "move" as const, items: ["my_files/x"], to: "my_files/a" };
+    expect(applyEdit(listing, moved).files.map((x) => x.name)).toEqual(["y"]);
+    expect(applyEdit(listing, moved, true)).toBe(listing);
+    expect(applyEdit(listing, { action: "copy", items: ["my_files/x"], to: "my_files/a" })).toBe(listing);
   });
 });

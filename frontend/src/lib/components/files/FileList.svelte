@@ -14,7 +14,9 @@
   // unless `select`) adds the actions each folder allows: tmp keep (into my_files) and
   // delete; my_files new folder, rename, move, delete; projects copy into my_files.
   // Bump `reload` to load the list again (e.g. after an upload). The list shows at
-  // once from the browser's cache; the update button loads it again.
+  // once from the browser's cache; the update button loads it again. An action shows
+  // at once (applyEdit on the list shown), runs, then the list loads again in the
+  // background (the update button turns until it is in).
   import { m } from "../../../paraglide/messages.js";
   import ArrowDown from "@lucide/svelte/icons/arrow-down";
   import ArrowUp from "@lucide/svelte/icons/arrow-up";
@@ -30,7 +32,17 @@
   import Trash from "@lucide/svelte/icons/trash";
   import { askConfirm, askText } from "../../dialog.svelte";
   import { toaster } from "../../toast";
-  import { FILE_MODES, folderRoot, formatSize, formatTime, sortFiles, type FileMode, type SortKey } from "../../files";
+  import {
+    applyEdit,
+    FILE_MODES,
+    folderRoot,
+    formatSize,
+    formatTime,
+    sortFiles,
+    type FileEdit,
+    type FileMode,
+    type SortKey,
+  } from "../../files";
   import { isCas, phantomPatch } from "../../phantom";
   import { untrack } from "svelte";
   import { casSequence, isCasSequence, sequencePatch } from "../../sequence";
@@ -168,14 +180,19 @@
     query = searched = "";
   }
 
-  /** Runs an action of `edit_user_files`, then loads the lists again; errors as a notice. */
+  /** Runs an action of `edit_user_files`: the list shown changes at once, the lists load
+   * again once it is done (the server has the last word); errors as a notice. */
   async function edit(action: FileAction, items: string[], to?: string, name?: string) {
+    const change: FileEdit = { action, items, to, name };
+    const shown = current;
+    const inSearch = searching;
+    const done = sel.client.editUserFiles(action, items, to, name);
     try {
-      await sel.client.editUserFiles(action, items, to, name);
+      await (shown ? shown.optimistic((l) => applyEdit(l, change, inSearch), done) : done);
     } catch (e) {
       toaster.error({ title: m.files_edit_failed(), description: e instanceof Error ? e.message : String(e) });
     } finally {
-      reloadAll();
+      for (const r of [searchRes, folderRes]) if (r && r !== shown) void r.refresh(true);
     }
   }
 

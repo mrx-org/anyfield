@@ -4,6 +4,8 @@
 // `maxAge`, or when asked (`refresh`, the update button). The server may answer with
 // its last known answer while the gateway starts (`stale`): then this asks again,
 // past every cache, and `refreshing` stays on until the fresh one is in.
+// An edit shows at once (`optimistic`): the change is applied to what is shown, the
+// edit runs, then it loads again; `refreshing` is on all the while.
 import type { CacheStore } from "../client/cache";
 
 export interface Loaded<T> {
@@ -40,7 +42,12 @@ export class Resource<T> implements Refreshable {
   data = $state<T | undefined>(undefined);
   /** When `data` was fetched (ms since the epoch). */
   fetchedAt = $state<number | null>(null);
-  refreshing = $state(false);
+  /** Loading, or an edit under way (`optimistic`). */
+  get refreshing(): boolean {
+    return this.loading || this.edits > 0;
+  }
+  private loading = $state(false);
+  private edits = $state(0);
   /** The last load failed (`data`, if any, is older). */
   error = $state<string | null>(null);
 
@@ -77,7 +84,7 @@ export class Resource<T> implements Refreshable {
     if (this.running && (this.runningForced || !force)) return this.running;
     const before = this.running ?? Promise.resolve();
     this.runningForced = force;
-    this.refreshing = true;
+    this.loading = true;
     const run: Promise<void> = before
       .then(() => this.run(force))
       .finally(() => {
@@ -85,7 +92,7 @@ export class Resource<T> implements Refreshable {
         if (this.running === run) {
           this.running = null;
           this.runningForced = false;
-          this.refreshing = false;
+          this.loading = false;
         }
       });
     this.running = run;
@@ -98,6 +105,21 @@ export class Resource<T> implements Refreshable {
     if (this.data !== undefined) return Promise.resolve(this.data);
     if (!this.running && this.error) void this.refresh(false);
     return new Promise((resolve, reject) => this.waiting.push({ resolve, reject }));
+  }
+
+  /** Show `change` of what is shown at once, wait for `edit` (the server doing it),
+   * then load again past every cache: the server has the last word, also when the
+   * edit fails (its error comes out here). */
+  async optimistic(change: (data: T) => T, edit: Promise<unknown>): Promise<void> {
+    if (this.data !== undefined) this.data = change(this.data);
+    this.edits++;
+    try {
+      await edit;
+    } finally {
+      // A load under way may have started before the edit: one more after it
+      await this.running;
+      await this.refresh(true).finally(() => this.edits--);
+    }
   }
 
   /** Forget it (e.g. the sources changed): the next `ensure` loads anew. */
