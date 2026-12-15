@@ -4,23 +4,13 @@
   // A notice bottom right (Toaster) says it worked, or why not.
   import { m } from "../../../paraglide/messages.js";
   import type { AnyfieldClient } from "../../client/anyfield";
-  import { fileLine } from "../../files";
-  import { toaster } from "../../toast";
+  import { handFile } from "../../files";
 
   let { client, name, sha256 }: { client: AnyfieldClient; name: string; sha256: string } = $props();
 
   const chat = $derived(!!client.transport.sendToChat);
 
-  async function hand() {
-    const line = fileLine(name, sha256);
-    try {
-      if (client.transport.sendToChat) await client.transport.sendToChat(line);
-      else await navigator.clipboard.writeText(line);
-      toaster.success({ title: chat ? m.files_sent_to_chat() : m.common_copied(), description: line });
-    } catch (e) {
-      toaster.error({ title: chat ? m.files_not_sent() : m.common_not_copied(), description: e instanceof Error ? e.message : String(e) });
-    }
-  }
+  const hand = () => handFile(client, name, sha256);
 </script>
 
 <button

@@ -107,4 +107,36 @@ describe("FileList", () => {
     await until(() => expect(refresh().getAttribute("aria-busy")).toBe("false"));
     expect(screen.getByRole("button", { name: "scans" })).toBeTruthy();
   });
+
+  it("offers a row's actions in its context menu, as far as its folder allows", async () => {
+    const sha = "b".repeat(64);
+    const file = (folder: string) => ({ sha256: sha, name: "brain.zip", type: "bifti", size: 1, uploaded_at: null, url: "u", folder, path: `${folder}/${sha}` });
+    const s = server({
+      tmp: { folder: "tmp", folders: [], files: [file("tmp")] },
+      my_files: { folder: "my_files", folders: [{ path: "my_files/a", name: "a" }], files: [file("my_files")] },
+    });
+    render(FileList, { sel: new LocalSelection(s.client, structuredClone(DEFAULT_STATE)) });
+    await until(() => expect(screen.getByRole("button", { name: "brain.zip" })).toBeTruthy());
+    // No action buttons in the table itself
+    expect(screen.queryByRole("button", { name: m.files_delete() })).toBeNull();
+
+    const menu = async (name: string) => {
+      await fireEvent.contextMenu(screen.getByRole("button", { name }));
+      await until(() => expect(screen.getAllByRole("menuitem").length).toBeGreaterThan(0));
+      return screen.getAllByRole("menuitem").map((e) => e.textContent?.trim());
+    };
+    expect(await menu("brain.zip")).toEqual([m.files_select(), m.files_copy_hash(), m.files_delete(), m.files_download(), m.files_keep()]);
+
+    await fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    await fireEvent.click(screen.getByRole("radio", { name: "my_files" }));
+    await until(() => expect(screen.getByRole("button", { name: "a" })).toBeTruthy());
+    expect(await menu("brain.zip")).toEqual([
+      m.files_select(),
+      m.files_copy_hash(),
+      m.files_delete(),
+      m.files_download(),
+      m.files_rename(),
+      m.files_move(),
+    ]);
+  });
 });

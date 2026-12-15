@@ -6,7 +6,8 @@
   // field and a dropdown: all files, only the bifti phantoms or only the sequences
   // (the search's filter; a folder shows all). Narrow, the table scrolls sideways.
   // Options (MCP tool open_file_list, or set by a parent): `mode` fixes the filter,
-  // for the folders too, and there is no dropdown (bifti: no type column), `download` the download buttons.
+  // for the folders too, and there is no dropdown (bifti: no type column), `download`
+  // offers the download.
   // Clicking a name: `"name": <sha256>` to the chat (website: copied, with a notice);
   // with a session in bifti mode instead the file becomes the session's phantom, in
   // sequence mode its sequence (its button filled). `select` (phantom and sequence
@@ -16,6 +17,10 @@
   // leads back. The search finds files in every folder. `manage` (default:
   // unless `select`) adds the actions each folder allows: tmp keep (into my_files) and
   // delete; my_files new folder, rename, move, delete; projects copy into my_files.
+  // A row's actions are in its context menu (right click, or the context menu key on
+  // its name): select (what a click on the name does), copy hash, delete, download,
+  // rename, move, keep, copy to my_files, as far as the folder allows; none in the
+  // table itself.
   // Bump `reload` to load the list again (e.g. after an upload). The list shows at
   // once from the browser's cache; the update button loads it again. An action shows
   // at once (applyEdit on the list shown), runs, then the list loads again in the
@@ -25,6 +30,8 @@
   import ArrowUp from "@lucide/svelte/icons/arrow-up";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Copy from "@lucide/svelte/icons/copy";
+  import Hash from "@lucide/svelte/icons/hash";
+  import MousePointerClick from "@lucide/svelte/icons/mouse-pointer-click";
   import Download from "@lucide/svelte/icons/download";
   import Folder from "@lucide/svelte/icons/folder";
   import FolderInput from "@lucide/svelte/icons/folder-input";
@@ -36,15 +43,17 @@
   import RotateCwFadingClock from "@lucide/svelte/icons/rotate-cw-fading-clock";
   import Search from "@lucide/svelte/icons/search";
   import Trash from "@lucide/svelte/icons/trash";
-  import { SegmentedControl } from "@skeletonlabs/skeleton-svelte";
+  import { Menu, Portal, SegmentedControl } from "@skeletonlabs/skeleton-svelte";
   import { askConfirm, askText } from "../../dialog.svelte";
   import { toaster } from "../../toast";
   import {
     applyEdit,
+    copyHash,
     FILE_MODES,
     folderRoot,
     formatSize,
     formatTime,
+    handFile,
     sortFiles,
     type FileEdit,
     type FileMode,
@@ -53,6 +62,7 @@
   } from "../../files";
   import { isCas, phantomPatch } from "../../phantom";
   import { tick, untrack } from "svelte";
+  import type { HTMLAttributes } from "svelte/elements";
   import { casSequence, isCasSequence, sequencePatch } from "../../sequence";
   import type { Resource } from "../../state/resource.svelte";
   import type { Selection } from "../../state/selection";
@@ -73,12 +83,12 @@
     reload?: number;
     /** Fixed: folders and search show only these, no dropdown (bifti: no type column). */
     mode?: FileMode | null;
-    /** Show the download buttons. */
+    /** Offer the download (context menu). */
     download?: boolean;
     /** A click in bifti or sequence mode picks the phantom or sequence, also without a
      * session (default: with one). */
     select?: boolean;
-    /** Show the actions of each folder (default: unless `select`). */
+    /** Offer the actions of each folder (default: unless `select`). */
     manage?: boolean;
     /** The folder to open first (default: tmp). */
     folder?: string;
@@ -267,7 +277,15 @@
     }
   }
 
+  /** In a chat through the host (the sandbox blocks downloads), else as a link. */
   async function download(f: UserFile) {
+    if (!chat) {
+      const a = document.createElement("a");
+      a.href = f.url;
+      a.download = f.name;
+      a.click();
+      return;
+    }
     try {
       await sel.client.transport.openLink?.(f.url);
     } catch (e) {
@@ -275,6 +293,67 @@
     }
   }
 
+
+  // --- The context menu of a row --------------------------------------------------
+
+  type Entry = { value: string; label: string; icon: typeof Trash; run: () => void; danger?: boolean };
+  /** The row right-clicked: its actions. */
+  let entries = $state<Entry[]>([]);
+
+  function fileEntries(f: UserFile): Entry[] {
+    const where = folderRoot(f.folder ?? "");
+    const can = (ok: boolean, e: Entry) => (ok ? [e] : []);
+    return [
+      {
+        value: "select",
+        label: m.files_select(),
+        icon: MousePointerClick,
+        run: () => (click !== "chat" ? pick(f) : void handFile(sel.client, f.name, f.sha256)),
+      },
+      { value: "hash", label: m.files_copy_hash(), icon: Hash, run: () => void copyHash(f.sha256) },
+      ...can(managing && !!f.path && (where === "tmp" || where === "my_files"), {
+        value: "delete",
+        label: m.files_delete(),
+        icon: Trash,
+        run: () => void remove(f.path!, f.name),
+        danger: true,
+      }),
+      ...can(showDownload, { value: "download", label: m.files_download(), icon: Download, run: () => void download(f) }),
+      ...can(managing && !!f.path && where === "my_files", {
+        value: "rename",
+        label: m.files_rename(),
+        icon: Pencil,
+        run: () => void rename(f.path!, f.name),
+      }),
+      ...can(managing && !!f.path && where === "my_files", { value: "move", label: m.files_move(), icon: FolderInput, run: () => void move(f) }),
+      ...can(managing && !!f.path && where === "tmp", { value: "keep", label: m.files_keep(), icon: Pin, run: () => void keep(f) }),
+      ...can(managing && !!f.path && where === "projects", {
+        value: "copy",
+        label: m.files_copy_to_my_files(),
+        icon: Copy,
+        run: () => void copy(f),
+      }),
+    ];
+  }
+
+  function folderEntries(d: UserFolder): Entry[] {
+    if (!managing || folderRoot(d.path) !== "my_files" || d.path === "my_files") return [];
+    return [
+      { value: "delete", label: m.files_delete(), icon: Trash, run: () => void remove(d.path, d.name), danger: true },
+      { value: "rename", label: m.files_rename(), icon: Pencil, run: () => void rename(d.path, d.name) },
+    ];
+  }
+
+  /** Before the menu opens (capture): the row's actions; outside a row, or a row with
+   * none, the browser's own menu instead. */
+  function onContext(e: MouseEvent) {
+    const row = (e.target as Element | null)?.closest<HTMLElement>("tr[data-row]");
+    const key = row?.dataset.row;
+    const f = key ? shown.find((x) => (x.path ?? x.sha256) === key) : undefined;
+    const d = key && !f ? folders.find((x) => x.path === key) : undefined;
+    entries = f ? fileEntries(f) : d ? folderEntries(d) : [];
+    if (!entries.length) e.stopPropagation();
+  }
 </script>
 
 <!-- min-w-0 down to the table-wrap: flex items are otherwise as wide as the table,
@@ -355,11 +434,14 @@
     <!-- Skeleton's table; table-wrap scrolls it, sideways when it is too wide and down
          past a fixed height (rem, not vh: an MCP App's iframe grows with its content,
          so vh would grow with it and the list would get endless again) -->
-    <div class="table-wrap max-h-[28rem] min-h-0 min-w-0">
+    <Menu onSelect={(e) => entries.find((x) => x.value === e.value)?.run()}>
+    <Menu.ContextTrigger>
+      {#snippet element(attributes)}
+    <!-- Skeleton types the trigger's attributes for its default <button> -->
+    <div {...attributes as HTMLAttributes<HTMLDivElement>} class="table-wrap max-h-[28rem] min-h-0 min-w-0" oncontextmenucapture={onContext}>
       <table class="table text-xs">
         <thead>
           <tr>
-            {#if showDownload}<th class="sticky top-0 z-10 w-0 bg-bg px-2 py-1 text-left"><span class="sr-only">{m.files_download()}</span></th>{/if}
             {#each columns as c (c.key)}
               <th class="sticky top-0 z-10 bg-bg px-2 py-1 text-left whitespace-nowrap">
                 <button type="button" class="inline-flex items-center gap-0.5 hover:text-text" onclick={() => sortBy(c.key)}>
@@ -370,7 +452,6 @@
                 </button>
               </th>
             {/each}
-            {#if managing}<th class="sticky top-0 z-10 w-0 bg-bg px-2 py-1"><span class="sr-only">{m.files_actions()}</span></th>{/if}
           </tr>
         </thead>
         <tbody>
@@ -378,20 +459,7 @@
             {@render folderRow(d)}
           {/each}
           {#each shown as f (f.path ?? f.sha256)}
-            <tr>
-              {#if showDownload}
-                            <td class="px-2 py-1">
-                  {#if chat}
-                    <button type="button" class="btn-icon btn-icon-sm hover:preset-tonal" aria-label={m.files_download_name({ name: f.name })} title={m.files_download()} onclick={() => download(f)}>
-                      <Download class="size-4" aria-hidden="true" />
-                    </button>
-                  {:else}
-                    <a class="btn-icon btn-icon-sm hover:preset-tonal" href={f.url} download={f.name} aria-label={m.files_download_name({ name: f.name })} title={m.files_download()}>
-                      <Download class="size-4" aria-hidden="true" />
-                    </a>
-                  {/if}
-                </td>
-              {/if}
+            <tr data-row={f.path ?? f.sha256}>
               <td class="max-w-64 px-2 py-1">
                 {#if click !== "chat"}
                   <button
@@ -411,12 +479,26 @@
                 {formatTime(f.uploaded_at)}
                 {#if f.expires}<span class="block text-muted" title={m.files_expires_hint()}>{m.files_expires({ time: formatTime(f.expires) })}</span>{/if}
               </td>
-              {#if managing}<td class="px-2 py-1 whitespace-nowrap">{@render fileActions(f)}</td>{/if}
             </tr>
           {/each}
         </tbody>
       </table>
     </div>
+      {/snippet}
+    </Menu.ContextTrigger>
+    <Portal>
+      <Menu.Positioner>
+        <Menu.Content>
+          {#each entries as e (e.value)}
+            <Menu.Item value={e.value} class="justify-start gap-2 {e.danger ? 'text-error-500' : ''}">
+              <e.icon class="size-4 shrink-0" aria-hidden="true" />
+              <Menu.ItemText class="text-xs">{e.label}</Menu.ItemText>
+            </Menu.Item>
+          {/each}
+        </Menu.Content>
+      </Menu.Positioner>
+    </Portal>
+    </Menu>
     {#if !shown.length && !folders.length}
       <p class="p-2 text-xs text-muted">
         {searched ? m.files_no_match() : mode === "bifti" ? m.files_no_biftis() : m.files_no_sequences()}
@@ -430,41 +512,12 @@
   <p class="mt-auto text-center text-xs text-muted">{HINTS[segment]()}</p>
 </div>
 
-{#snippet iconButton(label: string, onclick: () => void, Icon: typeof Pin)}
-  <button type="button" class="btn-icon btn-icon-sm hover:preset-tonal" aria-label={label} title={label} {onclick}>
-    <Icon class="size-4" aria-hidden="true" />
-  </button>
-{/snippet}
-
-{#snippet fileActions(f: UserFile)}
-  {@const where = folderRoot(f.folder ?? "")}
-  {#if where === "tmp"}
-    {@render iconButton(m.files_keep(), () => keep(f), Pin)}
-    {@render iconButton(m.files_delete(), () => remove(f.path!, f.name), Trash)}
-  {:else if where === "my_files"}
-    {@render iconButton(m.files_rename(), () => rename(f.path!, f.name), Pencil)}
-    {@render iconButton(m.files_move(), () => move(f), FolderInput)}
-    {@render iconButton(m.files_delete(), () => remove(f.path!, f.name), Trash)}
-  {:else if where === "projects"}
-    {@render iconButton(m.files_copy_to_my_files(), () => copy(f), Copy)}
-  {/if}
-{/snippet}
-
 {#snippet folderRow(d: UserFolder)}
-  <tr>
-    {#if showDownload}<td></td>{/if}
+  <tr data-row={d.path}>
     <td class="max-w-64 px-2 py-1" colspan={columns.length}>
       <button type="button" class="btn btn-sm max-w-full justify-start hover:preset-tonal" onclick={() => open(d.path)}>
         <Folder class="size-4 shrink-0" aria-hidden="true" /><span class="truncate">{rootLabel(d.path) ?? d.name}</span>
       </button>
     </td>
-    {#if managing}
-      <td class="px-2 py-1 whitespace-nowrap">
-        {#if folderRoot(d.path) === "my_files" && d.path !== "my_files"}
-          {@render iconButton(m.files_rename(), () => rename(d.path, d.name), Pencil)}
-          {@render iconButton(m.files_delete(), () => remove(d.path, d.name), Trash)}
-        {/if}
-      </td>
-    {/if}
   </tr>
 {/snippet}
