@@ -148,6 +148,13 @@ html.mcp-app.chat-theme {
   --z-sash: 20;
   --z-popup: 50;
 }
+/* Menus are clicked, not read: the pointer everywhere on them (not the text cursor
+   over an entry's text), and their texts are not selected by a drag */
+[data-scope="menu"]:is([data-part="trigger"], [data-part="item"], [data-part="trigger-item"]) {
+  cursor: pointer;
+  user-select: none;
+}
+
 [data-scope="menu"][data-part="positioner"],
 [data-scope="popover"][data-part="positioner"],
 [data-scope="tooltip"][data-part="positioner"],
