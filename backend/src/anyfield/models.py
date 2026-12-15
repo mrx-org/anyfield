@@ -328,14 +328,16 @@ MAX_RECENT_NIFTIS = 20
 
 
 class RecentNifti(BaseModel):
-    """A NIfTI opened in the NIfTI viewer (e.g. a reconstruction in the gateway's CAS)."""
+    """A volume shown in the NIfTI viewer: a NIfTI (e.g. a reconstruction in the
+    gateway's CAS) or, with `url` null, the session's phantom."""
 
     model_config = STRICT
 
-    url: str = Field(
+    url: str | None = Field(
         pattern=r"^https?://",
         max_length=2000,
-        description="Where the NIfTI is (e.g. <gateway>/files/<sha256>)",
+        description="Where the NIfTI is (e.g. <gateway>/files/<sha256>); null: the session's phantom "
+        "(`phantom`, tissues combined)",
     )
     title: str = Field(default="", max_length=200, description="Its name in the viewer's list")
 
@@ -378,8 +380,8 @@ class State(BaseModel):
     )
     niftis: list[RecentNifti] = Field(
         default_factory=list,
-        description=f"NIfTIs opened in the NIfTI viewer, newest first (at most {MAX_RECENT_NIFTIS}); "
-        "the viewer shows the first",
+        description=f"What the NIfTI viewer showed (NIfTIs, url null: the phantom), newest first "
+        f"(at most {MAX_RECENT_NIFTIS}); the viewer shows the first, none: the phantom",
     )
 
     @field_validator("tissues")
@@ -391,8 +393,8 @@ class State(BaseModel):
     @field_validator("niftis")
     @classmethod
     def _niftis(cls, v: list[RecentNifti]) -> list[RecentNifti]:
-        # Each URL once (its newest entry), the newest MAX_RECENT_NIFTIS
-        seen: set[str] = set()
+        # Each URL once (its newest entry; the phantom too), the newest MAX_RECENT_NIFTIS
+        seen: set[str | None] = set()
         out = [n for n in v if not (n.url in seen or seen.add(n.url))]
         return out[:MAX_RECENT_NIFTIS]
 

@@ -20,4 +20,10 @@ describe("recent NIfTIs", () => {
     expect(recentPatch(state, n(2))).toEqual({ niftis: [n(2), n(1)] });
     expect(recentPatch(state, { ...n(1), title: "other" })).toEqual({ niftis: [{ ...n(1), title: "other" }, n(2)] });
   });
+
+  it("keeps the phantom (url null) like a NIfTI, once", () => {
+    const phantom = { url: null, title: "" };
+    expect(withRecent([n(1), phantom, n(2)], phantom)).toEqual([phantom, n(1), n(2)]);
+    expect(recentPatch({ ...DEFAULT_STATE, niftis: [phantom] }, phantom)).toBeNull();
+  });
 });

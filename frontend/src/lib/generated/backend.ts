@@ -242,7 +242,7 @@ export interface State {
    */
   measurements: Measurement[];
   /**
-   * NIfTIs opened in the NIfTI viewer, newest first (at most 20); the viewer shows the first
+   * What the NIfTI viewer showed (NIfTIs, url null: the phantom), newest first (at most 20); the viewer shows the first, none: the phantom
    */
   niftis: RecentNifti[];
   phantom: PhantomChoice | CasPhantom | null;
@@ -312,7 +312,8 @@ export interface FileRef {
   url: string;
 }
 /**
- * A NIfTI opened in the NIfTI viewer (e.g. a reconstruction in the gateway's CAS).
+ * A volume shown in the NIfTI viewer: a NIfTI (e.g. a reconstruction in the
+ * gateway's CAS) or, with `url` null, the session's phantom.
  */
 export interface RecentNifti {
   /**
@@ -320,9 +321,9 @@ export interface RecentNifti {
    */
   title: string;
   /**
-   * Where the NIfTI is (e.g. <gateway>/files/<sha256>)
+   * Where the NIfTI is (e.g. <gateway>/files/<sha256>); null: the session's phantom (`phantom`, tissues combined)
    */
-  url: string;
+  url: string | null;
 }
 /**
  * How a measurement runs: the active configuration (`config`, with its name) and

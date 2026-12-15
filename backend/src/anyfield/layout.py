@@ -35,8 +35,9 @@ class _HistoryOptions(BaseModel):
 
 class NiftiViewerOptions(BaseModel):
     """What the NIfTI viewer shows first: without `url` the newest of the session's
-    `niftis` (none: the phantom, tissues combined in the browser), else that NIfTI. In
-    the viewer the user picks another one (the phantom or one of `niftis`)."""
+    `niftis` (url null or none: the phantom, tissues combined in the browser), else that
+    NIfTI. In the viewer the user picks another one of `niftis` (the phantom only if a
+    viewer showed it)."""
 
     model_config = ConfigDict(extra="forbid")
     url: str | None = Field(

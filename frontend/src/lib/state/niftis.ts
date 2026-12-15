@@ -1,5 +1,5 @@
-// The NIfTIs opened in the NIfTI viewer (state field `niftis`): newest first, each URL
-// once, at most MAX_RECENT_NIFTIS (as the backend keeps them).
+// What the NIfTI viewer showed (state field `niftis`; url null: the phantom): newest
+// first, each URL once, at most MAX_RECENT_NIFTIS (as the backend keeps them).
 import type { RecentNifti, State } from "../types";
 
 export const MAX_RECENT_NIFTIS = 20;

@@ -169,6 +169,10 @@ async def test_recent_niftis_newest_first_each_once(client, as_user):
     assert len({n["url"] for n in niftis}) == 20
     with pytest.raises(ToolError, match="url"):
         await client.call_tool("patch_state", {"session_key": key, "patch": {"niftis": [{"url": ""}]}})
+    # The phantom (url null) is an entry like a NIfTI, once
+    phantom = {"url": None, "title": ""}
+    r = await call(client, "patch_state", session_key=key, patch={"niftis": [phantom, many[0], phantom]})
+    assert [n["url"] for n in r["state"]["niftis"]] == [None, many[0]["url"]]
 
 
 async def test_open_without_session(client):

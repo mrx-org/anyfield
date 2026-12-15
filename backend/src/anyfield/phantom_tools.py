@@ -314,9 +314,9 @@ def register(
         user ends up with comes back to the chat.
         With `url`: any NIfTI instead of the phantom (e.g. a reconstruction in the
         gateway's CAS, `<gateway>/files/<sha256>`), named `title`; with or without a
-        session. With a session it goes to the front of the state's `niftis` (the
-        NIfTIs opened, newest first), which the viewer lists to pick from; a viewer
-        follows the newest. `grid="fov"`: the phantom on the planned scan grid (fov, matrix).
+        session. With a session it goes to the front of the state's `niftis` (what the
+        viewer showed, newest first; url null: the phantom), which the viewer lists to
+        pick from; a viewer follows the newest. `grid="fov"`: the phantom on the planned scan grid (fov, matrix).
         In a workspace: panel {"tool": "nifti_viewer", "options": {"url": ..., "title": ...}}.
         In clients without MCP Apps this returns the state."""
         try:

@@ -425,15 +425,17 @@ Eine einzelne MCP App ohne Workspace bittet stattdessen die KI im Chat darum (�
 
 Der **NIfTI-Viewer** (`nifti_viewer`, `open_nifti_viewer`, bis Schema 3 „Phantom-Vorschau“
 `phantom_preview`) ist derselbe Viewer wie der visuelle FOV-Planer, ohne FOV-Box und mit
-einer Auswahl statt des festen Phantoms: Sein Titel ist ein Dropdown mit dem Phantom der
-Session und den zuletzt geöffneten NIfTIs (Zustandsfeld `niftis`, neueste zuerst, jede URL
-einmal, höchstens 20). Ein gewähltes NIfTI rückt nach vorn; jeder Viewer folgt dem
-vordersten, ein anderswo geöffnetes NIfTI (fertige Messung, „Bild anzeigen“, die KI mit
+einer Auswahl statt des festen Phantoms: Rechts neben der Ansicht (und der Eigenschaft)
+steht ein Dropdown mit dem, was der NIfTI-Viewer gezeigt hat (Zustandsfeld `niftis`,
+neueste zuerst, jede URL einmal, höchstens 20; `url: null` ist das Phantom der Session,
+es steht nur drin, wenn ein NIfTI-Viewer es gezeigt hat). Was ein Viewer zeigt (gewählt
+oder als Erstes), rückt nach vorn; jeder Viewer folgt dem vordersten, ein anderswo
+geöffnetes NIfTI (fertige Messung, „Bild anzeigen“, die KI mit
 `open_nifti_viewer(url=…)`) erscheint also in den offenen Viewern. Was ein Viewer zeigt,
 ist pro Viewer und nicht im Zustand. Zu Beginn zeigt er, was seine Optionen sagen
 (`NiftiViewerOptions` in `layout.py`):
 
-- ohne Optionen das vorderste NIfTI, ohne eines das Phantom der Session (Gewebe im
+- ohne Optionen den vordersten Eintrag, bei leerer Liste das Phantom der Session (Gewebe im
   Browser zusammengestellt, mit Auswahl der Eigenschaft);
 - `grid: "fov"`: das Phantom auf dem geplanten Scan-Raster (`fov`, `matrix`, vom Gateway
   resliced; so im FOV-Planer);

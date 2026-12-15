@@ -5,11 +5,12 @@
   //   pick (state field `view`). The tissues are combined here, in a Web Worker, from
   //   the phantom's .zip (PhantomVolume). Loads the phantom only while it is shown.
   // - or a NIfTI (e.g. a reconstruction in the gateway's CAS, `/files/<hash>`).
-  // As a tool, next to the plane a dropdown: the phantom and the NIfTIs opened (state field
-  // `niftis`, newest first). Picking one puts it in front; every viewer follows the
-  // front, so a NIfTI opened elsewhere (a finished measurement, the AI) shows here.
+  // As a tool, next to the plane a dropdown: what this viewer showed (state field
+  // `niftis`, newest first; url null: the phantom), only that. What a viewer shows goes
+  // in front (picked, or the first it shows); every viewer follows the front, so a NIfTI
+  // opened elsewhere (a finished measurement, the AI) shows here.
   // Which one a viewer shows is per viewer, not in the state; it starts with `url`, else
-  // the newest NIfTI, else the phantom.
+  // the front, else the phantom.
   // `grid: "fov"`: the phantom on the planned scan grid (state fields `fov` and `matrix`),
   // resliced by the gateway.
   import { m } from "../../../paraglide/messages.js";
@@ -61,51 +62,54 @@
 
   const choosable = $derived(!grid);
   const niftis = $derived<RecentNifti[]>(sel.state?.niftis ?? []);
-  const head = $derived(niftis[0]?.url ?? null);
+  /** The front's URL (null: the phantom); undefined: nothing shown yet. */
+  const head = $derived(niftis.length ? niftis[0].url : undefined);
   /** Picked here (null: the phantom); undefined: not yet, the start applies. */
   let picked = $state<string | null | undefined>(undefined);
   // svelte-ignore state_referenced_locally
   const start = choosable ? (url ?? null) : null;
   /** URL of the NIfTI shown; null: the phantom. */
   const shownUrl = $derived(
-    !choosable ? null : picked !== undefined ? picked : (start ?? (sel.state ? head : null)),
+    !choosable ? null : picked !== undefined ? picked : (start ?? (sel.state ? (head ?? null) : null)),
   );
   const shownTitle = $derived(
     shownUrl === null ? null : (niftis.find((n) => n.url === shownUrl)?.title || (shownUrl === url ? title : null) || null),
   );
 
-  // A new NIfTI in front (opened elsewhere, picked in another viewer): show it
+  // Something new in front (opened elsewhere, picked in another viewer): show it
   let seenHead: string | null | undefined = undefined;
+  let seen = false;
   $effect(() => {
     const h = head;
     if (!sel.state) return;
-    if (seenHead !== undefined && h !== seenHead && h !== null) picked = h;
+    if (seen && h !== seenHead && h !== undefined) picked = h;
     seenHead = h;
+    seen = true;
   });
 
-  // Opened with a NIfTI the list does not have (an older panel, an app): add it
+  // What it shows first and the list does not have (a NIfTI of an older panel or an
+  // app, the phantom of an empty list): add it, in front
   let added = false;
   $effect(() => {
-    if (added || !start || !sel.state) return;
+    if (added || !choosable || !sel.state) return;
     added = true;
-    if (!sel.state.niftis.some((n) => n.url === start)) {
-      const patch = recentPatch(sel.state, { url: start, title: title ?? "" });
+    const first = start ?? (sel.state.niftis.length ? undefined : null);
+    if (first !== undefined && !sel.state.niftis.some((n) => n.url === first)) {
+      const patch = recentPatch(sel.state, { url: first, title: first ? (title ?? "") : "" });
       if (patch) sel.patch(patch);
     }
   });
 
   function pick(value: string) {
-    if (!value) {
-      picked = null;
-      return;
-    }
-    picked = value;
-    const entry = niftis.find((n) => n.url === value);
+    const u = value || null;
+    picked = u;
+    const entry = u === null ? { url: null, title: "" } : niftis.find((n) => n.url === u);
     const patch = entry && sel.state ? recentPatch(sel.state, entry) : null;
     if (patch) sel.patch(patch);
   }
 
-  const label = (n: RecentNifti) => n.title || niftiName(n.url);
+  const phantomLabel = $derived(`${m.viewer_source_phantom({ name })}${phantom ? "" : ` (${m.common_default()})`}`);
+  const label = (n: RecentNifti) => (n.url === null ? phantomLabel : n.title || niftiName(n.url));
 
   /** The NIfTI shown; NiiVue tells the format by the name, so a title like x.nii.gz names it. */
   const fileVolume = $derived<ViewVolume | null>(
@@ -158,11 +162,10 @@
     value={shownUrl ?? ""}
     onchange={(e) => pick(e.currentTarget.value)}
   >
-    <option value="">{m.viewer_source_phantom({ name })}{phantom ? "" : ` (${m.common_default()})`}</option>
-    {#if shownUrl && !niftis.some((n) => n.url === shownUrl)}
-      <option value={shownUrl}>{shownTitle ?? niftiName(shownUrl)}</option>
+    {#if !niftis.some((n) => n.url === shownUrl)}
+      <option value={shownUrl ?? ""}>{shownUrl ? (shownTitle ?? niftiName(shownUrl)) : phantomLabel}</option>
     {/if}
-    {#each niftis as n (n.url)}<option value={n.url}>{label(n)}</option>{/each}
+    {#each niftis as n (n.url ?? "")}<option value={n.url ?? ""}>{label(n)}</option>{/each}
   </select>
   {#if loading}<span class="shrink-0 text-xs text-accent">{m.common_preparing()}</span>{/if}
 {/snippet}

@@ -227,7 +227,7 @@ export type StatePatch = {
     config?: Record<string, unknown>;
     configs?: Record<string, Record<string, unknown> | null>;
   };
-  /** The NIfTIs opened, newest first (lib/state/niftis.ts builds these). */
+  /** What the NIfTI viewer showed (url null: the phantom), newest first (lib/state/niftis.ts builds these). */
   niftis?: gen.RecentNifti[];
 };
 
