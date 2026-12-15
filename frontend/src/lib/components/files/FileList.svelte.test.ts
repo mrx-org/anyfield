@@ -218,4 +218,22 @@ describe("FileList", () => {
     expect(screen.getByRole("button", { name: "reco.nii.gz" }).getAttribute("aria-pressed")).toBe("false");
   });
 
+  it("shows in the search where each hit was found", async () => {
+    const hit = (folder: string, sha: string) => ({ sha256: sha, name: `${folder}.zip`, type: null, size: 1, uploaded_at: null, url: "u", folder, path: `${folder}/${sha}` });
+    const s = server({});
+    s.userFiles.mockImplementation((folder: string, _mode: string, search?: { query: string }) => {
+      const files = search ? [hit("tmp", "1".repeat(64)), hit("projects/p1", "2".repeat(64))] : [];
+      return new Resource<FolderListing>(async () => ({ value: { folder, folders: [], files } }), null, `${folder}|${search?.query}`, { maxAge: DAY, persist: false }).ensure();
+    });
+    render(FileList, { sel: new LocalSelection(s.client, structuredClone(DEFAULT_STATE)) });
+    await fireEvent.click(screen.getByRole("radio", { name: m.files_search() }));
+    await until(() => expect(screen.getByRole("searchbox")).toBeTruthy());
+    await fireEvent.input(screen.getByRole("searchbox"), { target: { value: "zip" } });
+    // The search goes out once typing pauses
+    await new Promise((r) => setTimeout(r, 350));
+    await until(() => expect(screen.getByRole("button", { name: "tmp.zip" })).toBeTruthy());
+    const section = (name: string) => screen.getByRole("button", { name }).closest("td")!.querySelector(".sr-only")?.textContent;
+    expect(section("tmp.zip")).toBe("tmp");
+    expect(section("projects/p1.zip")).toBe("projects");
+  });
 });

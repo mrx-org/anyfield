@@ -14,7 +14,8 @@
   // and sequence browser: also into a local selection). In a chat without a session a
   // file is marked (again: unmarked) and the model learns which (model context, no
   // message: posting one makes the host warn). Else a NIfTI opens in the NIfTI
-  // viewer, any other file says it cannot be opened.
+  // viewer, any other file says it cannot be opened. In the search each hit shows the
+  // symbol of the section it is in.
   // Sections: tmp (uploads and tool results, gone a day after their last use), projects
   // (anyfield's, one folder per project) and my_files (the user's own); a breadcrumb
   // leads back. The search finds files in every folder. `manage` (default:
@@ -155,6 +156,8 @@
     { value: "search", icon: Search, label: m.files_search },
   ];
   const segment = $derived(searchOpen ? "search" : root);
+  /** A search hit's section, as the segmented control shows it. */
+  const sectionOf = (path: string) => SEGMENTS.find((x) => x.value === folderRoot(path));
   const HINTS: Record<Section | "search", () => string> = {
     tmp: m.files_hint_tmp,
     projects: m.files_hint_projects,
@@ -511,6 +514,7 @@
             >
               <td class="max-w-64 px-2 py-1">
                 <span class="flex min-w-0 items-center gap-2">
+                  {#if searchOpen}{@render where(f.folder ?? "")}{/if}
                   <button
                     type="button"
                     class="min-w-0 cursor-pointer truncate text-left"
@@ -558,10 +562,21 @@
   <p class="mt-auto text-center text-xs text-muted">{HINTS[segment]()}</p>
 </div>
 
+{#snippet where(path: string)}
+  <!-- Where a search found it: the symbol of its section -->
+  {@const section = sectionOf(path)}
+  {#if section}
+    <span class="shrink-0 text-muted" title={path}>
+      <section.icon class="size-4" aria-hidden="true" /><span class="sr-only">{section.label()}</span>
+    </span>
+  {/if}
+{/snippet}
+
 {#snippet folderRow(d: UserFolder)}
   <tr data-row={d.path} class="cursor-pointer hover:preset-tonal" onclick={() => open(d.path)}>
     <td class="max-w-64 px-2 py-1" colspan={columns.length}>
       <button type="button" class="flex max-w-full cursor-pointer items-center gap-2 text-left">
+        {#if searchOpen}{@render where(d.path)}{/if}
         <Folder class="size-4 shrink-0" aria-hidden="true" /><span class="truncate">{rootLabel(d.path) ?? d.name}</span>
       </button>
     </td>
