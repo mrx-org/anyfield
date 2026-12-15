@@ -125,7 +125,7 @@
   "files_folder_empty": "Dieser Ordner ist leer.",
   "files_expires": "läuft ab {time}",
   "files_expires_hint": "Wird dann gelöscht, außer sie wird wieder genutzt oder behalten",
-  "files_select": "Auswählen",
+  "files_mark": "Auswählen (die KI sieht es)",
   "files_copy_hash": "Hash kopieren",
   "files_open_nifti": "Im NIfTI-Viewer öffnen",
   "files_open_unsupported": "Dieser Dateityp lässt sich nicht öffnen",

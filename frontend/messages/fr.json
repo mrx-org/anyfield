@@ -125,7 +125,7 @@
   "files_folder_empty": "Ce dossier est vide.",
   "files_expires": "expire {time}",
   "files_expires_hint": "Supprimé à ce moment sauf s'il est réutilisé ou conservé",
-  "files_select": "Sélectionner",
+  "files_mark": "Sélectionner (l'IA le voit)",
   "files_copy_hash": "Copier le hash",
   "files_open_nifti": "Ouvrir dans la visionneuse NIfTI",
   "files_open_unsupported": "Ce type de fichier ne peut pas être ouvert",

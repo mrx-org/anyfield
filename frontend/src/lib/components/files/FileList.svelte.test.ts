@@ -126,18 +126,17 @@ describe("FileList", () => {
       await until(() => expect(screen.getAllByRole("menuitem").length).toBeGreaterThan(0));
       return screen.getAllByRole("menuitem").map((e) => e.textContent?.trim());
     };
-    expect(await menu("brain.zip")).toEqual([m.files_select(), m.files_copy_hash(), m.files_delete(), m.files_download(), m.files_keep()]);
+    expect(await menu("brain.zip")).toEqual([m.files_copy_hash(), m.files_keep(), m.files_download(), m.files_delete()]);
 
     await fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
     await fireEvent.click(screen.getByRole("radio", { name: "my_files" }));
     await until(() => expect(screen.getByRole("button", { name: "a" })).toBeTruthy());
     expect(await menu("brain.zip")).toEqual([
-      m.files_select(),
       m.files_copy_hash(),
-      m.files_delete(),
-      m.files_download(),
       m.files_rename(),
       m.files_move(),
+      m.files_download(),
+      m.files_delete(),
     ]);
   });
 
@@ -196,4 +195,27 @@ describe("FileList", () => {
     await until(() => expect(s.userFiles).toHaveBeenCalledWith("my_files/a", "all"));
     info.mockRestore();
   });
+
+  it("in a chat without a session marks a file for the model, without a message", async () => {
+    const sha = "f".repeat(64);
+    const f = { sha256: sha, name: "reco.nii.gz", type: null, size: 1, uploaded_at: null, url: "u", folder: "tmp", path: `tmp/${sha}` };
+    const s = server({ tmp: { folder: "tmp", folders: [], files: [f] } });
+    const setChatContext = vi.fn(async () => {});
+    const sendToChat = vi.fn(async () => {});
+    const openTool = vi.fn(async () => {});
+    Object.assign(s.client, { transport: { setChatContext, sendToChat }, openTool });
+    render(FileList, { sel: new LocalSelection(s.client, structuredClone(DEFAULT_STATE)) });
+    await until(() => expect(screen.getByRole("button", { name: "reco.nii.gz" })).toBeTruthy());
+
+    await fireEvent.click(screen.getByRole("button", { name: "reco.nii.gz" }));
+    expect(setChatContext).toHaveBeenLastCalledWith(expect.stringContaining(`"reco.nii.gz": ${sha}`));
+    expect(screen.getByRole("button", { name: "reco.nii.gz" }).getAttribute("aria-pressed")).toBe("true");
+    expect(sendToChat).not.toHaveBeenCalled();
+    expect(openTool).not.toHaveBeenCalled();
+    // Again: unmarked
+    await fireEvent.click(screen.getByRole("button", { name: "reco.nii.gz" }));
+    expect(setChatContext).toHaveBeenLastCalledWith(expect.not.stringContaining(sha));
+    expect(screen.getByRole("button", { name: "reco.nii.gz" }).getAttribute("aria-pressed")).toBe("false");
+  });
+
 });

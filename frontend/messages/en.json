@@ -125,7 +125,7 @@
   "files_folder_empty": "This folder is empty.",
   "files_expires": "goes {time}",
   "files_expires_hint": "Deleted then unless used again or kept",
-  "files_select": "Select",
+  "files_mark": "Select (the AI sees it)",
   "files_copy_hash": "Copy hash",
   "files_open_nifti": "Open in the NIfTI viewer",
   "files_open_unsupported": "Opening this file type is not supported",

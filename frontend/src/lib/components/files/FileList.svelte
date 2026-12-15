@@ -11,9 +11,10 @@
   // A row is clicked as a whole (its name is the button for the keyboard; the row
   // shows on hover): a folder opens; a file with a session in bifti mode becomes the
   // session's phantom, in sequence mode its sequence (its row marked; `select`, phantom
-  // and sequence browser: also into a local selection); else a NIfTI opens in the
-  // NIfTI viewer, any other file says it cannot be opened. "Select" in the context
-  // menu hands a file to the chat (`"name": <sha256>`; website: copied).
+  // and sequence browser: also into a local selection). In a chat without a session a
+  // file is marked (again: unmarked) and the model learns which (model context, no
+  // message: posting one makes the host warn). Else a NIfTI opens in the NIfTI
+  // viewer, any other file says it cannot be opened.
   // Sections: tmp (uploads and tool results, gone a day after their last use), projects
   // (anyfield's, one folder per project) and my_files (the user's own); a breadcrumb
   // leads back. The search finds files in every folder. `manage` (default:
@@ -22,9 +23,8 @@
   // Delete asks nothing: in my_files it moves into tmp (the bin, gone a day later
   // unless kept again), in tmp it deletes for good.
   // A row's actions are in its context menu (right click, or the context menu key on
-  // its name): select (what a click on the name does), copy hash, delete, download,
-  // rename, move, keep, copy to my_files, as far as the folder allows; none in the
-  // table itself.
+  // its name), in this order as far as the folder allows: copy hash, rename, keep,
+  // copy to my_files, move, download, delete; none in the table itself.
   // Bump `reload` to load the list again (e.g. after an upload). The list shows at
   // once from the browser's cache; the update button loads it again. An action shows
   // at once (applyEdit on the list shown), runs, then the list loads again in the
@@ -35,7 +35,6 @@
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Copy from "@lucide/svelte/icons/copy";
   import Hash from "@lucide/svelte/icons/hash";
-  import MousePointerClick from "@lucide/svelte/icons/mouse-pointer-click";
   import Download from "@lucide/svelte/icons/download";
   import Folder from "@lucide/svelte/icons/folder";
   import FolderInput from "@lucide/svelte/icons/folder-input";
@@ -57,7 +56,7 @@
     folderRoot,
     formatSize,
     formatTime,
-    handFile,
+    fileLine,
     isNifti,
     sortFiles,
     type FileEdit,
@@ -166,16 +165,25 @@
   /** The search's filter (the dropdown next to its field); a folder shows all files. */
   let chosenMode = $state<FileMode>("all");
   const mode = $derived(fixedMode ?? (searchOpen ? chosenMode : "all"));
-  /** What a click on a name does: pick it as the mode's state field, or hand it to the chat. */
+  /** What a click on a file's row does: pick it as the mode's state field, mark it for
+   * the model (a chat without a session), or open it. */
   const click = $derived(
-    mode !== "all" && (select ?? !!sel.sessionKey) ? (mode === "bifti" ? "phantom" : "sequence") : "chat",
+    mode !== "all" && (select ?? !!sel.sessionKey)
+      ? mode === "bifti"
+        ? "phantom"
+        : "sequence"
+      : !sel.sessionKey && sel.client.transport.setChatContext
+        ? "mark"
+        : "open",
   );
+  /** The file marked for the model (a chat without a session). */
+  let marked = $state<string | null>(null);
   const phantomSha = $derived(sel.state?.phantom && isCas(sel.state.phantom) ? sel.state.phantom.sha256 : null);
   const sequenceSha = $derived(
     sel.state?.sequence && isCasSequence(sel.state.sequence) ? sel.state.sequence.sha256 : null,
   );
-  /** The file the state has picked in this mode (its button filled). */
-  const picked = $derived(click === "phantom" ? phantomSha : click === "sequence" ? sequenceSha : null);
+  /** The file picked in this mode (its row marked). */
+  const picked = $derived(click === "phantom" ? phantomSha : click === "sequence" ? sequenceSha : click === "mark" ? marked : null);
 
   function pick(f: UserFile) {
     if (f.sha256 === picked) return;
@@ -187,10 +195,21 @@
       if (seq) sel.patch({ sequence: sequencePatch(seq) });
     }
   }
-  /** A click on a file's row: pick it (phantom, sequence) or open it. */
+  /** A click on a file's row: pick it (phantom, sequence), mark it, or open it. */
   function activate(f: UserFile) {
-    if (click !== "chat") pick(f);
-    else openFile(f);
+    if (click === "mark") mark(f);
+    else if (click === "open") openFile(f);
+    else pick(f);
+  }
+
+  /** Marks the file for the model (again: unmarks it): it learns which without a
+   * message in the chat. */
+  function mark(f: UserFile) {
+    marked = marked === f.sha256 ? null : f.sha256;
+    const text = marked
+      ? `The user selected this file in the file list (name: sha256):\n${fileLine(f.name, f.sha256)}`
+      : "The user selected no file in the file list.";
+    sel.client.transport.setChatContext?.(text).catch(() => {});
   }
 
   /** A NIfTI in the NIfTI viewer (in front of the NIfTIs opened, a viewer to the
@@ -209,7 +228,15 @@
 
   /** What a click on a file's row does, as its button's title. */
   const rowTitle = (f: UserFile) =>
-    click === "phantom" ? m.files_pick_phantom() : click === "sequence" ? m.files_pick_sequence() : isNifti(f) ? m.files_open_nifti() : undefined;
+    click === "phantom"
+      ? m.files_pick_phantom()
+      : click === "sequence"
+        ? m.files_pick_sequence()
+        : click === "mark"
+          ? m.files_mark()
+          : isNifti(f)
+            ? m.files_open_nifti()
+            : undefined;
 
   let sortKey = $state<SortKey>("uploaded_at");
   let ascending = $state(false);
@@ -334,35 +361,20 @@
   function fileEntries(f: UserFile): Entry[] {
     const where = folderRoot(f.folder ?? "");
     const can = (ok: boolean, e: Entry) => (ok ? [e] : []);
+    const mine = managing && !!f.path;
     return [
-      {
-        value: "select",
-        label: m.files_select(),
-        icon: MousePointerClick,
-        run: () => (click !== "chat" ? pick(f) : void handFile(sel.client, f.name, f.sha256)),
-      },
       { value: "hash", label: m.files_copy_hash(), icon: Hash, run: () => void copyHash(f.sha256) },
-      ...can(managing && !!f.path && (where === "tmp" || where === "my_files"), {
+      ...can(mine && where === "my_files", { value: "rename", label: m.files_rename(), icon: Pencil, run: () => void rename(f.path!, f.name) }),
+      ...can(mine && where === "tmp", { value: "keep", label: m.files_keep(), icon: Pin, run: () => void keep(f) }),
+      ...can(mine && where === "projects", { value: "copy", label: m.files_copy_to_my_files(), icon: Copy, run: () => void copy(f) }),
+      ...can(mine && where === "my_files", { value: "move", label: m.files_move(), icon: FolderInput, run: () => void move(f) }),
+      ...can(showDownload, { value: "download", label: m.files_download(), icon: Download, run: () => void download(f) }),
+      ...can(mine && (where === "tmp" || where === "my_files"), {
         value: "delete",
         label: m.files_delete(),
         icon: Trash,
         run: () => void remove(f.path!),
         danger: true,
-      }),
-      ...can(showDownload, { value: "download", label: m.files_download(), icon: Download, run: () => void download(f) }),
-      ...can(managing && !!f.path && where === "my_files", {
-        value: "rename",
-        label: m.files_rename(),
-        icon: Pencil,
-        run: () => void rename(f.path!, f.name),
-      }),
-      ...can(managing && !!f.path && where === "my_files", { value: "move", label: m.files_move(), icon: FolderInput, run: () => void move(f) }),
-      ...can(managing && !!f.path && where === "tmp", { value: "keep", label: m.files_keep(), icon: Pin, run: () => void keep(f) }),
-      ...can(managing && !!f.path && where === "projects", {
-        value: "copy",
-        label: m.files_copy_to_my_files(),
-        icon: Copy,
-        run: () => void copy(f),
       }),
     ];
   }
@@ -370,8 +382,8 @@
   function folderEntries(d: UserFolder): Entry[] {
     if (!managing || folderRoot(d.path) !== "my_files" || d.path === "my_files") return [];
     return [
-      { value: "delete", label: m.files_delete(), icon: Trash, run: () => void remove(d.path), danger: true },
       { value: "rename", label: m.files_rename(), icon: Pencil, run: () => void rename(d.path, d.name) },
+      { value: "delete", label: m.files_delete(), icon: Trash, run: () => void remove(d.path), danger: true },
     ];
   }
 
@@ -498,12 +510,14 @@
               onclick={() => activate(f)}
             >
               <td class="max-w-64 px-2 py-1">
-                <button
-                  type="button"
-                  class="block max-w-full cursor-pointer truncate text-left"
-                  title={rowTitle(f)}
-                  aria-pressed={click !== "chat" ? f.sha256 === picked : undefined}>{f.name}</button
-                >
+                <span class="flex min-w-0 items-center gap-2">
+                  <button
+                    type="button"
+                    class="min-w-0 cursor-pointer truncate text-left"
+                    title={rowTitle(f)}
+                    aria-pressed={click !== "open" ? f.sha256 === picked : undefined}>{f.name}</button
+                  >
+                </span>
               </td>
               {#if fixedMode !== "bifti"}<td class="px-2 py-1 whitespace-nowrap text-muted">{f.type ?? "–"}</td>{/if}
               <td class="px-2 py-1 whitespace-nowrap">{formatSize(f.size)}</td>

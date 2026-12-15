@@ -125,7 +125,7 @@
   "files_folder_empty": "Esta carpeta está vacía.",
   "files_expires": "caduca {time}",
   "files_expires_hint": "Se borra entonces salvo que se use de nuevo o se conserve",
-  "files_select": "Seleccionar",
+  "files_mark": "Seleccionar (la IA lo ve)",
   "files_copy_hash": "Copiar hash",
   "files_open_nifti": "Abrir en el visor NIfTI",
   "files_open_unsupported": "No se puede abrir este tipo de archivo",
