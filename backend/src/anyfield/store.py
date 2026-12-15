@@ -155,6 +155,9 @@ class ModalStore(Entries):
         self.flush_s = flush_s
         self._dirty: dict[str, str | None] = {}
         self._flush_task: asyncio.Task | None = None
+        # One flush at a time: a flush waits for the one under way (which may hold
+        # older writes of its entries), and writes land in the order they were made
+        self._flush_lock = asyncio.Lock()
 
     async def _get(self, entry: str) -> str | None:
         raw = await self.dict.get.aio(entry)
@@ -178,9 +181,10 @@ class ModalStore(Entries):
         await self.flush()
 
     async def flush(self) -> None:
-        dirty, self._dirty = self._dirty, {}
-        if dirty:
-            await asyncio.to_thread(self._write_durable, dirty)
+        async with self._flush_lock:
+            dirty, self._dirty = self._dirty, {}
+            if dirty:
+                await asyncio.to_thread(self._write_durable, dirty)
 
     def _path(self, entry: str) -> Path:
         return self.root / f"{entry.replace(':', '_')}.json"
