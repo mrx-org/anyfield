@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { m } from "../../../paraglide/messages.js";
 import type { AnyfieldClient } from "../../client/anyfield";
 import { dialogs } from "../../dialog.svelte";
+import { toaster } from "../../toast";
 import { LocalSelection } from "../../state/local.svelte";
 import { DEFAULT_STATE } from "../../state/patch";
 import { DAY, Resource } from "../../state/resource.svelte";
@@ -165,5 +166,34 @@ describe("FileList", () => {
     await del();
     await until(() => expect(s.editUserFiles).toHaveBeenLastCalledWith("delete", [`tmp/${sha}`], undefined, undefined));
     expect(dialogs.current).toBeNull();
+  });
+
+  it("opens what a row is: a folder, a NIfTI in the viewer, else says it cannot", async () => {
+    const file = (name: string, sha: string) => ({ sha256: sha, name, type: null, size: 1, uploaded_at: null, url: `https://gw/files/${sha}`, folder: "my_files", path: `my_files/${sha}` });
+    const s = server({
+      my_files: {
+        folder: "my_files",
+        folders: [{ path: "my_files/a", name: "a" }],
+        files: [file("reco.nii.gz", "d".repeat(64)), file("notes.txt", "e".repeat(64))],
+      },
+    });
+    const openTool = vi.fn(async () => {});
+    (s.client as unknown as { openTool: typeof openTool }).openTool = openTool;
+    const info = vi.spyOn(toaster, "info");
+    render(FileList, { sel: new LocalSelection(s.client, structuredClone(DEFAULT_STATE)), folder: "my_files" });
+    await until(() => expect(screen.getByRole("button", { name: "reco.nii.gz" })).toBeTruthy());
+
+    // A click anywhere in the row, not only on the name
+    const row = (name: string) => screen.getByRole("button", { name }).closest("tr")!;
+    await fireEvent.click(row("reco.nii.gz").cells[1]);
+    expect(openTool).toHaveBeenCalledWith("nifti_viewer", { url: `https://gw/files/${"d".repeat(64)}`, title: "reco.nii.gz" });
+
+    await fireEvent.click(row("notes.txt"));
+    expect(info).toHaveBeenCalledWith(expect.objectContaining({ title: m.files_open_unsupported() }));
+    expect(openTool).toHaveBeenCalledTimes(1);
+
+    await fireEvent.click(row("a"));
+    await until(() => expect(s.userFiles).toHaveBeenCalledWith("my_files/a", "all"));
+    info.mockRestore();
   });
 });

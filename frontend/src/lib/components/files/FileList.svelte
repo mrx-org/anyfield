@@ -8,10 +8,12 @@
   // Options (MCP tool open_file_list, or set by a parent): `mode` fixes the filter,
   // for the folders too, and there is no dropdown (bifti: no type column), `download`
   // offers the download.
-  // Clicking a name: `"name": <sha256>` to the chat (website: copied, with a notice);
-  // with a session in bifti mode instead the file becomes the session's phantom, in
-  // sequence mode its sequence (its button filled). `select` (phantom and sequence
-  // browser) picks it also into a local selection.
+  // A row is clicked as a whole (its name is the button for the keyboard; the row
+  // shows on hover): a folder opens; a file with a session in bifti mode becomes the
+  // session's phantom, in sequence mode its sequence (its row marked; `select`, phantom
+  // and sequence browser: also into a local selection); else a NIfTI opens in the
+  // NIfTI viewer, any other file says it cannot be opened. "Select" in the context
+  // menu hands a file to the chat (`"name": <sha256>`; website: copied).
   // Sections: tmp (uploads and tool results, gone a day after their last use), projects
   // (anyfield's, one folder per project) and my_files (the user's own); a breadcrumb
   // leads back. The search finds files in every folder. `manage` (default:
@@ -56,6 +58,7 @@
     formatSize,
     formatTime,
     handFile,
+    isNifti,
     sortFiles,
     type FileEdit,
     type FileMode,
@@ -65,12 +68,13 @@
   import { isCas, phantomPatch } from "../../phantom";
   import { tick, untrack } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
+  import { RECO_TOOL } from "../../measure";
   import { casSequence, isCasSequence, sequencePatch } from "../../sequence";
+  import { recentPatch } from "../../state/niftis";
   import type { Resource } from "../../state/resource.svelte";
   import type { Selection } from "../../state/selection";
   import type { FileAction, FolderListing, UserFile, UserFolder } from "../../types";
   import RefreshButton from "../RefreshButton.svelte";
-  import FileName from "./FileName.svelte";
 
   let {
     sel,
@@ -183,6 +187,30 @@
       if (seq) sel.patch({ sequence: sequencePatch(seq) });
     }
   }
+  /** A click on a file's row: pick it (phantom, sequence) or open it. */
+  function activate(f: UserFile) {
+    if (click !== "chat") pick(f);
+    else openFile(f);
+  }
+
+  /** A NIfTI in the NIfTI viewer (in front of the NIfTIs opened, a viewer to the
+   * front); other files cannot be opened. */
+  function openFile(f: UserFile) {
+    if (!isNifti(f) || !sel.client.openTool) {
+      toaster.info({ title: m.files_open_unsupported(), description: f.name });
+      return;
+    }
+    const patch = sel.state ? recentPatch(sel.state, { url: f.url, title: f.name }) : null;
+    if (patch) sel.patch(patch);
+    sel.client.openTool(RECO_TOOL, { url: f.url, title: f.name }).catch((e) =>
+      toaster.error({ title: m.files_open_failed(), description: e instanceof Error ? e.message : String(e) }),
+    );
+  }
+
+  /** What a click on a file's row does, as its button's title. */
+  const rowTitle = (f: UserFile) =>
+    click === "phantom" ? m.files_pick_phantom() : click === "sequence" ? m.files_pick_sequence() : isNifti(f) ? m.files_open_nifti() : undefined;
+
   let sortKey = $state<SortKey>("uploaded_at");
   let ascending = $state(false);
 
@@ -462,19 +490,20 @@
             {@render folderRow(d)}
           {/each}
           {#each shown as f (f.path ?? f.sha256)}
-            <tr data-row={f.path ?? f.sha256}>
+            <!-- The whole row is clicked; its name is the button for the keyboard (a
+                 click on it reaches the row) -->
+            <tr
+              data-row={f.path ?? f.sha256}
+              class="cursor-pointer {f.sha256 === picked ? 'preset-tonal-primary' : 'hover:preset-tonal'}"
+              onclick={() => activate(f)}
+            >
               <td class="max-w-64 px-2 py-1">
-                {#if click !== "chat"}
-                  <button
-                    type="button"
-                    class="btn btn-sm max-w-full justify-start {f.sha256 === picked ? 'preset-filled-primary-500' : 'preset-tonal'}"
-                    title={click === "phantom" ? m.files_pick_phantom() : m.files_pick_sequence()}
-                    aria-pressed={f.sha256 === picked}
-                    onclick={() => pick(f)}><span class="truncate">{f.name}</span></button
-                  >
-                {:else}
-                  <FileName client={sel.client} name={f.name} sha256={f.sha256} />
-                {/if}
+                <button
+                  type="button"
+                  class="block max-w-full cursor-pointer truncate text-left"
+                  title={rowTitle(f)}
+                  aria-pressed={click !== "chat" ? f.sha256 === picked : undefined}>{f.name}</button
+                >
               </td>
               {#if fixedMode !== "bifti"}<td class="px-2 py-1 whitespace-nowrap text-muted">{f.type ?? "–"}</td>{/if}
               <td class="px-2 py-1 whitespace-nowrap">{formatSize(f.size)}</td>
@@ -516,9 +545,9 @@
 </div>
 
 {#snippet folderRow(d: UserFolder)}
-  <tr data-row={d.path}>
+  <tr data-row={d.path} class="cursor-pointer hover:preset-tonal" onclick={() => open(d.path)}>
     <td class="max-w-64 px-2 py-1" colspan={columns.length}>
-      <button type="button" class="btn btn-sm max-w-full justify-start hover:preset-tonal" onclick={() => open(d.path)}>
+      <button type="button" class="flex max-w-full cursor-pointer items-center gap-2 text-left">
         <Folder class="size-4 shrink-0" aria-hidden="true" /><span class="truncate">{rootLabel(d.path) ?? d.name}</span>
       </button>
     </td>

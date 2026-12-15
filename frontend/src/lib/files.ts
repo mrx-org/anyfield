@@ -80,6 +80,9 @@ export const FILE_MODES: { key: FileMode; label: () => string }[] = [
 /** The top folder a path is in: `tmp`, `my_files` or `projects` (`""`: the top itself). */
 export const folderRoot = (path: string): string => path.split("/")[0] ?? "";
 
+/** Whether the NIfTI viewer opens the file (.nii, .nii.gz). */
+export const isNifti = (f: Pick<UserFile, "name">): boolean => /\.nii(\.gz)?$/i.test(f.name);
+
 /** The sections of the user's files, each a top folder. */
 export const SECTIONS = ["tmp", "projects", "my_files"] as const;
 export type Section = (typeof SECTIONS)[number];
