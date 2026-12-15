@@ -193,7 +193,7 @@ Kontext an das Modell (`updateModelContext`), „In den Chat“ schickt die Ausw
 Nachricht. Die Apps haben keinen eigenen Rahmen und bitten den Host um keinen
 (`_meta.ui.prefersBorder: false`); die Safe-Area-Ränder des Hosts (`safeAreaInsets`) werden
 zu Innenabstand. Jede App meldet `availableDisplayModes: inline, fullscreen` und zeigt
-oben rechts einen Vollbild-Knopf, wo der Host Vollbild anbietet (der Workspace in seiner
+oben rechts einen schwebenden Vollbild-Knopf (über dem Inhalt, ohne eigene Zeile), wo der Host Vollbild anbietet (der Workspace in seiner
 Leiste). `select_phantom` geht auch ohne Session (prüft nur die Wahl). Die Website
 zeigt unter `/s/{key}` den Workspace der Session (siehe unten). `open_home` braucht
 ein Login und keine Session: Sprache, Farbschema, Hell/Dunkel und die Projekte des

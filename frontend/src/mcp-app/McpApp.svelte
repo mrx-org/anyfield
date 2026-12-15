@@ -5,7 +5,7 @@
   // the chat's model context, and "In den Chat" sends the choice as a message.
   // No frame of its own and `prefersBorder: false` (backend): the chat's card is the
   // frame. The host's safe-area insets (mobile) become padding. Every app offers
-  // fullscreen (`availableDisplayModes`); a button asks for it where the host allows
+  // fullscreen (`availableDisplayModes`); a button floating top right asks for it where the host allows
   // it (the workspace has its own in its bar).
   // The app is as tall as its content: the SDK reports that height to the host
   // (`ui/notifications/size-changed`, autoResize). Only a height or maxHeight the
@@ -69,8 +69,6 @@
   let container = $state<McpUiHostContext["containerDimensions"]>(undefined);
   let insets = $state<McpUiHostContext["safeAreaInsets"]>(undefined);
   let fullscreen = $state({ available: false, active: false });
-  /** ServerStatus shows a notice: the bar above the tool is needed. */
-  const starting = $derived(client.status.anyfield === "starting" || client.status.gateway === "starting");
   /** The workspace has its own fullscreen button in its bar. */
   const fullscreenButton = $derived(fullscreen.available && toolName !== "workspace");
   /** The host's limit on our height and its safe area, as inline style ("" = as tall as the content). */
@@ -197,13 +195,14 @@
   const Tool = $derived(tool);
 </script>
 
-<div class="flex w-full flex-col" style={sizeStyle}>
-  {#if fullscreenButton || starting}<div class="flex items-center justify-end gap-1">
+<div class="relative flex w-full flex-col" style={sizeStyle}>
+  <!-- Floats over the tool, top right inside the safe area: no room of its own -->
+  <div class="absolute z-10 flex items-center gap-1" style="top: {(insets?.top ?? 0) + 4}px; right: {(insets?.right ?? 0) + 4}px">
     <ServerStatus {client} />
     {#if fullscreenButton}
       <button
         type="button"
-        class="btn-icon btn-icon-sm hover:preset-tonal"
+        class="btn-icon btn-icon-sm preset-tonal opacity-60 hover:opacity-100"
         aria-label={fullscreen.active ? m.app_exit_fullscreen() : m.app_fullscreen()}
         title={fullscreen.active ? m.app_exit_fullscreen() : m.app_fullscreen()}
         onclick={toggleFullscreen}
@@ -211,7 +210,7 @@
         {#if fullscreen.active}<Minimize2 class="size-4" aria-hidden="true" />{:else}<Maximize2 class="size-4" aria-hidden="true" />{/if}
       </button>
     {/if}
-  </div>{/if}
+  </div>
   <div class="flex min-h-0 min-w-0 flex-1 flex-col">
     {#if sel}
       <!-- Messages read the locale when called: a new language renders the tool anew -->
