@@ -47,6 +47,7 @@ MODELS: list[type[BaseModel]] = [
     views.HistoryState,
     views.History,
     views.FovChange,
+    views.ComputedFov,
     Scanner,
     Measurement,
     FileRef,

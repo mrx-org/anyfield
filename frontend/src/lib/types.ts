@@ -5,6 +5,7 @@ import type * as gen from "./generated/backend";
 export type {
   AppliedProtocol,
   CasPhantom,
+  ComputedFov,
   FileRef,
   Fov,
   FovChange,

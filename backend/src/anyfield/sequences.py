@@ -8,8 +8,9 @@ files of the source with their sequence functions and the source pinned
 (`seq_list_sequences`), describes a function (`seq_describe`) and gives the source
 text of a file (`seq_get_code`). A sequence is chosen with its source pinned, so it
 always means the same code. anyfield keeps no sequences of its own; it only shows
-what the gateway returns. Building a .seq (`seq_build`) is for the measurement, not
-the browser. A protocol script (protocol.py) is written here from the file and the
+what the gateway returns. Building a .seq (`seq_build`) is for the measurement and
+for the FOV the sequence plays at (`field_of_effect`, foe.py), not the browser. A
+protocol script (protocol.py) is written here from the file and the
 function's description, and stored in the CAS like a sources.toml.
 """
 
@@ -37,6 +38,10 @@ SOURCES_NAME = "sources.toml"
 # The default sources.toml stored in the CAS is stored again after this long: a file
 # in the user's tmp is gone a day after its last use, unless a project keeps it
 STORED_TTL_S = 600
+# How long a build may take (seq_build `timeout_s`): a tool call waits for it
+BUILD_TIMEOUT_S = 120
+# The gateway's FoE analysis of a .seq file
+FOE_TOOL = "rapisim_analyze_rf_foe"
 # Read: the text of a file in the CAS by its hash
 Read = Callable[[str], Awaitable[str]]
 
@@ -273,6 +278,42 @@ class SequenceCatalog(Cached):
         except protocols.ProtocolError as e:
             raise SequenceError(str(e)) from e
         return prot, await self.store_file(prot.file_name, prot.text)
+
+    async def build(self, seq: Sequence, timeout_s: int = BUILD_TIMEOUT_S) -> str:
+        """The hash of the sequence's .seq file in the CAS: a .seq file is one already,
+        anything else is built with its parameters (`seq_build`, as a dry run's first
+        step; the gateway answers the same inputs from its cache)."""
+        if seq.func is None:
+            if isinstance(seq, CasSequence) and seq.type == "seq":
+                return seq.sha256
+            raise SequenceError(f"{seq.name!r}: give the sequence function.")
+        args: dict[str, Any] = {**seq_args(seq), "func": seq.func, "timeout_s": timeout_s}
+        if seq.params:
+            args["params"] = dict(seq.params)
+        answer = await self._gateway("seq_build", args)
+        sha256 = answer.get("sha256") if isinstance(answer, dict) else None
+        if not isinstance(sha256, str):
+            raise SequenceError("The gateway answered seq_build without the hash of the .seq file.")
+        return sha256
+
+    async def field_of_effect(self, sha256: str) -> dict[str, Any]:
+        """The gateway's FoE analysis of a .seq file (`rapisim_analyze_rf_foe`) with its
+        defaults: no transform (the sequence as written), the default roi."""
+        answer = await self._gateway(FOE_TOOL, {"sequence": sha256})
+        if not isinstance(answer, dict):
+            raise SequenceError(f"The gateway answered {FOE_TOOL} without a result.")
+        return answer
+
+    async def _gateway(self, tool: str, args: dict[str, Any]) -> Any:
+        """An uncached gateway call; a failed one as SequenceError."""
+        if self._call is None:
+            raise SequenceError("The MRX gateway is not available.")
+        try:
+            return await self._call(tool, args)
+        except SequenceError:
+            raise
+        except Exception as e:
+            raise SequenceError(str(e) or type(e).__name__) from e
 
     async def resolve(self, name: str, source: SeqSource, file: str, func: str | None) -> SourceSequence:
         """The sequence `func` of `file` in the source `source` (named `name`), with

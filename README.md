@@ -189,7 +189,7 @@ Der Text ist Markdown und bleibt englisch (Rechtstext, wie in v3):
 | Feedback | `send_feedback`, `open_feedback` (auch Workspace-Panel `feedback`; siehe oben) |
 | Workspace | `open_workspace`, `get_layout`, `set_layout` (Anordnung pro Nutzer und Session, nicht im Zustand) |
 | Messen | `run_measurement`, `get_measurement`, `list_measurements`, `cancel_measurement`, `apply_measurement_protocol`, `open_scanner`, `open_scanner_config` (siehe unten) |
-| Sequenz | `list_sequence_sources`, `get_default_sequence_sources`, `get_sequence_sources`, `save_sequence_sources`, `list_sequences`, `get_sequence_params`, `get_sequence_code`, `select_sequence`, `open_sequence_browser`, `open_protocol`, `export_protocol` (alles vom Gateway, siehe unten) |
+| Sequenz | `list_sequence_sources`, `get_default_sequence_sources`, `get_sequence_sources`, `save_sequence_sources`, `list_sequences`, `get_sequence_params`, `get_sequence_code`, `select_sequence`, `open_sequence_browser`, `open_protocol`, `export_protocol`, `compute_fov` (alles vom Gateway, siehe unten) |
 
 Der Session-Zustand ist ein kleines JSON nur mit der Auswahl, keine Daten:
 
@@ -304,7 +304,19 @@ verschachtelte Listen bleiben beim Default. Werte, die vom Default abweichen, st
 prüft Namen und Typen gegen `get_sequence_params`; eine andere Sequenz beginnt bei ihren
 Defaults. Gewählt wird im Sequenz-Browser. Mit Session ist es die Sequenz der Session;
 ohne gibt die KI die Sequenz wie bei `select_sequence` an (`source`, `name`, `func`, optional
-`pinned`, oder `sha256`). Bauen kommt später mit dem Simulationstool.
+`pinned`, oder `sha256`).
+
+**FOV berechnen** (Knopf oben rechts im Protokoll, Tool `compute_fov`, `foe.py`): baut die
+Sequenz mit ihren Parametern (`seq_build`, wie der erste Schritt eines Dry-Runs, vom
+Gateway gecacht; eine `.seq` so, wie sie ist) und gibt sie an `rapisim_analyze_rf_foe`,
+**ohne** `transform`: das Volumen, das ihre HF-Pulse anregen, an der untransformierten
+Sequenz. Dessen `total_foe` (Box mit Mitte, Achsen, halben Ausdehnungen in m) wird das
+FOV: die Achsen jeweils auf die nächste Weltachse gelegt (eine unrotierte Sequenz gibt
+ein unrotiertes FOV), die Drehung als `rotation_deg`. Wo kein Puls begrenzt (die Ebene
+einer Schicht; die Box reicht dort bis an die roi), kommt die Größe aus dem FOV, das die
+Sequenz deklariert (`seq_fov`), sonst bleibt die aktuelle. Mit Session setzt das Tool
+das FOV als eigene Änderung, ohne gibt es es nur zurück; der Knopf rechnet ohne Session
+und setzt es über die `Selection`.
 
 Ein **Protokoll-Skript** (`export_protocol`, `protocol.py`) ist eine Sequenz mit ihren
 Parametern als eigenständige `.py` im Format von v3: PEP-723-Block (`uv run prot_x.py`
@@ -322,7 +334,7 @@ Warnung trotzdem.
 Quellen, Dateien und Parameter kommen von den Sequenz-Tools des Gateways
 (`seq_get_default_sources`, `seq_list_sources` mit dem Hash der `sources.toml`,
 `seq_list_sequences`, `seq_describe` und `seq_get_code` mit einem Quellobjekt; `seq_build`
-nutzt anyfield nicht), gecacht 10 Minuten (`sequences.py`). Den Text einer `sources.toml`
+nur für Messungen und `compute_fov`), gecacht 10 Minuten (`sequences.py`). Den Text einer `sources.toml`
 liest anyfield über `<gateway>/files/<sha256>`. Nichts davon führt Code aus, das Gateway
 liest den Quelltext. `list_sequences` liefert die Quelle gepinnt (ein GitHub-Ref als
 Commit, ein Paket mit Version), und so steht sie in `sequence.pinned`: dieselbe Wahl meint

@@ -449,6 +449,32 @@ export interface ChatTranscript {
   url: string | null;
 }
 /**
+ * What compute_fov returns: the FOV the sequence plays at (with a session also set
+ * in its state, `rev`), from the FoE analysis of its RF pulses.
+ */
+export interface ComputedFov {
+  /**
+   * The analysis' total_foe and seq_fov (world RAS, m)
+   */
+  foe: {
+    [k: string]: unknown;
+  };
+  fov: Fov;
+  /**
+   * Where the FOV is not from the pulses, and the analysis' warnings
+   */
+  notes: string[];
+  /**
+   * With a session: its revision after the change
+   */
+  rev?: number | null;
+  /**
+   * sha256 of the .seq file that was analysed
+   */
+  seq: string;
+  summary: string;
+}
+/**
  * What set_fov, move_fov and rotate_fov return.
  */
 export interface FovChange {

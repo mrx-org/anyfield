@@ -20,9 +20,11 @@ from fastmcp.apps.config import AppConfig
 from fastmcp.exceptions import ToolError
 from pydantic import Field
 
+from . import fov as fov_ops
 from .args import OptionalSessionKey
 from .file_tools import UserFiles
-from .models import CasSequence, SeqSource, Sequence, Session, SourceSequence, SourcesFile, State
+from .foe import FoeError, fov_of_foe
+from .models import CasSequence, Fov, SeqSource, Sequence, Session, SourceSequence, SourcesFile, State
 from .phantom_tools import Ctx
 from .scanner import protocol_context
 from .sequences import DocFormat, SequenceCatalog, SequenceError
@@ -409,6 +411,73 @@ def register(
             "warnings": prot.warnings,
             "script": prot.text,
         }
+
+    @mcp.tool
+    async def compute_fov(
+        session_key: OptionalSessionKey = None,
+        sequence: Annotated[
+            Sequence | None,
+            Field(
+                description="Without a session: the sequence (as select_sequence returns it, with its "
+                "params); with a session leave it out, the session's sequence is used"
+            ),
+        ] = None,
+        fov: Annotated[
+            Fov | None,
+            Field(
+                description="Without a session: the current FOV, whose size stays along axes nothing bounds"
+            ),
+        ] = None,
+    ) -> dict[str, Any]:
+        """Compute the FOV the sequence plays at, from its RF pulses alone: the
+        sequence is built with its parameters (as the first step of a dry run; a .seq
+        file as it is) and the gateway's rapisim_analyze_rf_foe estimates the volume
+        its pulses excite, on the untransformed sequence (no FOV transform: where it
+        acts at the isocentre in its own axes). That box becomes the FOV: centre,
+        rotation and its extent where a pulse bounds it (a slice's thickness), the
+        FOV the sequence declares in the other axes (the plane of a slice). With a
+        session the session's FOV is set to it (a change, undo-able); without one it
+        is only returned. Returns `fov`, `summary`, `notes`, `seq` (the .seq hash) and
+        `foe` (the analysis' total_foe and seq_fov). Takes as long as a build (cached
+        builds are quick)."""
+        if session_key is not None:
+            if sequence is not None or fov is not None:
+                raise ToolError(
+                    "With a session the session's sequence and FOV are used: leave out sequence and fov."
+                )
+            state = (await load(session_key)).state
+            seq, current = state.sequence, state.fov
+        else:
+            seq, current = sequence, fov or Fov()
+        if seq is None:
+            raise ToolError("No sequence chosen: choose one first (select_sequence).")
+        sha256 = await guard(catalog.build(seq))
+        answer = await guard(catalog.field_of_effect(sha256))
+        try:
+            computed, notes = fov_of_foe(answer, current)
+        except FoeError as e:
+            raise ToolError(str(e)) from e
+        out: dict[str, Any] = {
+            "seq": sha256,
+            "notes": notes + [str(w) for w in answer.get("warnings") or []],
+            "foe": {"total_foe": answer.get("total_foe"), "seq_fov": answer.get("seq_fov")},
+        }
+        if session_key is None:
+            return {**out, "fov": computed.model_dump(), "summary": fov_ops.describe(computed)}
+
+        def put(st: State) -> State:
+            if st.sequence != seq:
+                raise ToolError(
+                    "The session's sequence changed while its FOV was computed: compute it again."
+                )
+            if st.fov == current:
+                return st.model_copy(update={"fov": computed})
+            # Only the size of an axis nothing bounds comes from the FOV; it changed meanwhile
+            return st.model_copy(update={"fov": fov_of_foe(answer, st.fov)[0]})
+
+        session = await ctx.change(session_key, put)
+        new = session.state.fov
+        return {**out, "rev": session.rev, "fov": new.model_dump(), "summary": fov_ops.describe(new)}
 
     app_html(mcp, SEQUENCE_APP_URI, "Sequence browser", "sequence-browser-app.html", ctx.base_url, static_dir)
     app_html(mcp, PROTOCOL_APP_URI, "Protocol", "protocol-app.html", ctx.base_url, static_dir)

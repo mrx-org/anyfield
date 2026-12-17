@@ -4,6 +4,8 @@ TypeScript types (schema.py). tests/test_views.py checks the tools against them.
 
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from .models import Fov, Int3, Measurement, Phantom, ScannerConfig, Sequence, State
@@ -92,6 +94,18 @@ class FovChange(_View):
     rev: int
     fov: Fov
     summary: str
+
+
+class ComputedFov(_View):
+    """What compute_fov returns: the FOV the sequence plays at (with a session also set
+    in its state, `rev`), from the FoE analysis of its RF pulses."""
+
+    rev: int | None = Field(default=None, description="With a session: its revision after the change")
+    fov: Fov
+    summary: str
+    notes: list[str] = Field(description="Where the FOV is not from the pulses, and the analysis' warnings")
+    seq: str = Field(description="sha256 of the .seq file that was analysed")
+    foe: dict[str, Any] = Field(description="The analysis' total_foe and seq_fov (world RAS, m)")
 
 
 class JobProgress(_View):

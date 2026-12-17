@@ -6,8 +6,13 @@
   // without plain default (or a nested list) only shows it. The sequence is chosen in
   // the sequence browser (also a CAS .py/.ipynb's function). Bound to a Selection: a
   // session or local (MCP App without session, opened for one sequence).
+  // "Compute FOV" (top right) builds the sequence and sets the FOV to where its RF
+  // pulses act, on the untransformed sequence (compute_fov: the gateway's FoE analysis).
   import { m } from "../../../paraglide/messages.js";
+  import Crosshair from "@lucide/svelte/icons/crosshair";
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
+  import { toaster } from "../../toast";
   import { paramInput, sameValue } from "../../params";
   import { untrack } from "svelte";
   import { formatDefault, isCasSequence, sequenceLabel, sequenceSource, sourcePath } from "../../sequence";
@@ -60,16 +65,51 @@
     sel.patch({ sequence: { params: { [p.name]: back ? null : value } } });
   }
 
+  let computing = $state(false);
+
+  /** Set the FOV to where the sequence's RF pulses act (a change of its own, undo-able). */
+  async function computeFov() {
+    const st = sel.state;
+    if (!current || !st || computing) return;
+    computing = true;
+    try {
+      const { fov } = await sel.client.computeFov(current, st.fov);
+      await sel.commit({ fov });
+      toaster.success({ title: m.protocol_fov_computed() });
+    } catch (e) {
+      toaster.error({ title: m.protocol_fov_failed(), description: e instanceof Error ? e.message : String(e) });
+    } finally {
+      computing = false;
+    }
+  }
 </script>
 
 <div class="flex h-full flex-col gap-3 overflow-y-auto p-3 text-sm text-text">
   <section class="flex flex-col gap-2">
     {#if current}
-      <div class="flex min-w-0 flex-col">
-        <span class="truncate font-medium" title={sequenceLabel(current)}>{current.func ?? current.name}</span>
-        <span class="truncate text-xs text-muted" title={sourcePath(current)}>
-          {sequenceSource(current)} · {current.name}
-        </span>
+      <div class="flex items-start gap-2">
+        <div class="flex min-w-0 flex-1 flex-col">
+          <span class="truncate font-medium" title={sequenceLabel(current)}>{current.func ?? current.name}</span>
+          <span class="truncate text-xs text-muted" title={sourcePath(current)}>
+            {sequenceSource(current)} · {current.name}
+          </span>
+        </div>
+        <button
+          type="button"
+          class="btn btn-sm preset-tonal shrink-0 text-xs"
+          title={m.protocol_compute_fov_title()}
+          aria-busy={computing}
+          disabled={computing || needsFunc || !sel.state}
+          onclick={computeFov}
+        >
+          {#if computing}
+            <LoaderCircle class="size-4 animate-spin" aria-hidden="true" />
+            {m.protocol_computing_fov()}
+          {:else}
+            <Crosshair class="size-4" aria-hidden="true" />
+            {m.protocol_compute_fov()}
+          {/if}
+        </button>
       </div>
     {:else if sel.state}
       <span class="text-xs text-muted">{m.protocol_no_sequence()}</span>
