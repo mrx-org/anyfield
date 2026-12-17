@@ -626,6 +626,9 @@
      own (DockTab) and look like Skeleton's tabs: no background of their own, the shown
      panel underlined in the accent (fainter in the other groups), a tonal hover. */
   :global(.anyfield-dock) {
+    /* Hidden tabs (renderer "always") stay in the document, moved below their group:
+       without clipping they would make the page taller than the window */
+    overflow: hidden;
     color-scheme: inherit;
     --dv-group-view-background-color: var(--color-bg);
     --dv-tabs-and-actions-container-background-color: var(--color-panel);
