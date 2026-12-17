@@ -306,17 +306,17 @@ Defaults. Gewählt wird im Sequenz-Browser. Mit Session ist es die Sequenz der S
 ohne gibt die KI die Sequenz wie bei `select_sequence` an (`source`, `name`, `func`, optional
 `pinned`, oder `sha256`).
 
-**FOV berechnen** (Knopf oben rechts im Protokoll, Tool `compute_fov`, `foe.py`): baut die
+**FoE berechnen** (Knopf oben rechts im Protokoll, Tool `compute_fov`, `foe.py`): baut die
 Sequenz mit ihren Parametern (`seq_build`, wie der erste Schritt eines Dry-Runs, vom
 Gateway gecacht; eine `.seq` so, wie sie ist) und gibt sie an `rapisim_analyze_rf_foe`,
 **ohne** `transform`: das Volumen, das ihre HF-Pulse anregen, an der untransformierten
 Sequenz. Dessen `total_foe` (Box mit Mitte, Achsen, halben Ausdehnungen in m) wird das
-FOV: die Achsen jeweils auf die nächste Weltachse gelegt (eine unrotierte Sequenz gibt
-ein unrotiertes FOV), die Drehung als `rotation_deg`. Wo kein Puls begrenzt (die Ebene
-einer Schicht; die Box reicht dort bis an die roi), kommt die Größe aus dem FOV, das die
-Sequenz deklariert (`seq_fov`), sonst bleibt die aktuelle. Mit Session setzt das Tool
-das FOV als eigene Änderung, ohne gibt es es nur zurück; der Knopf rechnet ohne Session
-und setzt es über die `Selection`.
+FOV, so wie es zurückkommt: die Achsen jeweils auf die nächste Weltachse gelegt (eine
+unrotierte Sequenz gibt ein unrotiertes FOV), die Drehung als `rotation_deg`. Wo kein
+Puls begrenzt (die Ebene einer Schicht), reicht die Box über die ganze roi der Analyse
+(2 m); nichts wird geklemmt. Deshalb darf ein FOV bis 4000 mm groß sein (`MAX_SIZE_MM`).
+Mit Session setzt das Tool das FOV als eigene Änderung, ohne gibt es es nur zurück; der
+Knopf rechnet ohne Session und setzt es über die `Selection`.
 
 Ein **Protokoll-Skript** (`export_protocol`, `protocol.py`) ist eine Sequenz mit ihren
 Parametern als eigenständige `.py` im Format von v3: PEP-723-Block (`uv run prot_x.py`

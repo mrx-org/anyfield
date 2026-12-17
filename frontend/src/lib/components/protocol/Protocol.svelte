@@ -6,8 +6,9 @@
   // without plain default (or a nested list) only shows it. The sequence is chosen in
   // the sequence browser (also a CAS .py/.ipynb's function). Bound to a Selection: a
   // session or local (MCP App without session, opened for one sequence).
-  // "Compute FOV" (top right) builds the sequence and sets the FOV to where its RF
-  // pulses act, on the untransformed sequence (compute_fov: the gateway's FoE analysis).
+  // "Compute FoE" (top right) builds the sequence and sets the FOV to the Field of
+  // Effect of its RF pulses, on the untransformed sequence (compute_fov: the gateway's
+  // FoE analysis), as returned.
   import { m } from "../../../paraglide/messages.js";
   import Crosshair from "@lucide/svelte/icons/crosshair";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
@@ -69,15 +70,14 @@
 
   /** Set the FOV to where the sequence's RF pulses act (a change of its own, undo-able). */
   async function computeFov() {
-    const st = sel.state;
-    if (!current || !st || computing) return;
+    if (!current || !sel.state || computing) return;
     computing = true;
     try {
-      const { fov } = await sel.client.computeFov(current, st.fov);
+      const { fov } = await sel.client.computeFov(current);
       await sel.commit({ fov });
-      toaster.success({ title: m.protocol_fov_computed() });
+      toaster.success({ title: m.protocol_foe_set() });
     } catch (e) {
-      toaster.error({ title: m.protocol_fov_failed(), description: e instanceof Error ? e.message : String(e) });
+      toaster.error({ title: m.protocol_foe_failed(), description: e instanceof Error ? e.message : String(e) });
     } finally {
       computing = false;
     }
@@ -97,17 +97,17 @@
         <button
           type="button"
           class="btn btn-sm preset-tonal shrink-0 text-xs"
-          title={m.protocol_compute_fov_title()}
+          title={m.protocol_compute_foe_title()}
           aria-busy={computing}
           disabled={computing || needsFunc || !sel.state}
           onclick={computeFov}
         >
           {#if computing}
             <LoaderCircle class="size-4 animate-spin" aria-hidden="true" />
-            {m.protocol_computing_fov()}
+            {m.protocol_computing_foe()}
           {:else}
             <Crosshair class="size-4" aria-hidden="true" />
-            {m.protocol_compute_fov()}
+            {m.protocol_compute_foe()}
           {/if}
         </button>
       </div>

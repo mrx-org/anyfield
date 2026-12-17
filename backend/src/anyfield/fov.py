@@ -8,7 +8,8 @@ import numpy as np
 
 from .models import Fov, Vec3
 
-MAX_SIZE_MM = 600.0
+# Room for the FoE of a sequence (compute_fov): across the analysis' roi (2 m), tilted
+MAX_SIZE_MM = 4000.0
 
 
 def rotation_matrix(rotation_deg: Vec3) -> np.ndarray:

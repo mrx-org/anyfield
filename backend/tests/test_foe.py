@@ -35,11 +35,12 @@ EPI = {
 }
 
 
-def test_a_slice_takes_its_thickness_from_the_pulses_and_its_plane_from_the_sequence():
-    fov, notes = fov_of_foe(EPI, Fov())
+def test_a_slice_is_the_box_as_returned_across_the_roi_in_its_plane():
+    fov, notes = fov_of_foe(EPI)
     assert fov.center_mm == pytest.approx((0, 0, 0))
     assert fov.rotation_deg == pytest.approx((0, 0, 0))
-    assert fov.size_mm == pytest.approx((200, 200, 8.008))
+    # Nothing clamped and not the declared 200 mm: the roi's 2 m, as the analysis gives it
+    assert fov.size_mm == pytest.approx((2000, 2000, 8.008))
     assert "x, y" in notes[0]
 
 
@@ -51,7 +52,7 @@ def test_a_tilted_slab_gives_its_centre_rotation_and_size(rotation):
         "seq_fov": xyz((0.3, 0.3, 0.3)),
         "total_foe": box((0.01, -0.02, 0.03), [r[:, 2], -r[:, 0], r[:, 1]], (0.02, 0.1, 0.15)),
     }
-    fov, notes = fov_of_foe(answer, Fov())
+    fov, notes = fov_of_foe(answer)
     assert notes == []
     assert fov.center_mm == pytest.approx((10, -20, 30))
     # The same box: each of its edges (axis and length) is one of the FOV's
@@ -65,27 +66,17 @@ def test_a_tilted_slab_gives_its_centre_rotation_and_size(rotation):
         assert fov.size_mm == pytest.approx((200, 300, 40))
 
 
-def test_axes_nothing_bounds_keep_the_current_size_without_a_declared_fov():
-    answer = {
-        "seq_fov": xyz((1, 1, 1)),  # the analysis' stand-in when the .seq declares none
-        "total_foe": box((0, 0, 0.05), np.eye(3), (1, 1, 0.0025)),
-    }
-    fov, _ = fov_of_foe(answer, Fov(size_mm=(220, 180, 100)))
-    assert fov.size_mm == pytest.approx((220, 180, 5))
-    assert fov.center_mm == pytest.approx((0, 0, 50))
-
-
-def test_without_any_selective_pulse_only_the_declared_fov_is_used():
+def test_without_any_selective_pulse_the_fov_is_the_whole_roi():
     answer = {"seq_fov": xyz((0.25, 0.25, 0.1)), "total_foe": box((0, 0, 0), np.eye(3), (1, 1, 1))}
-    fov, notes = fov_of_foe(answer, Fov())
-    assert fov.size_mm == pytest.approx((250, 250, 100))
+    fov, notes = fov_of_foe(answer)
+    assert fov.size_mm == pytest.approx((2000, 2000, 2000))
     assert "no slice or slab" in notes[0]
 
 
 @pytest.mark.parametrize("answer", [{}, {"total_foe": box((0, 0, 0), np.eye(3), (0, 0, 0))}])
 def test_no_box_or_an_empty_one_is_an_error(answer):
     with pytest.raises(FoeError):
-        fov_of_foe(answer, Fov())
+        fov_of_foe(answer)
 
 
 def test_euler_at_gimbal_lock_still_gives_the_matrix():
@@ -138,13 +129,13 @@ async def test_with_a_session_the_sequence_is_built_analysed_without_transform_a
     got = (await client.call_tool("compute_fov", {"session_key": client.key})).structured_content
     ComputedFov.model_validate(got)
     assert got["seq"] == SEQ_HASH
-    assert got["fov"]["size_mm"] == pytest.approx([200, 200, 8.008])
+    assert got["fov"]["size_mm"] == pytest.approx([2000, 2000, 8.008])
     built = next(a for t, a in gateway.calls if t == "seq_build")
     assert built["func"] == "main" and built["params"] == {"fov": 0.25}
     assert built["source"] == {"type": "cas", "path": PY_HASH}
     assert ("rapisim_analyze_rf_foe", {"sequence": SEQ_HASH}) in gateway.calls
     state = (await client.call_tool("get_state", {"session_key": client.key})).structured_content["state"]
-    assert state["fov"]["size_mm"] == pytest.approx([200, 200, 8.008])
+    assert state["fov"]["size_mm"] == pytest.approx([2000, 2000, 8.008])
     # A change of its own: undo brings the old FOV back
     undone = (await client.call_tool("undo", {"session_key": client.key})).structured_content
     assert undone["state"]["fov"] == Fov().model_dump(mode="json")
@@ -154,7 +145,7 @@ async def test_a_seq_file_is_analysed_as_it_is(client, gateway):
     seq = {"sha256": SEQ_HASH, "type": "seq", "name": "epi.seq"}
     got = (await client.call_tool("compute_fov", {"sequence": seq})).structured_content
     assert ComputedFov.model_validate(got).rev is None
-    assert got["fov"]["size_mm"] == pytest.approx([200, 200, 8.008])
+    assert got["fov"]["size_mm"] == pytest.approx([2000, 2000, 8.008])
     assert not any(t == "seq_build" for t, _ in gateway.calls)
     assert ("rapisim_analyze_rf_foe", {"sequence": SEQ_HASH}) in gateway.calls
 

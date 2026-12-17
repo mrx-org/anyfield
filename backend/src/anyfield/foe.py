@@ -4,9 +4,9 @@ of Effect of its RF pulses) as a `Fov`. Pure: no I/O.
 The analysis runs on the untransformed sequence (no `transform`): its answer is where
 the sequence's pulses act at the scanner's isocentre in its own axes. Its `total_foe`
 is a box (centre, three orthonormal axes, half extents; world RAS in m) around the
-pulses that may excite, cropped to the roi (default: half extents of 1 m). An axis
-no pulse limits (the plane of a slice) reaches across the roi there: its size is
-taken from the FOV the sequence declares (`seq_fov`), else the current one stays.
+pulses that may excite, cropped to the roi (default: half extents of 1 m). The FOV is
+that box as it is: along an axis no pulse limits (the plane of a slice) it reaches
+across the roi, nothing is clamped or taken from elsewhere.
 
 The box's axes come in any order and sign. Each is put onto the world axis it is
 closest to, so that an unrotated sequence gives an unrotated FOV with its sizes on
@@ -21,11 +21,11 @@ from typing import Any
 
 import numpy as np
 
-from .fov import MAX_SIZE_MM, normalize_angle
+from .fov import normalize_angle
 from .models import Fov
 
-# A half extent past this is not bounded by a pulse but by the roi (or 1000 m)
-UNBOUNDED_MM = MAX_SIZE_MM / 2
+# A half extent past this is not bounded by a pulse but by the roi (default 1 m)
+UNBOUNDED_MM = 500.0
 
 
 class FoeError(ValueError):
@@ -52,9 +52,9 @@ def euler_deg(r: np.ndarray) -> tuple[float, float, float]:
     return tuple(normalize_angle(round(math.degrees(a), 6)) + 0.0 for a in (ax, ay, az))  # type: ignore[return-value]
 
 
-def fov_of_foe(answer: dict[str, Any], current: Fov) -> tuple[Fov, list[str]]:
-    """The FOV of a `rapisim_analyze_rf_foe` answer and notes about it. `current`
-    gives the size of an axis that neither a pulse nor the sequence's FOV bounds."""
+def fov_of_foe(answer: dict[str, Any]) -> tuple[Fov, list[str]]:
+    """The FOV of a `rapisim_analyze_rf_foe` answer (its `total_foe` as it is) and notes
+    about it."""
     box = answer.get("total_foe") if isinstance(answer, dict) else None
     if not isinstance(box, dict):
         raise FoeError("The FoE analysis answered without a total_foe.")
@@ -65,8 +65,6 @@ def fov_of_foe(answer: dict[str, Any], current: Fov) -> tuple[Fov, list[str]]:
     center_mm = _vec(box.get("center")) * 1000
     if np.all(half_mm <= 0):
         raise FoeError("No RF pulse of the sequence reaches the phantom: its Field of Effect is empty.")
-    seq_fov = answer.get("seq_fov")
-    seq_mm = _vec(seq_fov) * 1000 if isinstance(seq_fov, dict) else None
 
     # The box's axes onto the world axes they are closest to (column j of R: world axis j)
     a = np.array(axes)  # rows: box axes
@@ -82,30 +80,19 @@ def fov_of_foe(answer: dict[str, Any], current: Fov) -> tuple[Fov, list[str]]:
         j = int(np.argmin(np.abs(np.diag(r))))
         r[:, j] = -r[:, j]
 
+    open_axes = ["xyz"[j] for j in range(3) if half[j] > UNBOUNDED_MM]
     notes: list[str] = []
-    size = list(current.size_mm)
-    open_axes = []
-    for j in range(3):
-        if half[j] <= UNBOUNDED_MM:
-            size[j] = max(2 * half[j], 1e-3)
-            continue
-        open_axes.append("xyz"[j])
-        declared = float(np.abs(r[:, j]) @ seq_mm) if seq_mm is not None else math.inf
-        if 0 < declared <= MAX_SIZE_MM:
-            size[j] = declared
     if len(open_axes) == 3:
         notes.append(
-            "No RF pulse limits the excited volume (no slice or slab selection): only the "
-            "size the sequence declares is used, centred at the isocentre."
+            "No RF pulse limits the excited volume (no slice or slab selection): the FOV is the whole roi."
         )
     elif open_axes:
         notes.append(
-            f"Along {', '.join(open_axes)} no RF pulse limits the volume: the size there is the "
-            "FOV the sequence declares (or the current one)."
+            f"Along {', '.join(open_axes)} no RF pulse limits the volume: the FOV reaches across the roi there."
         )
     fov = Fov(
         center_mm=tuple(round(float(c), 6) + 0.0 for c in center_mm),  # type: ignore[arg-type]
         rotation_deg=euler_deg(r),
-        size_mm=tuple(round(min(float(s), MAX_SIZE_MM), 6) for s in size),  # type: ignore[arg-type]
+        size_mm=tuple(round(max(2 * float(h), 1e-3), 6) for h in half),  # type: ignore[arg-type]
     )
     return fov, notes

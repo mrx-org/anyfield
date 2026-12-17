@@ -265,7 +265,8 @@
     { axes: [0, 2], normal: 1, turn: -1 },
     { axes: [1, 2], normal: 0, turn: 1 },
   ] as const;
-  const MAX_SIZE_MM = 600;
+  /** As the server's (fov.py): room for the FoE of a sequence (compute_fov). */
+  const MAX_SIZE_MM = 4000;
   const MM_PER_WHEEL_PX = 0.02;
 
   type Hit = { mm: Vec3; tile: number; axCorSag: 0 | 1 | 2 };

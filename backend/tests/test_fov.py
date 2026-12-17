@@ -19,7 +19,7 @@ def test_move_and_rotate_are_relative():
     assert f.center_mm == (2, 3, 4) and f.rotation_deg == (90, 0, 0)
 
 
-@pytest.mark.parametrize("size", [(0, 1, 1), (1, -1, 1), (1, 1, 601)])
+@pytest.mark.parametrize("size", [(0, 1, 1), (1, -1, 1), (1, 1, 4001)])
 def test_size_limits(size):
     with pytest.raises(ValueError):
         set_fov(Fov(), size_mm=size)
