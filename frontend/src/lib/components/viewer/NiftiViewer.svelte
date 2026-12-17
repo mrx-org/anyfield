@@ -5,8 +5,11 @@
   //   pick (state field `view`). The tissues are combined here, in a Web Worker, from
   //   the phantom's .zip (PhantomVolume). Loads the phantom only while it is shown.
   // - or a NIfTI (e.g. a reconstruction in the gateway's CAS, `/files/<hash>`).
-  // As a tool, next to the plane a dropdown: what this viewer showed (state field
-  // `niftis`, newest first; url null: the phantom), only that. What a viewer shows goes
+  // As a tool, next to the plane a menu: what this viewer showed (state field
+  // `niftis`, newest first; url null: the phantom), only that. Each entry by its file
+  // name without extension, a title of its own (e.g. from the AI) quoted, an icon for a
+  // complex image. A complex image (magnitude `url`, phase `phase_url`) has a button
+  // that switches between the two; a NIfTI shown has a download button. What a viewer shows goes
   // in front (picked, or the first it shows); every viewer follows the front, so a NIfTI
   // opened elsewhere (a finished measurement, the AI) shows here.
   // Which one a viewer shows is per viewer, not in the state; it starts with `url`, else
@@ -14,10 +17,18 @@
   // `grid: "fov"`: the phantom on the planned scan grid (state fields `fov` and `matrix`),
   // resliced by the gateway.
   import { m } from "../../../paraglide/messages.js";
+  import ChevronDown from "@lucide/svelte/icons/chevron-down";
+  import CircleLetterM from "@lucide/svelte/icons/circle-letter-m";
+  import CircleLetterP from "@lucide/svelte/icons/circle-letter-p";
+  import Download from "@lucide/svelte/icons/download";
+  import Radius from "@lucide/svelte/icons/radius";
+  import { Menu, Portal } from "@skeletonlabs/skeleton-svelte";
+  import { downloadFile } from "../../download";
   import { phantomSource } from "../../phantom";
   import { MapsLoader, niftiName } from "../../state/maps.svelte";
-  import { recentPatch } from "../../state/niftis";
+  import { niftiLabel, recentPatch } from "../../state/niftis";
   import { PhantomVolume } from "../../state/phantom-volume.svelte";
+  import { toaster } from "../../toast";
   import { DEFAULT_PHANTOM } from "../../state/patch";
   import type { Selection } from "../../state/selection";
   import type { PhantomChoice, RecentNifti, ScanGrid, ViewVolume } from "../../types";
@@ -29,6 +40,7 @@
     sel,
     url = null,
     title = null,
+    phase_url = null,
     grid = null,
   }: {
     sel: Selection;
@@ -36,6 +48,8 @@
     url?: string | null;
     /** Its name (default: the file name of the URL). */
     title?: string | null;
+    /** The phase of a complex image; `url` is then its magnitude. */
+    phase_url?: string | null;
     /** "fov": the phantom on the planned scan grid. */
     grid?: "fov" | null;
   } = $props();
@@ -72,9 +86,21 @@
   const shownUrl = $derived(
     !choosable ? null : picked !== undefined ? picked : (start ?? (sel.state ? (head ?? null) : null)),
   );
-  const shownTitle = $derived(
-    shownUrl === null ? null : (niftis.find((n) => n.url === shownUrl)?.title || (shownUrl === url ? title : null) || null),
+  /** The entry shown (null: the phantom): of the list, else as the tool was opened. */
+  const shownEntry = $derived<RecentNifti | null>(
+    shownUrl === null
+      ? null
+      : (niftis.find((n) => n.url === shownUrl) ??
+          (shownUrl === url
+            ? { url, title: title ?? "", phase_url: phase_url ?? null }
+            : { url: shownUrl, title: "", phase_url: null })),
   );
+  const shownTitle = $derived(shownEntry?.title || null);
+  /** Of a complex image: the phase shown (per viewer; stays when another one is picked). */
+  let phase = $state(false);
+  const showsPhase = $derived(phase && !!shownEntry?.phase_url);
+  /** URL of the volume shown: the NIfTI's, of a complex image its magnitude or phase. */
+  const volumeUrl = $derived(showsPhase ? shownEntry!.phase_url! : shownUrl);
 
   // Something new in front (opened elsewhere, picked in another viewer): show it
   let seenHead: string | null | undefined = undefined;
@@ -95,7 +121,10 @@
     added = true;
     const first = start ?? (sel.state.niftis.length ? undefined : null);
     if (first !== undefined && !sel.state.niftis.some((n) => n.url === first)) {
-      const patch = recentPatch(sel.state, { url: first, title: first ? (title ?? "") : "" });
+      const patch = recentPatch(
+        sel.state,
+        first ? { url: first, title: title ?? "", phase_url: phase_url ?? null } : { url: null, title: "" },
+      );
       if (patch) sel.patch(patch);
     }
   });
@@ -109,20 +138,30 @@
   }
 
   const phantomLabel = $derived(`${m.viewer_source_phantom({ name })}${phantom ? "" : ` (${m.common_default()})`}`);
-  const label = (n: RecentNifti) => (n.url === null ? phantomLabel : n.title || niftiName(n.url));
+  // Menu values: a NIfTI's URL, or this for the phantom
+  const PHANTOM = "phantom";
 
-  /** The NIfTI shown; NiiVue tells the format by the name, so a title like x.nii.gz names it. */
-  const fileVolume = $derived<ViewVolume | null>(
-    shownUrl
-      ? {
-          id: shownUrl,
-          url: shownUrl,
-          name: shownTitle && /\.nii(\.gz)?$/.test(shownTitle) ? shownTitle : niftiName(shownUrl),
-          label: shownTitle ?? "",
-          unit: "",
-        }
-      : null,
+  /** The file name the volume shown has; NiiVue tells the format by it, so a title like
+   * x.nii.gz (of the magnitude) names it. */
+  const fileName = $derived(
+    volumeUrl === null
+      ? ""
+      : !showsPhase && shownTitle && /\.nii(\.gz)?$/.test(shownTitle)
+        ? shownTitle
+        : niftiName(volumeUrl),
   );
+  const fileVolume = $derived<ViewVolume | null>(
+    volumeUrl ? { id: volumeUrl, url: volumeUrl, name: fileName, label: shownTitle ?? "", unit: "" } : null,
+  );
+
+  async function download() {
+    if (!volumeUrl) return;
+    try {
+      await downloadFile(sel.client.transport, volumeUrl, fileName);
+    } catch (e) {
+      toaster.error({ title: m.viewer_download_failed(), description: e instanceof Error ? e.message : String(e) });
+    }
+  }
 
   // --- The phantom -------------------------------------------------------------------
 
@@ -154,27 +193,76 @@
   const phantomTitle = $derived(`${(phantom ?? DEFAULT_PHANTOM).name} (${phantomSource(phantom ?? DEFAULT_PHANTOM)})`);
 </script>
 
+{#snippet entry(n: RecentNifti | null)}
+  {#if n?.url}
+    {@const l = niftiLabel({ url: n.url, title: n.title })}
+    {#if n.phase_url}<Radius class="size-3.5 shrink-0 text-muted" aria-label={m.viewer_complex()} />{/if}
+    <span class="min-w-0 flex-1 truncate">{l.quoted ? m.viewer_nifti_title({ title: l.text }) : l.text}</span>
+  {:else}
+    <span class="min-w-0 flex-1 truncate">{phantomLabel}</span>
+  {/if}
+{/snippet}
+
 {#snippet source()}
-  <select
-    class="select min-w-0 flex-1 text-xs font-medium"
-    aria-label={m.viewer_source()}
-    title={shownUrl ?? phantomTitle}
-    value={shownUrl ?? ""}
-    onchange={(e) => pick(e.currentTarget.value)}
-  >
-    {#if !niftis.some((n) => n.url === shownUrl)}
-      <option value={shownUrl ?? ""}>{shownUrl ? (shownTitle ?? niftiName(shownUrl)) : phantomLabel}</option>
-    {/if}
-    {#each niftis as n (n.url ?? "")}<option value={n.url ?? ""}>{label(n)}</option>{/each}
-  </select>
+  <Menu onSelect={(e) => pick(e.value === PHANTOM ? "" : e.value)}>
+    <Menu.Trigger
+      class="input flex min-w-0 flex-1 items-center gap-1 px-2 py-1 text-left text-xs"
+      aria-label={m.viewer_source()}
+      title={shownUrl ?? phantomTitle}
+    >
+      {@render entry(shownEntry)}
+      <ChevronDown class="size-4 shrink-0 text-muted" aria-hidden="true" />
+    </Menu.Trigger>
+    <Portal>
+      <Menu.Positioner>
+        <Menu.Content class="max-h-96 overflow-y-auto">
+          {#if !niftis.some((n) => n.url === shownUrl)}
+            <Menu.Item value={shownUrl ?? PHANTOM} title={shownUrl ?? phantomTitle}>
+              <div class="flex min-w-0 items-center gap-1 text-xs">{@render entry(shownEntry)}</div>
+            </Menu.Item>
+          {/if}
+          {#each niftis as n (n.url ?? PHANTOM)}
+            <Menu.Item value={n.url ?? PHANTOM} title={n.url ?? phantomTitle}>
+              <div class="flex min-w-0 items-center gap-1 text-xs">{@render entry(n)}</div>
+            </Menu.Item>
+          {/each}
+        </Menu.Content>
+      </Menu.Positioner>
+    </Portal>
+  </Menu>
   {#if loading}<span class="shrink-0 text-xs text-accent">{m.common_preparing()}</span>{/if}
+{/snippet}
+
+{#snippet niftiControls()}
+  {#if choosable && sel.state}{@render source()}{/if}
+  {#if shownEntry?.phase_url}
+    {@const label = showsPhase ? m.viewer_phase_shown() : m.viewer_magnitude_shown()}
+    <button
+      type="button"
+      class="btn-icon btn-icon-sm shrink-0 hover:preset-tonal"
+      aria-label={label}
+      title={label}
+      onclick={() => (phase = !showsPhase)}
+    >
+      {#if showsPhase}<CircleLetterP class="size-4" aria-hidden="true" />{:else}<CircleLetterM class="size-4" aria-hidden="true" />{/if}
+    </button>
+  {/if}
+  <button
+    type="button"
+    class="btn-icon btn-icon-sm shrink-0 hover:preset-tonal"
+    aria-label={m.viewer_download()}
+    title={m.viewer_download()}
+    onclick={download}
+  >
+    <Download class="size-4" aria-hidden="true" />
+  </button>
 {/snippet}
 
 <div class="flex h-full min-h-64 flex-col gap-1 text-sm text-text">
   {#if !(choosable && sel.state)}
     <div class="flex items-baseline gap-2">
       {#if shownUrl}
-        <span class="truncate font-medium" title={shownUrl}>{shownTitle ?? niftiName(shownUrl)}</span>
+        <span class="flex min-w-0 items-center gap-1 font-medium" title={shownUrl}>{@render entry(shownEntry)}</span>
       {:else}
         <span class="truncate font-medium" title={phantomTitle}>
           {name}{#if !phantom}<span class="ml-1 text-xs font-normal text-muted">({m.common_default()})</span>{/if}
@@ -186,7 +274,7 @@
 
   {#if shownUrl}
     <VolumeViewer volume={fileVolume} fill>
-      {#snippet controls()}{#if choosable && sel.state}{@render source()}{/if}{/snippet}
+      {#snippet controls()}{@render niftiControls()}{/snippet}
     </VolumeViewer>
   {:else if scanGrid}
     <PhantomViewer

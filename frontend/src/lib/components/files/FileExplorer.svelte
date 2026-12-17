@@ -79,6 +79,7 @@
   import type { HTMLAttributes } from "svelte/elements";
   import { RECO_TOOL } from "../../measure";
   import { casSequence, isCasSequence, sequencePatch } from "../../sequence";
+  import { downloadFile } from "../../download";
   import { recentPatch } from "../../state/niftis";
   import type { Resource } from "../../state/resource.svelte";
   import type { Selection } from "../../state/selection";
@@ -243,7 +244,6 @@
   let ascending = $state(false);
 
   const shown = $derived(sortFiles(files ?? [], sortKey, ascending));
-  const chat = $derived(!!sel.client.transport.openLink);
 
   // The lists of the mode (filtered by the server)
   $effect(() => {
@@ -348,17 +348,9 @@
     }
   }
 
-  /** In a chat through the host (the sandbox blocks downloads), else as a link. */
   async function download(f: UserFile) {
-    if (!chat) {
-      const a = document.createElement("a");
-      a.href = f.url;
-      a.download = f.name;
-      a.click();
-      return;
-    }
     try {
-      await sel.client.transport.openLink?.(f.url);
+      await downloadFile(sel.client.transport, f.url, f.name);
     } catch (e) {
       toaster.error({ title: m.files_download_failed(), description: e instanceof Error ? e.message : String(e) });
     }

@@ -340,6 +340,12 @@ class RecentNifti(BaseModel):
         "(`phantom`, tissues combined)",
     )
     title: str = Field(default="", max_length=200, description="Its name in the viewer's list")
+    phase_url: str | None = Field(
+        default=None,
+        pattern=r"^https?://",
+        max_length=2000,
+        description="The phase of a complex image (a NIfTI); `url` is then its magnitude. null: a real image",
+    )
 
 
 class SourcesFile(BaseModel):

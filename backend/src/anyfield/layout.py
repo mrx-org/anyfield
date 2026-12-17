@@ -48,6 +48,12 @@ class NiftiViewerOptions(BaseModel):
         "in the gateway's CAS: <gateway>/files/<sha256>",
     )
     title: str | None = Field(default=None, max_length=200, description="Its name above the view")
+    phase_url: str | None = Field(
+        default=None,
+        pattern=r"^https?://",
+        max_length=2000,
+        description="The phase of a complex image (a NIfTI); `url` is then its magnitude",
+    )
     grid: Literal["fov"] | None = Field(
         default=None,
         description="'fov': the phantom resampled onto the planned scan grid (state fov and matrix); "

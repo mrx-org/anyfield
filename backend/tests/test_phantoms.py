@@ -460,3 +460,13 @@ async def test_a_cas_phantom_without_a_name_gets_its_file_name(client):
     assert r["state"]["phantom"]["name"] == "mine.zip"  # from the caller's files
     r = await call(client, "select_phantom", sha256="d" * 64)
     assert r["phantom"]["name"] == "dddddddddddd….zip"  # not among them: the hash
+
+
+async def test_nifti_viewer_shows_a_complex_image(client):
+    magnitude, phase = f"{GATEWAY}/files/{'a' * 64}", f"{GATEWAY}/files/{'b' * 64}"
+    r = await call(client, "open_nifti_viewer", session_key=client.key, url=magnitude, phase_url=phase)
+    assert r["state"]["niftis"][0] == {"url": magnitude, "title": "", "phase_url": phase}
+    with pytest.raises(ToolError, match="give url"):
+        await call(client, "open_nifti_viewer", phase_url=phase)
+    with pytest.raises(ToolError, match="Invalid url"):
+        await call(client, "open_nifti_viewer", url=magnitude, phase_url="javascript:x")

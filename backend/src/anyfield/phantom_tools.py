@@ -301,6 +301,7 @@ def register(
         ] = None,
         url: Annotated[str | None, Field(description=_NIFTI_FIELDS["url"].description)] = None,
         title: Annotated[str | None, Field(description=_NIFTI_FIELDS["title"].description)] = None,
+        phase_url: Annotated[str | None, Field(description=_NIFTI_FIELDS["phase_url"].description)] = None,
         grid: Annotated[Literal["fov"] | None, Field(description=_NIFTI_FIELDS["grid"].description)] = None,
     ) -> dict[str, Any]:
         """Show the NIfTI viewer: a large view of a volume, with the plane (tra, cor,
@@ -314,15 +315,19 @@ def register(
         user ends up with comes back to the chat.
         With `url`: any NIfTI instead of the phantom (e.g. a reconstruction in the
         gateway's CAS, `<gateway>/files/<sha256>`), named `title`; with or without a
-        session. With a session it goes to the front of the state's `niftis` (what the
+        session. A complex image: its magnitude as `url`, its phase as `phase_url` (the
+        user switches between them). With a session it goes to the front of the state's `niftis` (what the
         viewer showed, newest first; url null: the phantom), which the viewer lists to
         pick from; a viewer follows the newest. `grid="fov"`: the phantom on the planned scan grid (fov, matrix).
-        In a workspace: panel {"tool": "nifti_viewer", "options": {"url": ..., "title": ...}}.
+        In a workspace: panel {"tool": "nifti_viewer", "options": {"url": ..., "title": ...,
+        "phase_url": ...}}.
         In clients without MCP Apps this returns the state."""
         try:
-            NiftiViewerOptions(url=url, title=title, grid=grid)
+            NiftiViewerOptions(url=url, title=title, phase_url=phase_url, grid=grid)
         except ValidationError as e:
-            raise ToolError(f"Invalid url, title or grid: {e.errors()[0]['msg']}") from e
+            raise ToolError(f"Invalid url, title, phase_url or grid: {e.errors()[0]['msg']}") from e
+        if phase_url is not None and url is None:
+            raise ToolError("phase_url is the phase of the image in url: give url (its magnitude) too.")
         if url is not None and grid is not None:
             raise ToolError("Give either url (a NIfTI) or grid (the phantom on the FOV grid), not both.")
         if session_key is not None:
@@ -333,7 +338,7 @@ def register(
                     "and set_phantom_property)."
                 )
             if url is not None:
-                entry = RecentNifti(url=url, title=title or "")
+                entry = RecentNifti(url=url, title=title or "", phase_url=phase_url)
 
                 def update(st: State) -> State:
                     if st.niftis and st.niftis[0] == entry:

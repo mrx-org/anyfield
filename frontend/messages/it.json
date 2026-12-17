@@ -395,5 +395,11 @@
   "chat_not_saved": "Chat non salvata",
   "chat_not_loaded": "Impossibile caricare la chat",
   "chat_agent_gone": "L’agente di questa chat non esiste più su Cursor o appartiene a un altro account Cursor. Inizia una nuova chat per continuare.",
-  "chat_open_cursor": "Apri in Cursor"
+  "chat_open_cursor": "Apri in Cursor",
+  "viewer_nifti_title": "«{title}»",
+  "viewer_complex": "Immagine complessa: modulo e fase",
+  "viewer_magnitude_shown": "Modulo visualizzato – clic per la fase",
+  "viewer_phase_shown": "Fase visualizzata – clic per il modulo",
+  "viewer_download": "Scarica NIfTI",
+  "viewer_download_failed": "Download non riuscito"
 }

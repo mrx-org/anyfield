@@ -42,6 +42,7 @@
     type ScanMode,
   } from "../../measure";
   import { activity } from "../../state/activity.svelte";
+  import { downloadFile } from "../../download";
   import { recentPatch } from "../../state/niftis";
   import type { Selection } from "../../state/selection";
   import { toaster } from "../../toast";
@@ -207,28 +208,22 @@
   /** With a session the measured state is its node; without, the server's record has it. */
   const canApply = (x: Measurement) => (key ? !!x.node : true);
 
-  /** In the chat through the host (the sandbox blocks downloads), else as a link. */
   async function download(f: FileRef) {
-    if (!chat) {
-      const a = document.createElement("a");
-      a.href = f.url;
-      a.download = f.file_name;
-      a.click();
-      return;
-    }
     try {
-      await sel.client.transport.openLink?.(f.url);
+      await downloadFile(sel.client.transport, f.url, f.file_name);
     } catch (e) {
       fail(m.scanner_download_failed(), e);
     }
   }
 
-  /** The image in the NIfTI viewer: in front of the NIfTIs opened (every viewer follows
-   * the front), then a viewer to the front (a new one if there is none). */
-  function showReco(f: FileRef) {
-    const patch = sel.state ? recentPatch(sel.state, { url: f.url, title: f.file_name }) : null;
+  /** The image in the NIfTI viewer, its magnitude and (if there is one) its phase: in
+   * front of the NIfTIs opened (every viewer follows the front), then a viewer to the
+   * front (a new one if there is none). */
+  function showReco(magnitude: FileRef, phase?: FileRef) {
+    const entry = { url: magnitude.url, title: magnitude.file_name, ...(phase ? { phase_url: phase.url } : {}) };
+    const patch = sel.state ? recentPatch(sel.state, entry) : null;
     if (patch) sel.patch(patch);
-    sel.client.openTool?.(RECO_TOOL, { url: f.url, title: f.file_name }).catch((e) => fail(m.scanner_open_failed(), e));
+    sel.client.openTool?.(RECO_TOOL, entry).catch((e) => fail(m.scanner_open_failed(), e));
   }
 
   // A measurement seen running here that is done shows its image. Not in an MCP App:
@@ -238,7 +233,7 @@
     for (const x of list) {
       if (x.status === "running") seenRunning.add(x.id);
       else if (seenRunning.delete(x.id) && x.status === "done" && x.files.reco_magnitude && !chat)
-        untrack(() => showReco(x.files.reco_magnitude!));
+        untrack(() => showReco(x.files.reco_magnitude!, x.files.reco_phase));
     }
   });
 
@@ -382,7 +377,7 @@
                 class="btn-icon btn-icon-sm hover:preset-tonal"
                 aria-label={m.scanner_show_reco()}
                 title={m.scanner_show_reco()}
-                onclick={() => showReco(reco)}
+                onclick={() => showReco(reco, x.files.reco_phase)}
               >
                 <Image class="size-4" aria-hidden="true" />
               </button>

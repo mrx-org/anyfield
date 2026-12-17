@@ -395,5 +395,11 @@
   "chat_not_saved": "Chat nicht gespeichert",
   "chat_not_loaded": "Chat konnte nicht geladen werden",
   "chat_agent_gone": "Den Agent dieses Chats gibt es bei Cursor nicht mehr, oder er gehört zu einem anderen Cursor-Konto. Zum Weitermachen einen neuen Chat beginnen.",
-  "chat_open_cursor": "In Cursor öffnen"
+  "chat_open_cursor": "In Cursor öffnen",
+  "viewer_nifti_title": "„{title}“",
+  "viewer_complex": "Komplexes Bild: Magnitude und Phase",
+  "viewer_magnitude_shown": "Magnitude angezeigt – Klick für die Phase",
+  "viewer_phase_shown": "Phase angezeigt – Klick für die Magnitude",
+  "viewer_download": "NIfTI herunterladen",
+  "viewer_download_failed": "Download fehlgeschlagen"
 }

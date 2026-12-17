@@ -317,6 +317,10 @@ export interface FileRef {
  */
 export interface RecentNifti {
   /**
+   * The phase of a complex image (a NIfTI); `url` is then its magnitude. null: a real image
+   */
+  phase_url: string | null;
+  /**
    * Its name in the viewer's list
    */
   title: string;

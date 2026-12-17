@@ -395,5 +395,11 @@
   "chat_not_saved": "Chat no guardado",
   "chat_not_loaded": "No se pudo cargar el chat",
   "chat_agent_gone": "El agente de este chat ya no existe en Cursor o pertenece a otra cuenta de Cursor. Empieza un chat nuevo para seguir.",
-  "chat_open_cursor": "Abrir en Cursor"
+  "chat_open_cursor": "Abrir en Cursor",
+  "viewer_nifti_title": "«{title}»",
+  "viewer_complex": "Imagen compleja: magnitud y fase",
+  "viewer_magnitude_shown": "Se muestra la magnitud – clic para la fase",
+  "viewer_phase_shown": "Se muestra la fase – clic para la magnitud",
+  "viewer_download": "Descargar NIfTI",
+  "viewer_download_failed": "Error en la descarga"
 }

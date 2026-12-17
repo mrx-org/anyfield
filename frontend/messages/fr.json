@@ -395,5 +395,11 @@
   "chat_not_saved": "Chat non enregistré",
   "chat_not_loaded": "Impossible de charger le chat",
   "chat_agent_gone": "L’agent de ce chat n’existe plus chez Cursor ou appartient à un autre compte Cursor. Commence un nouveau chat pour continuer.",
-  "chat_open_cursor": "Ouvrir dans Cursor"
+  "chat_open_cursor": "Ouvrir dans Cursor",
+  "viewer_nifti_title": "« {title} »",
+  "viewer_complex": "Image complexe : magnitude et phase",
+  "viewer_magnitude_shown": "Magnitude affichée – cliquer pour la phase",
+  "viewer_phase_shown": "Phase affichée – cliquer pour la magnitude",
+  "viewer_download": "Télécharger le NIfTI",
+  "viewer_download_failed": "Échec du téléchargement"
 }
