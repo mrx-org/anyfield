@@ -45,8 +45,10 @@ export type SequenceChoice = SourceSequence | CasSequence;
 
 /** A session's state: the user's choices only, no data. `phantom: null` is the default phantom. */
 export type State = gen.State;
-/** An AI chat of the session (chat panel): its agent and transcript in the CAS. */
-export type Chat = gen.Chat;
+/** The user's AI chats in a session (chat panel; per user and session, like the layout). */
+export type ChatEntry = gen.ChatEntry;
+export type ChatList = gen.ChatList;
+export type ChatTranscript = gen.ChatTranscript;
 
 /** A session: a named pointer (`head`) into its project's history, with the state there. */
 export type Session = Omit<gen.SessionView, "state"> & { state: State };

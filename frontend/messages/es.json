@@ -374,7 +374,7 @@
   "chat_key_rejected": "Cursor no aceptó la clave",
   "chat_new": "Chat nuevo",
   "chat_empty": "Pregunta a la IA sobre esta sesión o pídele que cambie algo: trabaja en la sesión como tú.",
-  "chat_privacy": "Los mensajes y los datos de la sesión van a Cursor y al modelo que elijas. El chat se guarda en la sesión: quien la tenga puede leerlo.",
+  "chat_privacy": "Los mensajes y los datos de la sesión van a Cursor y al modelo que elijas. anyfield guarda tus chats para ti; los demás con la sesión no los ven.",
   "chat_starting": "Iniciando el agente (la primera respuesta tarda un poco) …",
   "chat_sending": "Enviando …",
   "chat_working": "Trabajando …",
@@ -382,12 +382,13 @@
   "chat_send": "Enviar",
   "chat_stop": "Detener",
   "chat_busy": "El agente aún trabaja en el último mensaje.",
-  "chat_list": "Chats de esta sesión",
+  "chat_list": "Tus chats en esta sesión",
   "chat_untitled": "Chat sin título",
   "chat_delete": "Borrar chat",
   "chat_delete_title": "¿Borrar este chat?",
-  "chat_delete_message": "Desaparece de los chats de la sesión para todos. Deshacer lo recupera; la sesión conserva todos los cambios de la IA.",
-  "chat_not_saved": "Chat no guardado en la sesión",
+  "chat_delete_message": "El chat se borra definitivamente. La sesión conserva todos los cambios de la IA; el agente sigue en Cursor.",
+  "chat_not_saved": "Chat no guardado",
   "chat_not_loaded": "No se pudo cargar el chat",
-  "chat_agent_gone": "El agente de este chat ya no existe en Cursor o pertenece a otra cuenta de Cursor. Empieza un chat nuevo para seguir."
+  "chat_agent_gone": "El agente de este chat ya no existe en Cursor o pertenece a otra cuenta de Cursor. Empieza un chat nuevo para seguir.",
+  "chat_open_cursor": "Abrir en Cursor"
 }

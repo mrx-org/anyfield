@@ -374,7 +374,7 @@
   "chat_key_rejected": "Cursor n’a pas accepté la clé",
   "chat_new": "Nouveau chat",
   "chat_empty": "Interroge l’IA sur cette session ou demande-lui de modifier quelque chose : elle travaille dans la session comme toi.",
-  "chat_privacy": "Les messages et les données de la session vont à Cursor et au modèle choisi. Le chat est enregistré dans la session : qui l’a peut le lire.",
+  "chat_privacy": "Les messages et les données de la session vont à Cursor et au modèle choisi. anyfield garde tes chats pour toi ; les autres personnes de la session ne les voient pas.",
   "chat_starting": "Démarrage de l’agent (la première réponse prend un moment) …",
   "chat_sending": "Envoi …",
   "chat_working": "Au travail …",
@@ -382,12 +382,13 @@
   "chat_send": "Envoyer",
   "chat_stop": "Arrêter",
   "chat_busy": "L’agent travaille encore sur le dernier message.",
-  "chat_list": "Chats de cette session",
+  "chat_list": "Tes chats dans cette session",
   "chat_untitled": "Chat sans titre",
   "chat_delete": "Supprimer le chat",
   "chat_delete_title": "Supprimer ce chat ?",
-  "chat_delete_message": "Il disparaît des chats de la session pour tout le monde. Annuler le restaure ; la session garde toutes les modifications de l’IA.",
-  "chat_not_saved": "Chat non enregistré dans la session",
+  "chat_delete_message": "Le chat est supprimé définitivement. La session garde toutes les modifications de l’IA ; l’agent reste chez Cursor.",
+  "chat_not_saved": "Chat non enregistré",
   "chat_not_loaded": "Impossible de charger le chat",
-  "chat_agent_gone": "L’agent de ce chat n’existe plus chez Cursor ou appartient à un autre compte Cursor. Commence un nouveau chat pour continuer."
+  "chat_agent_gone": "L’agent de ce chat n’existe plus chez Cursor ou appartient à un autre compte Cursor. Commence un nouveau chat pour continuer.",
+  "chat_open_cursor": "Ouvrir dans Cursor"
 }

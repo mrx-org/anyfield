@@ -54,6 +54,9 @@ MODELS: list[type[BaseModel]] = [
     views.MeasurementResult,
     views.MeasurementList,
     views.AppliedProtocol,
+    views.ChatEntry,
+    views.ChatList,
+    views.ChatTranscript,
 ]
 
 

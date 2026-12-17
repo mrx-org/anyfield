@@ -5,12 +5,14 @@
   // the agent's tool calls are compact rows that open to show their arguments and
   // result. Enter sends, Shift+Enter is a new line. One run at a time: while the agent
   // works, the button stops it.
-  // The chats belong to the session (state `chats`, transcripts in the CAS: save_chat
-  // after every answer, get_chat), so every browser of the session sees them; a chat
-  // another browser writes to is loaded again. The Cursor API key stays in this browser:
-  // reading a chat needs none, writing in it does.
+  // The chats are kept by anyfield, per user and session like the layout (list_chats,
+  // save_chat after every answer, get_chat), so they open again in any browser; the list
+  // is read again when the page gets the focus back, and a chat another browser wrote to
+  // is loaded again. The Cursor API key stays in this browser: reading a chat needs
+  // none, writing in it does. "Open in Cursor" shows the agent on Cursor's site.
   import Bot from "@lucide/svelte/icons/bot";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import ExternalLink from "@lucide/svelte/icons/external-link";
   import KeyRound from "@lucide/svelte/icons/key-round";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Send from "@lucide/svelte/icons/send";
@@ -38,7 +40,7 @@
   import { askConfirm, askText } from "../../dialog.svelte";
   import type { Selection } from "../../state/selection";
   import { toaster } from "../../toast";
-  import type { Chat } from "../../types";
+  import type { ChatEntry } from "../../types";
   import Markdown from "../Markdown.svelte";
 
   let { sel }: { sel: Selection } = $props();
@@ -50,13 +52,18 @@
   // svelte-ignore state_referenced_locally
   const available = !!sel.client.transport.bearer;
 
-  const chats = $derived<Chat[]>(sel.state?.chats ?? []);
+  /** This user's chats in the session, oldest first. */
+  let chats = $state<ChatEntry[]>([]);
   let hasKey = $state(!!cursorKey.get());
   /** The chat shown: its agent; null: a new chat (no message yet). */
   let agentId = $state<string | null>(null);
+  const current = $derived(chats.find((c) => c.agent_id === agentId) ?? null);
+  /** The agent's page at Cursor, when the list does not have it (yet). */
+  let agentUrl = $state<string | null>(null);
+  const url = $derived(current?.url ?? agentUrl);
   let items = $state<ChatItem[]>([]);
-  /** The transcript shown (its hash in the CAS), to notice when another browser wrote to it. */
-  let shownSha: string | null = null;
+  /** The save shown (`updated`), to notice when another browser wrote to the chat. */
+  let shownUpdated: number | null = null;
   let loading = $state(false);
   let model = $state<string | null>(chatPrefs.model());
   let models = $state<Model[]>([]);
@@ -64,72 +71,101 @@
   let run = $state<{ id: string; abort: AbortController } | null>(null);
   let list = $state<HTMLElement>();
 
-  // Once the session is loaded: take over a chat this browser kept before chats were in
-  // the session, then show the chat last open here (or the newest)
+  // At first: the list, a chat this browser kept before chats were kept by anyfield (taken
+  // over once), then the chat last open here (or the newest)
   let started = false;
   $effect(() => {
-    if (!session || !sel.state || started) return;
+    if (!session || started) return;
     started = true;
-    void start(session, sel.state.chats);
+    void start(session);
   });
 
-  async function start(key: string, known: Chat[]) {
+  async function start(key: string) {
+    await reloadList(key, true);
     const old = legacyChat(key);
-    if (old && !known.some((c) => c.agent_id === old.agentId)) {
+    if (old && !chats.some((c) => c.agent_id === old.agentId)) {
       try {
-        await sel.client.saveChat(key, old.agentId, forSaving(old.items), chatTitle(old.items));
+        chats = (await sel.client.saveChat(key, old.agentId, forSaving(old.items), chatTitle(old.items))).chats;
         chatPrefs.setCurrent(key, old.agentId);
-        await sel.refresh?.();
+        forgetLegacyChat(key);
       } catch {
         // stays in this browser; tried again next time
-        return void open(known.at(-1)?.agent_id ?? null);
       }
+    } else if (old) {
+      forgetLegacyChat(key);
     }
-    if (old) forgetLegacyChat(key);
-    const now = sel.state?.chats ?? known;
     const want = chatPrefs.current(key);
-    open(want === "" ? null : want && now.some((c) => c.agent_id === want) ? want : (now.at(-1)?.agent_id ?? null));
+    open(want === "" ? null : want && chats.some((c) => c.agent_id === want) ? want : (chats.at(-1)?.agent_id ?? null));
   }
 
-  // The chat shown changed elsewhere (another browser, undo): load it again
+  async function reloadList(key: string, report = false) {
+    try {
+      chats = (await sel.client.listChats(key)).chats;
+    } catch (e) {
+      if (report) toaster.error({ title: m.chat_not_loaded(), description: e instanceof Error ? e.message : String(e) });
+    }
+  }
+
+  // Another browser may have written meanwhile: read the list again when the page gets the focus
   $effect(() => {
-    const entry = chats.find((c) => c.agent_id === agentId);
-    if (!entry || run || entry.sha256 === shownSha) return;
+    const key = session;
+    if (!key) return;
+    const onFocus = () => {
+      if (!run) void reloadList(key);
+    };
+    addEventListener("focus", onFocus);
+    return () => removeEventListener("focus", onFocus);
+  });
+
+  // The chat shown is loaded, and again when it was saved elsewhere
+  $effect(() => {
+    const entry = current;
+    if (!entry || run || entry.updated === shownUpdated) return;
     void load(entry);
+  });
+
+  // The agent's page at Cursor for a chat the list has none for
+  $effect(() => {
+    const id = agentId;
+    if (!id || current?.url || agentUrl || !hasKey) return;
+    agents
+      .url(id)
+      .then((u) => {
+        if (agentId === id) agentUrl = u;
+      })
+      .catch(() => {}); // no link then
   });
 
   function open(id: string | null) {
     if (run || !session) return;
     agentId = id;
+    agentUrl = null;
     items = [];
-    shownSha = null;
+    shownUpdated = null;
     chatPrefs.setCurrent(session, id ?? "");
-    const entry = chats.find((c) => c.agent_id === id);
-    if (entry) void load(entry);
   }
 
-  async function load(entry: Chat) {
+  async function load(entry: ChatEntry) {
     if (!session) return;
-    shownSha = entry.sha256;
+    shownUpdated = entry.updated;
     loading = true;
     try {
       const chat = await sel.client.getChat(session, entry.agent_id);
       if (agentId === entry.agent_id && !run) items = chat.items as ChatItem[];
     } catch (e) {
-      shownSha = null;
       toaster.error({ title: m.chat_not_loaded(), description: e instanceof Error ? e.message : String(e) });
     } finally {
       loading = false;
     }
   }
 
-  /** Store the chat in the session (after every answer). */
+  /** Let anyfield keep the chat (after every answer). */
   async function persist(key: string, id: string) {
     if (!items.length) return;
     try {
-      const saved = await sel.client.saveChat(key, id, forSaving($state.snapshot(items)), chatTitle(items));
-      if (agentId === id) shownSha = saved.sha256;
-      void sel.refresh?.();
+      const saved = await sel.client.saveChat(key, id, forSaving($state.snapshot(items)), chatTitle(items), agentUrl);
+      if (agentId === id) shownUpdated = saved.chats.find((c) => c.agent_id === id)?.updated ?? shownUpdated;
+      chats = saved.chats;
     } catch (e) {
       toaster.error({ title: m.chat_not_saved(), description: e instanceof Error ? e.message : String(e) });
     }
@@ -193,6 +229,7 @@
       } else {
         const created = await agents.create(briefing(key, message), model);
         id = agentId = created.agentId;
+        agentUrl = created.url;
         chatPrefs.setCurrent(key, id);
         runId = created.runId;
         void persist(key, id); // in the list at once
@@ -237,8 +274,7 @@
     if (!(await askConfirm({ title: m.chat_delete_title(), message: m.chat_delete_message(), confirm: m.chat_delete(), danger: true })))
       return;
     try {
-      await sel.client.deleteChat(key, id);
-      await sel.refresh?.();
+      chats = (await sel.client.deleteChat(key, id)).chats;
       open(null);
     } catch (e) {
       toaster.error({ title: m.chat_not_saved(), description: e instanceof Error ? e.message : String(e) });
@@ -296,6 +332,25 @@
       {/if}
       <span class="flex-1"></span>
       {#if loading}<LoaderCircle class="size-4 animate-spin text-muted" aria-hidden="true" />{/if}
+      {#if url}
+        <a
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="btn-icon btn-icon-sm hover:preset-tonal"
+          title={m.chat_open_cursor()}
+          aria-label={m.chat_open_cursor()}
+          onclick={(e) => {
+            const open = sel.client.openLink;
+            if (open) {
+              e.preventDefault();
+              void open(url);
+            }
+          }}
+        >
+          <ExternalLink class="size-4" aria-hidden="true" />
+        </a>
+      {/if}
       <button type="button" class="btn-icon btn-icon-sm hover:preset-tonal" title={m.chat_key_title()} aria-label={m.chat_key_title()} onclick={enterKey}>
         <KeyRound class="size-4" aria-hidden="true" />
       </button>

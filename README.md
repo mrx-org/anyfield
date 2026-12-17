@@ -129,23 +129,29 @@ Log unter dem eigenen Login. Prototyp, Begründung in MRX-71.
   `<ANYFIELD_PUBLIC_URL>/mcp` mit dem Token der Anfrage. Das Frontend erneuert das Token
   vorher (`Transport.bearer`). AuthKit-Tokens gelten 5 Minuten. Dauert ein Run länger,
   scheitern seine späteren anyfield-Aufrufe. Ein `mcpServers` vom Client wird verworfen.
-- **Chat-Verlauf:** Die Chats gehören zur Session und lassen sich in jedem Browser
-  öffnen (`chat_tools.py`):
-  - Jeder Chat ist eine JSON-Datei `chat-<agent-id>.json` im CAS. Tool-Ein- und
-    -Ausgaben werden dafür auf 2000 Zeichen gekürzt.
-  - Der Zustand listet die Chats unter `chats` (`{agent_id, sha256, title}`). Wie jede
-    Datei, auf die ein Zustand zeigt, wird auch diese mit dem Projektordner verknüpft.
-  - Das Panel speichert nach jeder Antwort (`save_chat`). Dabei entsteht eine neue Datei,
-    und der Eintrag zeigt auf sie. Speichert es mehrmals kurz hintereinander, wird das im
-    Verlauf zu einem Schritt zusammengefasst.
-  - `get_chat` liest einen Chat. `delete_chat` nimmt ihn als eigenen Schritt aus der
-    Liste, Undo holt ihn zurück.
-  - Ändert sich der Hash des offenen Chats, etwa durch einen anderen Browser oder Undo,
-    lädt das Panel ihn neu.
+- **Chat-Verlauf:** anyfield speichert die Chats pro Nutzer und Session, wie das
+  Layout. Sie lassen sich in jedem Browser öffnen (`chat_tools.py`).
+  - Ablage im Store (Modal Dict `anyfield-sessions`, dauerhaft auf dem Volume
+    `anyfield-state`):
+    - `c:<user>:<session>`: die Liste `{agent_id, title, url, updated}`,
+    - `ct:<user>:<session>:<agent_id>`: der Verlauf des Chats.
+  - Nicht im Session-Zustand: kein Undo, keine Schritte im Verlauf. Andere mit der Session
+    sehen die Chats nicht, der Agent gehört ohnehin zum eigenen Cursor-Konto.
+  - Wird die Session gelöscht, gehen ihre Chats mit (Nutzerliste `l:<session>`).
+  - Das Panel speichert nach jeder Antwort (`save_chat`), der Verlauf wird dabei
+    überschrieben. Tool-Ein- und -Ausgaben werden auf 2000 Zeichen gekürzt, höchstens
+    1 MB pro Chat.
+  - `list_chats`, `get_chat`, `delete_chat`: Löschen ist endgültig, der Agent bei Cursor
+    bleibt bestehen.
+  - Bekommt das Fenster den Fokus zurück, liest das Panel die Liste neu. Hat ein anderer
+    Browser den offenen Chat gespeichert (`updated` ist neuer), lädt es ihn neu.
   - Im Browser bleiben nur der Key, das Modell für neue Chats und der zuletzt offene Chat
     (`anyfield.chat.current.<key>`). Ältere Chats aus dem Browser übernimmt das Panel
-    einmalig in die Session.
+    einmalig.
   - Weiterschreiben geht nur mit einem Key des Cursor-Kontos, dem der Agent gehört.
+- **In Cursor öffnen:** Ein Knopf öffnet den Agent auf Cursors Seite. In Cursors Liste
+  tauchen Agents aus der API nicht auf. Die URL kommt beim Anlegen mit (`agent.url`),
+  bei älteren Chats holt das Panel sie über `GET /agents/{id}` nach.
 - **Kosten:** Sie laufen über das Cursor-Konto der Nutzer:innen. Im Kontingent von Ultra
   sind nur Cursors eigene Modelle (Grok, Composer). Andere Modelle zahlt man zum
   API-Preis aus Guthaben.
@@ -179,7 +185,7 @@ Der Text ist Markdown und bleibt englisch (Rechtstext, wie in v3):
 | Phantom (BIfTI) | `list_phantom_collections`, `list_phantoms`, `list_phantom_tissues`, `select_phantom`, `set_phantom_property`, `get_phantom_maps`, `get_phantom_zip`, `open_phantom_browser`, `open_nifti_viewer` |
 | Einstellungen | `get_user_settings`, `set_user_settings` (pro Nutzer, siehe unten) |
 | Log | `get_session_log`, `log_event`, `open_log_viewer` (siehe oben) |
-| KI-Chat | `save_chat`, `get_chat`, `delete_chat` (für das Chat-Panel, siehe „KI-Chat“) |
+| KI-Chat | `list_chats`, `save_chat`, `get_chat`, `delete_chat` (für das Chat-Panel, siehe „KI-Chat“) |
 | Feedback | `send_feedback`, `open_feedback` (auch Workspace-Panel `feedback`; siehe oben) |
 | Workspace | `open_workspace`, `get_layout`, `set_layout` (Anordnung pro Nutzer und Session, nicht im Zustand) |
 | Messen | `run_measurement`, `get_measurement`, `list_measurements`, `cancel_measurement`, `apply_measurement_protocol`, `open_scanner`, `open_scanner_config` (siehe unten) |

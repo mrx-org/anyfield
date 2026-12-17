@@ -374,7 +374,7 @@
   "chat_key_rejected": "Cursor did not accept the key",
   "chat_new": "New chat",
   "chat_empty": "Ask the AI about this session, or have it change something: it works in the session like you do.",
-  "chat_privacy": "Messages and the session's data go to Cursor and the model you choose. The chat is kept in the session: whoever has it can read it.",
+  "chat_privacy": "Messages and the session's data go to Cursor and the model you choose. anyfield keeps your chats for you; others with the session do not see them.",
   "chat_starting": "Starting the agent (the first answer takes a while) …",
   "chat_sending": "Sending …",
   "chat_working": "Working …",
@@ -382,12 +382,13 @@
   "chat_send": "Send",
   "chat_stop": "Stop",
   "chat_busy": "The agent is still working on the last message.",
-  "chat_list": "Chats of this session",
+  "chat_list": "Your chats in this session",
   "chat_untitled": "Chat without a title",
   "chat_delete": "Delete chat",
   "chat_delete_title": "Delete this chat?",
-  "chat_delete_message": "It disappears from the session's chats for everyone. Undo brings it back; the session keeps every change the AI made.",
-  "chat_not_saved": "Chat not saved in the session",
+  "chat_delete_message": "The chat is deleted for good. The session keeps every change the AI made; the agent stays at Cursor.",
+  "chat_not_saved": "Chat not saved",
   "chat_not_loaded": "Chat could not be loaded",
-  "chat_agent_gone": "This chat's agent no longer exists at Cursor, or belongs to another Cursor account. Start a new chat to go on."
+  "chat_agent_gone": "This chat's agent no longer exists at Cursor, or belongs to another Cursor account. Start a new chat to go on.",
+  "chat_open_cursor": "Open in Cursor"
 }

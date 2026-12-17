@@ -229,10 +229,6 @@ export interface ProjectRef {
  * phantom (`phantoms.DEFAULT_PHANTOM`, from the gateway like every other).
  */
 export interface State {
-  /**
-   * AI chats of this session, oldest first (save_chat, get_chat)
-   */
-  chats: Chat[];
   fov: Fov;
   /**
    * Resolution (x, y, z) of the planned scan
@@ -264,24 +260,6 @@ export interface State {
    */
   tissues: string[] | null;
   view: View;
-}
-/**
- * An AI chat of the session (the web app's chat panel): a Cursor Cloud Agent and
- * its transcript, a JSON file in the gateway's CAS (save_chat, get_chat).
- */
-export interface Chat {
-  /**
-   * The Cursor Cloud Agent (bc-...)
-   */
-  agent_id: string;
-  /**
-   * Hash of the chat's current transcript in the CAS
-   */
-  sha256: string;
-  /**
-   * Shown in the chat list
-   */
-  title: string;
 }
 /**
  * A run of a configuration on a state. The state it measured is the node `node`
@@ -421,6 +399,54 @@ export interface View {
    * Shown property: density, T1, T2, ...
    */
   property: string;
+}
+/**
+ * An AI chat of the user in a session (the web app's chat panel): a Cursor Cloud Agent.
+ */
+export interface ChatEntry {
+  /**
+   * The Cursor Cloud Agent (bc-...)
+   */
+  agent_id: string;
+  title: string;
+  /**
+   * When it was last saved (Unix time, s)
+   */
+  updated: number;
+  /**
+   * The agent at Cursor (opens it there); null if not known
+   */
+  url: string | null;
+}
+/**
+ * The user's chats in a session, oldest first (list_chats, save_chat, delete_chat).
+ */
+export interface ChatList {
+  chats: ChatEntry[];
+}
+/**
+ * A chat with its transcript as the chat panel shows it (get_chat).
+ */
+export interface ChatTranscript {
+  /**
+   * The Cursor Cloud Agent (bc-...)
+   */
+  agent_id: string;
+  /**
+   * {kind: user|assistant|tool|error, ...}
+   */
+  items: {
+    [k: string]: unknown;
+  }[];
+  title: string;
+  /**
+   * When it was last saved (Unix time, s)
+   */
+  updated: number;
+  /**
+   * The agent at Cursor (opens it there); null if not known
+   */
+  url: string | null;
 }
 /**
  * What set_fov, move_fov and rotate_fov return.

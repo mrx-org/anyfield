@@ -146,3 +146,24 @@ class AppliedProtocol(_View):
 
     protocol: MeasuredProtocol
     session: SessionView | None
+
+
+class ChatEntry(_View):
+    """An AI chat of the user in a session (the web app's chat panel): a Cursor Cloud Agent."""
+
+    agent_id: str = Field(description="The Cursor Cloud Agent (bc-...)")
+    title: str
+    url: str | None = Field(description="The agent at Cursor (opens it there); null if not known")
+    updated: float = Field(description="When it was last saved (Unix time, s)")
+
+
+class ChatList(_View):
+    """The user's chats in a session, oldest first (list_chats, save_chat, delete_chat)."""
+
+    chats: list[ChatEntry]
+
+
+class ChatTranscript(ChatEntry):
+    """A chat with its transcript as the chat panel shows it (get_chat)."""
+
+    items: list[dict] = Field(description="{kind: user|assistant|tool|error, ...}")

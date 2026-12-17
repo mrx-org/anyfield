@@ -350,19 +350,6 @@ class SourcesFile(BaseModel):
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$", description="Hash of the sources.toml in the CAS")
 
 
-class Chat(BaseModel):
-    """An AI chat of the session (the web app's chat panel): a Cursor Cloud Agent and
-    its transcript, a JSON file in the gateway's CAS (save_chat, get_chat)."""
-
-    model_config = STRICT
-
-    agent_id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,100}$", description="The Cursor Cloud Agent (bc-...)")
-    sha256: str = Field(
-        pattern=r"^[0-9a-f]{64}$", description="Hash of the chat's current transcript in the CAS"
-    )
-    title: str = Field(default="", max_length=100, description="Shown in the chat list")
-
-
 class State(BaseModel):
     """What the user (or the AI) chose. `phantom` is a registry phantom
     ({collection, name}) or one in the CAS ({sha256, name}); `None` is the default
@@ -390,9 +377,6 @@ class State(BaseModel):
     scanner: Scanner = Field(default_factory=Scanner)  # how measurements run (run_measurement)
     measurements: list[Measurement] = Field(
         default_factory=list, description="Measurements of this session, oldest first (run_measurement)"
-    )
-    chats: list[Chat] = Field(
-        default_factory=list, description="AI chats of this session, oldest first (save_chat, get_chat)"
     )
     niftis: list[RecentNifti] = Field(
         default_factory=list,

@@ -1,7 +1,7 @@
 import { phantomArgs, phantomKey } from "../phantom";
 import { isCasSequence, sequenceArgs } from "../sequence";
 import type { FileMode } from "../files";
-import type { AppliedProtocol, CasSequenceFunctions, MeasurementList, MeasurementResult, State, FovChange, History, Layout, LogEntry, LogEvent, PhantomChoice, PhantomCollection, PhantomMaps, PhantomTree, PhantomZip, ProjectSummary, ScanGrid, SeqSource, SequenceChoice, SequenceCode, SequenceListing, SequenceParams, SequenceSources, SequenceSourcesText, Session, SessionLog, SessionLogQuery, StatePatch, Vec3, FileAction, FolderListing } from "../types";
+import type { AppliedProtocol, CasSequenceFunctions, ChatList, ChatTranscript, MeasurementList, MeasurementResult, State, FovChange, History, Layout, LogEntry, LogEvent, PhantomChoice, PhantomCollection, PhantomMaps, PhantomTree, PhantomZip, ProjectSummary, ScanGrid, SeqSource, SequenceChoice, SequenceCode, SequenceListing, SequenceParams, SequenceSources, SequenceSourcesText, Session, SessionLog, SessionLogQuery, StatePatch, Vec3, FileAction, FolderListing } from "../types";
 import type { UserSettings } from "../settings.svelte";
 import { DAY, Resource, type Loaded, type Policy } from "../state/resource.svelte";
 import { ServerStatus, type StatusAnswer } from "../state/status.svelte";
@@ -168,12 +168,12 @@ export class AnyfieldClient {
   /** Replace it. `null`: back to the default. */
   setLayout = (key: string, layout: Layout | null) =>
     this.call<{ layout: Layout | null }>("set_layout", { session_key: key, layout });
-  // AI chats of a session (chat panel): transcripts in the CAS, listed in the state
-  saveChat = (key: string, agentId: string, items: unknown[], title: string) =>
-    this.call<{ sha256: string; rev: number }>("save_chat", { session_key: key, agent_id: agentId, items, title });
-  getChat = (key: string, agentId: string) =>
-    this.call<{ agent_id: string; title: string; items: unknown[] }>("get_chat", { session_key: key, agent_id: agentId });
-  deleteChat = (key: string, agentId: string) => this.call<{ rev: number }>("delete_chat", { session_key: key, agent_id: agentId });
+  // The user's AI chats in a session (chat panel): per user and session, like the layout
+  listChats = (key: string) => this.call<ChatList>("list_chats", { session_key: key });
+  saveChat = (key: string, agentId: string, items: unknown[], title: string, url: string | null = null) =>
+    this.call<ChatList>("save_chat", { session_key: key, agent_id: agentId, items, title, ...(url ? { url } : {}) });
+  getChat = (key: string, agentId: string) => this.call<ChatTranscript>("get_chat", { session_key: key, agent_id: agentId });
+  deleteChat = (key: string, agentId: string) => this.call<ChatList>("delete_chat", { session_key: key, agent_id: agentId });
   moveFov = (key: string, delta_mm: Vec3) => this.call<FovChange>("move_fov", { session_key: key, delta_mm });
 
   // Measurements (the gateway's `measure` pipeline)

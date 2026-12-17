@@ -5,56 +5,65 @@ import { m } from "../../../paraglide/messages.js";
 import { dialogs } from "../../dialog.svelte";
 import { DEFAULT_STATE } from "../../state/patch";
 import type { Selection } from "../../state/selection";
-import type { Chat, State } from "../../types";
+import type { ChatEntry } from "../../types";
 import ChatPanel from "./ChatPanel.svelte";
 
-const SHA = (n: number) => String(n).repeat(64).slice(0, 64);
-const TRANSCRIPTS: Record<string, unknown[]> = {
-  "bc-old": [{ kind: "user", text: "Erste Frage" }, { kind: "assistant", text: "Alte Antwort" }],
-  "bc-new": [{ kind: "user", text: "Zweite Frage" }, { kind: "assistant", text: "Neue Antwort" }],
-};
+const URL = "https://cursor.com/agents?id=bc-new";
+let transcripts: Record<string, unknown[]>;
 
-function setup(chats: Chat[]) {
-  let state = $state<State>({ ...structuredClone(DEFAULT_STATE), chats });
+/** anyfield's chat tools on a list in memory (the store). */
+function setup(initial: ChatEntry[]) {
+  let chats = structuredClone(initial);
+  let time = 100;
   const client = {
     transport: { bearer: async () => null, callTool: async () => ({}) },
     openLink: undefined,
-    getChat: vi.fn(async (_key: string, id: string) => ({ agent_id: id, title: "", items: TRANSCRIPTS[id] })),
-    saveChat: vi.fn(async (_key: string, id: string, _items: unknown[], title: string) => {
-      state = { ...state, chats: [...state.chats.filter((c) => c.agent_id !== id), { agent_id: id, sha256: SHA(9), title }] };
-      return { sha256: SHA(9), rev: 2 };
+    listChats: vi.fn(async () => ({ chats: structuredClone(chats) })),
+    getChat: vi.fn(async (_key: string, id: string) => ({
+      ...chats.find((c) => c.agent_id === id)!,
+      items: transcripts[id],
+    })),
+    saveChat: vi.fn(async (_key: string, id: string, items: unknown[], title: string, url: string | null = null) => {
+      transcripts[id] = items;
+      const old = chats.find((c) => c.agent_id === id);
+      const entry = { agent_id: id, title, url: url ?? old?.url ?? null, updated: ++time };
+      chats = old ? chats.map((c) => (c === old ? entry : c)) : [...chats, entry];
+      return { chats: structuredClone(chats) };
     }),
     deleteChat: vi.fn(async (_key: string, id: string) => {
-      state = { ...state, chats: state.chats.filter((c) => c.agent_id !== id) };
-      return { rev: 3 };
+      chats = chats.filter((c) => c.agent_id !== id);
+      return { chats: structuredClone(chats) };
     }),
   };
-  const sel = {
-    client,
-    get state() {
-      return state;
-    },
-    error: null,
-    sessionKey: "s1",
-    rev: 1,
-    patch: () => {},
-    commit: async () => {},
-    refresh: async () => {},
-  } as unknown as Selection;
+  const sel = { client, state: structuredClone(DEFAULT_STATE), error: null, sessionKey: "s1", rev: 1 } as unknown as Selection;
   render(ChatPanel, { sel });
-  return { client, setChats: (c: Chat[]) => (state = { ...state, chats: c }) };
+  /** Another browser saves the chat. */
+  const elsewhere = (id: string, items: unknown[]) => {
+    transcripts[id] = items;
+    chats = chats.map((c) => (c.agent_id === id ? { ...c, updated: ++time } : c));
+  };
+  return { client, elsewhere };
 }
 
-const OLD: Chat = { agent_id: "bc-old", sha256: SHA(1), title: "Erste Frage" };
-const NEW: Chat = { agent_id: "bc-new", sha256: SHA(2), title: "Zweite Frage" };
+const OLD: ChatEntry = { agent_id: "bc-old", title: "Erste Frage", url: null, updated: 1 };
+const NEW: ChatEntry = { agent_id: "bc-new", title: "Zweite Frage", url: URL, updated: 2 };
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+  localStorage.clear();
+  transcripts = {
+    "bc-old": [{ kind: "user", text: "Erste Frage" }, { kind: "assistant", text: "Alte Antwort" }],
+    "bc-new": [{ kind: "user", text: "Zweite Frage" }, { kind: "assistant", text: "Neue Antwort" }],
+  };
+});
 
-describe("ChatPanel: chats in the session", () => {
-  it("opens the newest chat of the session", async () => {
+describe("ChatPanel: chats kept by anyfield", () => {
+  it("opens the newest chat, with a link to it at Cursor", async () => {
     const { client } = setup([OLD, NEW]);
     expect(await screen.findByText("Neue Antwort")).toBeTruthy();
     expect(client.getChat).toHaveBeenCalledWith("s1", "bc-new");
+    const link = screen.getByRole("link", { name: m.chat_open_cursor() });
+    expect(link.getAttribute("href")).toBe(URL);
+    expect(link.getAttribute("target")).toBe("_blank");
   });
 
   it("opens the chat last open in this browser, and another from the list", async () => {
@@ -66,11 +75,11 @@ describe("ChatPanel: chats in the session", () => {
     expect(localStorage.getItem("anyfield.chat.current.s1")).toBe("bc-new");
   });
 
-  it("loads the chat again when another browser wrote to it", async () => {
-    const { client, setChats } = setup([NEW]);
+  it("loads the chat again when another browser saved it", async () => {
+    const { client, elsewhere } = setup([NEW]);
     await screen.findByText("Neue Antwort");
-    TRANSCRIPTS["bc-new"] = [...TRANSCRIPTS["bc-new"], { kind: "assistant", text: "Von woanders" }];
-    setChats([{ ...NEW, sha256: SHA(3) }]);
+    elsewhere("bc-new", [...transcripts["bc-new"], { kind: "assistant", text: "Von woanders" }]);
+    window.dispatchEvent(new Event("focus"));
     expect(await screen.findByText("Von woanders")).toBeTruthy();
     expect(client.getChat).toHaveBeenCalledTimes(2);
   });
@@ -78,7 +87,6 @@ describe("ChatPanel: chats in the session", () => {
   it("takes over a chat this browser kept before, once", async () => {
     const items = [{ kind: "user", text: "Lokal" }, { kind: "assistant", text: "Aus dem Browser" }];
     localStorage.setItem("anyfield.chat.s1", JSON.stringify({ agentId: "bc-local", model: null, items }));
-    TRANSCRIPTS["bc-local"] = items;
     const { client } = setup([OLD]);
     expect(await screen.findByText("Aus dem Browser")).toBeTruthy();
     expect(client.saveChat).toHaveBeenCalledWith("s1", "bc-local", items, "Lokal");

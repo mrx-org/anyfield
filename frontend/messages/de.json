@@ -374,7 +374,7 @@
   "chat_key_rejected": "Cursor hat den Key nicht angenommen",
   "chat_new": "Neuer Chat",
   "chat_empty": "Frag die KI zu dieser Session oder lass sie etwas ändern: Sie arbeitet in der Session wie du.",
-  "chat_privacy": "Nachrichten und die Daten der Session gehen an Cursor und das gewählte Modell. Der Chat wird in der Session gespeichert: Wer sie hat, kann ihn lesen.",
+  "chat_privacy": "Nachrichten und die Daten der Session gehen an Cursor und das gewählte Modell. anyfield speichert deine Chats für dich; andere mit der Session sehen sie nicht.",
   "chat_starting": "Agent startet (die erste Antwort dauert etwas) …",
   "chat_sending": "Wird gesendet …",
   "chat_working": "Arbeitet …",
@@ -382,12 +382,13 @@
   "chat_send": "Senden",
   "chat_stop": "Stoppen",
   "chat_busy": "Der Agent arbeitet noch an der letzten Nachricht.",
-  "chat_list": "Chats dieser Session",
+  "chat_list": "Deine Chats in dieser Session",
   "chat_untitled": "Chat ohne Titel",
   "chat_delete": "Chat löschen",
   "chat_delete_title": "Diesen Chat löschen?",
-  "chat_delete_message": "Er verschwindet für alle aus den Chats der Session. Undo holt ihn zurück; die Session behält alle Änderungen der KI.",
-  "chat_not_saved": "Chat nicht in der Session gespeichert",
+  "chat_delete_message": "Der Chat wird endgültig gelöscht. Die Session behält alle Änderungen der KI; der Agent bleibt bei Cursor.",
+  "chat_not_saved": "Chat nicht gespeichert",
   "chat_not_loaded": "Chat konnte nicht geladen werden",
-  "chat_agent_gone": "Den Agent dieses Chats gibt es bei Cursor nicht mehr, oder er gehört zu einem anderen Cursor-Konto. Zum Weitermachen einen neuen Chat beginnen."
+  "chat_agent_gone": "Den Agent dieses Chats gibt es bei Cursor nicht mehr, oder er gehört zu einem anderen Cursor-Konto. Zum Weitermachen einen neuen Chat beginnen.",
+  "chat_open_cursor": "In Cursor öffnen"
 }

@@ -143,12 +143,6 @@ class SequenceCatalog(Cached):
             raise SequenceError(f"The gateway stored {name} but sent no sha256.")
         return sha256
 
-    async def read_file(self, sha256: str) -> str:
-        """A text file of the CAS (at most MAX_TEXT_BYTES), not cached."""
-        if self._read is None:
-            raise SequenceError("The MRX gateway is not available on this server.")
-        return await self._read(sha256)
-
     async def text(self, sha256: str) -> str:
         """The text of a sources.toml in the CAS."""
         if sha256 in self._texts:

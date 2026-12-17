@@ -22,8 +22,8 @@ export type ChatItem =
   | { kind: "error"; text: string };
 
 /** This browser's choices for the chat panel: the model for new chats, and per session
- * the chat last open (an agent id; "" for a new chat). The chats themselves are in the
- * session (state `chats`, transcripts in the CAS: save_chat, get_chat). */
+ * the chat last open (an agent id; "" for a new chat). The chats themselves are kept by
+ * anyfield, per user and session (list_chats, save_chat, get_chat, delete_chat). */
 export const chatPrefs = {
   model: (): string | null => localStorage.getItem(CHAT_STORE + "model"),
   setModel: (model: string | null) =>
@@ -229,11 +229,20 @@ export class AgentClient {
     return Array.isArray(list) ? (list as Model[]) : [];
   }
 
-  /** A new agent with the first message; its first run starts at once. */
-  async create(text: string, model: string | null): Promise<{ agentId: string; runId: string }> {
+  /** A new agent with the first message; its first run starts at once. `url`: the agent at Cursor. */
+  async create(text: string, model: string | null): Promise<{ agentId: string; runId: string; url: string | null }> {
     const body = { prompt: { text }, ...(model ? { model: { id: model } } : {}) };
     const answer = await (await this.request("POST", "agents", body)).json();
-    return { agentId: String(field(field(answer, "agent"), "id")), runId: String(field(field(answer, "run"), "id")) };
+    const agent = field(answer, "agent");
+    const url = field(agent, "url");
+    return { agentId: String(field(agent, "id")), runId: String(field(field(answer, "run"), "id")), url: typeof url === "string" ? url : null };
+  }
+
+  /** The agent's page at Cursor; null if Cursor names none. */
+  async url(agentId: string): Promise<string | null> {
+    const answer = await (await this.request("GET", `agents/${agentId}`)).json();
+    const url = field(answer, "url") ?? field(field(answer, "agent"), "url");
+    return typeof url === "string" ? url : null;
   }
 
   /** A follow-up message: a new run of the agent (409 `agent_busy` while one runs). */

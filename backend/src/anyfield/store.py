@@ -1,8 +1,10 @@
 """Where projects, their nodes and sessions live: entries `p:<id>` (project),
 `n:<project>:<hash>` (node), `s:<key>` (session), `o:<owner>` (the owner's project ids),
 `u:<user>` (the user's settings), `w:<user>:<session>` (that user's workspace layout
-for that session; not part of the session or its history), `l:<session>` (the users
-with a layout for that session, so deleting the session deletes them too).
+for that session; not part of the session or its history), `c:<user>:<session>` (that
+user's AI chats in that session, a list) and `ct:<user>:<session>:<agent>` (one chat's
+transcript; both chat_tools.py, not part of the session either), `l:<session>` (the
+users with a layout or chats for that session, so deleting the session deletes them too).
 
 `MemoryStore` for tests and local runs. `ModalStore` on Modal: a Modal Dict as
 the fast store every container sees, plus a Volume as durable copy, because a
@@ -51,10 +53,14 @@ class Entries:
         await self._put(f"s:{session.key}", session.model_dump_json())
 
     async def delete(self, key: str) -> None:
-        """Delete the session and every user's workspace layout for it."""
+        """Delete the session and every user's workspace layout and chats for it."""
         await self._put(f"s:{key}", None)
-        for user in await self._layout_users(key):
+        for user in await self._session_users(key):
             await self._put(f"w:{user}:{key}", None)
+            chats = await self._get(f"c:{user}:{key}")
+            for chat in json.loads(chats) if chats else []:
+                await self._put(f"ct:{user}:{key}:{chat['agent_id']}", None)
+            await self._put(f"c:{user}:{key}", None)
         await self._put(f"l:{key}", None)
 
     async def get_project(self, project_id: str) -> Project | None:
@@ -91,11 +97,30 @@ class Entries:
 
     async def put_workspace(self, user: str, session_key: str, raw: str | None) -> None:
         await self._put(f"w:{user}:{session_key}", raw)
-        users = await self._layout_users(session_key)
+        await self._add_session_user(session_key, user)
+
+    async def get_chats(self, user: str, session_key: str) -> str | None:
+        """The user's chats in the session: a JSON list of `{agent_id, title, url, updated}`."""
+        return await self._get(f"c:{user}:{session_key}")
+
+    async def put_chats(self, user: str, session_key: str, raw: str) -> None:
+        await self._put(f"c:{user}:{session_key}", raw)
+        await self._add_session_user(session_key, user)
+
+    async def get_chat(self, user: str, session_key: str, agent_id: str) -> str | None:
+        """One chat's transcript (JSON)."""
+        return await self._get(f"ct:{user}:{session_key}:{agent_id}")
+
+    async def put_chat(self, user: str, session_key: str, agent_id: str, raw: str | None) -> None:
+        await self._put(f"ct:{user}:{session_key}:{agent_id}", raw)
+
+    async def _add_session_user(self, session_key: str, user: str) -> None:
+        users = await self._session_users(session_key)
         if user not in users:
             await self._put(f"l:{session_key}", json.dumps([*users, user]))
 
-    async def _layout_users(self, session_key: str) -> list[str]:
+    async def _session_users(self, session_key: str) -> list[str]:
+        """The users with a layout or chats for the session."""
         raw = await self._get(f"l:{session_key}")
         return [] if raw is None else json.loads(raw)
 
@@ -122,6 +147,10 @@ class SessionStore(Protocol):
     async def put_settings(self, user: str, settings: Any) -> None: ...
     async def get_workspace(self, user: str, session_key: str) -> str | None: ...
     async def put_workspace(self, user: str, session_key: str, raw: str | None) -> None: ...
+    async def get_chats(self, user: str, session_key: str) -> str | None: ...
+    async def put_chats(self, user: str, session_key: str, raw: str) -> None: ...
+    async def get_chat(self, user: str, session_key: str, agent_id: str) -> str | None: ...
+    async def put_chat(self, user: str, session_key: str, agent_id: str, raw: str | None) -> None: ...
     async def owned_by(self, owner: str) -> list[str]: ...
     async def set_owned_by(self, owner: str, ids: list[str]) -> None: ...
 

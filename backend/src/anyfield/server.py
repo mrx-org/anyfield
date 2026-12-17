@@ -507,10 +507,8 @@ def build(
         static_dir=static_dir,
     )
 
-    # The chat panel's transcripts: files in the CAS, listed in the state (chat_tools.py)
-    chat_tools.register(
-        mcp, change=change, load=load, store_file=sequences.store_file, read=sequences.read_file
-    )
+    # The chat panel's chats: per user and session in the store, like the layout (chat_tools.py)
+    chat_tools.register(mcp, store, load=load)
 
     measure_kv = measure_kv or MemoryKV()
     if measure_runner is None and job_call is not None:
