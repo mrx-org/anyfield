@@ -66,7 +66,7 @@ def main() -> None:
     )
     t0 = time.monotonic()
     r = client.post(f"{API}/agents", json=body(ask))
-    r.raise_for_status()
+    check(r)
     created = r.json()
     agent_id, run_id = created["agent"]["id"], created["run"]["id"]
     print(f"agent {agent_id}")
@@ -78,10 +78,16 @@ def main() -> None:
             time.sleep(pause)
         t0 = time.monotonic()
         r = client.post(f"{API}/agents/{agent_id}/runs", json=body("Same question again, one sentence."))
-        r.raise_for_status()
+        check(r)
         measure(client, agent_id, r.json()["run"]["id"], t0, f"follow-up {i + 1} after {pause} s")
 
     print(f"delete with: curl -X DELETE {API}/agents/{agent_id} -H 'Authorization: Bearer $CURSOR_API_KEY'")
+
+
+def check(r: httpx.Response) -> None:
+    """Stop with Cursor's own message on an error."""
+    if r.is_error:
+        sys.exit(f"{r.request.method} {r.request.url}: {r.status_code} {r.text}")
 
 
 def measure(client: httpx.Client, agent_id: str, run_id: str, t0: float, label: str) -> None:
