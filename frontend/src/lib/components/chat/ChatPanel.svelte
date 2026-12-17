@@ -3,9 +3,12 @@
   // works in this session through anyfield's MCP tools (lib/agent.ts, backend agent.py),
   // so its changes show up in the other tools like the user's own. Answers stream in;
   // the agent's tool calls are compact rows that open to show their arguments and
-  // result. The user's Cursor API key and the chat (agent id, messages) stay in this
-  // browser. Enter sends, Shift+Enter is a new line. One run at a time: while the agent
+  // result. Enter sends, Shift+Enter is a new line. One run at a time: while the agent
   // works, the button stops it.
+  // The chats belong to the session (state `chats`, transcripts in the CAS: save_chat
+  // after every answer, get_chat), so every browser of the session sees them; a chat
+  // another browser writes to is loaded again. The Cursor API key stays in this browser:
+  // reading a chat needs none, writing in it does.
   import Bot from "@lucide/svelte/icons/bot";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import KeyRound from "@lucide/svelte/icons/key-round";
@@ -13,6 +16,7 @@
   import Send from "@lucide/svelte/icons/send";
   import Square from "@lucide/svelte/icons/square";
   import SquarePen from "@lucide/svelte/icons/square-pen";
+  import Trash2 from "@lucide/svelte/icons/trash-2";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
   import Wrench from "@lucide/svelte/icons/wrench";
   import { onDestroy, tick } from "svelte";
@@ -23,13 +27,18 @@
     applyEvent,
     briefing,
     type ChatItem,
-    chatStore,
+    chatPrefs,
+    chatTitle,
     cursorKey,
+    forgetLegacyChat,
+    forSaving,
+    legacyChat,
     type Model,
   } from "../../agent";
   import { askConfirm, askText } from "../../dialog.svelte";
   import type { Selection } from "../../state/selection";
   import { toaster } from "../../toast";
+  import type { Chat } from "../../types";
   import Markdown from "../Markdown.svelte";
 
   let { sel }: { sel: Selection } = $props();
@@ -41,26 +50,89 @@
   // svelte-ignore state_referenced_locally
   const available = !!sel.client.transport.bearer;
 
+  const chats = $derived<Chat[]>(sel.state?.chats ?? []);
   let hasKey = $state(!!cursorKey.get());
+  /** The chat shown: its agent; null: a new chat (no message yet). */
   let agentId = $state<string | null>(null);
-  let model = $state<string | null>(null);
   let items = $state<ChatItem[]>([]);
+  /** The transcript shown (its hash in the CAS), to notice when another browser wrote to it. */
+  let shownSha: string | null = null;
+  let loading = $state(false);
+  let model = $state<string | null>(chatPrefs.model());
   let models = $state<Model[]>([]);
   let text = $state("");
   let run = $state<{ id: string; abort: AbortController } | null>(null);
   let list = $state<HTMLElement>();
 
-  // The session's chat from this browser
+  // Once the session is loaded: take over a chat this browser kept before chats were in
+  // the session, then show the chat last open here (or the newest)
+  let started = false;
   $effect(() => {
-    if (!session) return;
-    const chat = chatStore.load(session);
-    agentId = chat.agentId;
-    model = chat.model;
-    items = chat.items;
+    if (!session || !sel.state || started) return;
+    started = true;
+    void start(session, sel.state.chats);
   });
 
-  function save() {
-    if (session) chatStore.save(session, { agentId, model, items: $state.snapshot(items) });
+  async function start(key: string, known: Chat[]) {
+    const old = legacyChat(key);
+    if (old && !known.some((c) => c.agent_id === old.agentId)) {
+      try {
+        await sel.client.saveChat(key, old.agentId, forSaving(old.items), chatTitle(old.items));
+        chatPrefs.setCurrent(key, old.agentId);
+        await sel.refresh?.();
+      } catch {
+        // stays in this browser; tried again next time
+        return void open(known.at(-1)?.agent_id ?? null);
+      }
+    }
+    if (old) forgetLegacyChat(key);
+    const now = sel.state?.chats ?? known;
+    const want = chatPrefs.current(key);
+    open(want === "" ? null : want && now.some((c) => c.agent_id === want) ? want : (now.at(-1)?.agent_id ?? null));
+  }
+
+  // The chat shown changed elsewhere (another browser, undo): load it again
+  $effect(() => {
+    const entry = chats.find((c) => c.agent_id === agentId);
+    if (!entry || run || entry.sha256 === shownSha) return;
+    void load(entry);
+  });
+
+  function open(id: string | null) {
+    if (run || !session) return;
+    agentId = id;
+    items = [];
+    shownSha = null;
+    chatPrefs.setCurrent(session, id ?? "");
+    const entry = chats.find((c) => c.agent_id === id);
+    if (entry) void load(entry);
+  }
+
+  async function load(entry: Chat) {
+    if (!session) return;
+    shownSha = entry.sha256;
+    loading = true;
+    try {
+      const chat = await sel.client.getChat(session, entry.agent_id);
+      if (agentId === entry.agent_id && !run) items = chat.items as ChatItem[];
+    } catch (e) {
+      shownSha = null;
+      toaster.error({ title: m.chat_not_loaded(), description: e instanceof Error ? e.message : String(e) });
+    } finally {
+      loading = false;
+    }
+  }
+
+  /** Store the chat in the session (after every answer). */
+  async function persist(key: string, id: string) {
+    if (!items.length) return;
+    try {
+      const saved = await sel.client.saveChat(key, id, forSaving($state.snapshot(items)), chatTitle(items));
+      if (agentId === id) shownSha = saved.sha256;
+      void sel.refresh?.();
+    } catch (e) {
+      toaster.error({ title: m.chat_not_saved(), description: e instanceof Error ? e.message : String(e) });
+    }
   }
 
   // The models to choose from for a new chat, once there is a key
@@ -76,7 +148,9 @@
   $effect(() => {
     void items.length;
     void items.at(-1);
-    void tick().then(() => list?.scrollTo({ top: list.scrollHeight }));
+    void tick().then(() => {
+      if (list) list.scrollTop = list.scrollHeight;
+    });
   });
 
   onDestroy(() => run?.abort.abort());
@@ -104,23 +178,24 @@
 
   async function send() {
     const message = text.trim();
-    if (!message || run || !session) return;
+    const key = session;
+    if (!message || run || !key || loading) return;
     if (!cursorKey.get() && !(await enterKey())) return;
     const abort = new AbortController();
     run = { id: "", abort };
     text = "";
     items = [...items, { kind: "user", text: message }];
-    save();
+    let id = agentId;
     try {
-      let id = agentId;
       let runId: string;
       if (id) {
         runId = await agents.send(id, message);
       } else {
-        const created = await agents.create(briefing(session, message), model);
+        const created = await agents.create(briefing(key, message), model);
         id = agentId = created.agentId;
+        chatPrefs.setCurrent(key, id);
         runId = created.runId;
-        save();
+        void persist(key, id); // in the list at once
       }
       run = { id: runId, abort };
       for await (const ev of agents.stream(id, runId, abort.signal)) {
@@ -130,7 +205,7 @@
       if (!abort.signal.aborted) fail(e);
     } finally {
       run = null;
-      save();
+      if (id) await persist(key, id);
     }
   }
 
@@ -144,11 +219,8 @@
       toaster.error({ title: m.chat_key_rejected(), description: e.message });
       return;
     }
-    if (e instanceof AgentError && e.status === 404 && agentId) {
-      // The agent is gone at Cursor: the next message starts a new one
-      agentId = null;
-    }
-    items = [...items, { kind: "error", text: e instanceof Error ? e.message : String(e) }];
+    const message = e instanceof AgentError && e.status === 404 && agentId ? m.chat_agent_gone() : e instanceof Error ? e.message : String(e);
+    items = [...items, { kind: "error", text: message }];
   }
 
   async function stop() {
@@ -158,14 +230,19 @@
     if (current.id) await agents.cancel(agentId, current.id).catch(() => {});
   }
 
-  async function newChat() {
-    if (!session || run) return;
-    if (items.length && !(await askConfirm({ title: m.chat_new_title(), message: m.chat_new_message(), confirm: m.chat_new() })))
+  async function remove() {
+    const key = session;
+    const id = agentId;
+    if (!key || !id || run) return;
+    if (!(await askConfirm({ title: m.chat_delete_title(), message: m.chat_delete_message(), confirm: m.chat_delete(), danger: true })))
       return;
-    if (agentId) void agents.remove(agentId).catch(() => {}); // gone already or no key: nothing to clean up
-    chatStore.clear(session);
-    agentId = null;
-    items = [];
+    try {
+      await sel.client.deleteChat(key, id);
+      await sel.refresh?.();
+      open(null);
+    } catch (e) {
+      toaster.error({ title: m.chat_not_saved(), description: e instanceof Error ? e.message : String(e) });
+    }
   }
 
   const json = (value: unknown) => {
@@ -182,25 +259,43 @@
   <div class="flex h-full min-h-0 flex-col text-sm">
     <div class="flex items-center gap-2 border-b border-surface-200-800 px-2 py-1">
       <select
-        class="select select-sm w-auto max-w-48 text-xs"
-        aria-label={m.chat_model()}
-        disabled={!!agentId || !hasKey}
-        title={agentId ? m.chat_model_fixed() : m.chat_model()}
-        value={model ?? ""}
-        onchange={(e) => {
-          model = e.currentTarget.value || null;
-          save();
-        }}
+        class="select select-sm w-auto min-w-0 max-w-64 flex-1 text-xs"
+        aria-label={m.chat_list()}
+        disabled={!!run}
+        value={agentId ?? ""}
+        onchange={(e) => open(e.currentTarget.value || null)}
       >
-        <option value="">{m.chat_model_default()}</option>
-        {#each models as mod (mod.id)}
-          <option value={mod.id}>{mod.displayName ?? mod.id}</option>
+        <option value="">{m.chat_new()}</option>
+        {#each [...chats].reverse() as chat (chat.agent_id)}
+          <option value={chat.agent_id}>{chat.title || m.chat_untitled()}</option>
         {/each}
-        {#if model && !models.some((mod) => mod.id === model)}
-          <option value={model}>{model}</option>
+        {#if agentId && !chats.some((c) => c.agent_id === agentId)}
+          <option value={agentId}>{chatTitle(items) || m.chat_untitled()}</option>
         {/if}
       </select>
+      {#if !agentId}
+        <select
+          class="select select-sm w-auto max-w-40 text-xs"
+          aria-label={m.chat_model()}
+          title={m.chat_model()}
+          disabled={!hasKey || !!run}
+          value={model ?? ""}
+          onchange={(e) => {
+            model = e.currentTarget.value || null;
+            chatPrefs.setModel(model);
+          }}
+        >
+          <option value="">{m.chat_model_default()}</option>
+          {#each models as mod (mod.id)}
+            <option value={mod.id}>{mod.displayName ?? mod.id}</option>
+          {/each}
+          {#if model && !models.some((mod) => mod.id === model)}
+            <option value={model}>{model}</option>
+          {/if}
+        </select>
+      {/if}
       <span class="flex-1"></span>
+      {#if loading}<LoaderCircle class="size-4 animate-spin text-muted" aria-hidden="true" />{/if}
       <button type="button" class="btn-icon btn-icon-sm hover:preset-tonal" title={m.chat_key_title()} aria-label={m.chat_key_title()} onclick={enterKey}>
         <KeyRound class="size-4" aria-hidden="true" />
       </button>
@@ -209,15 +304,25 @@
         class="btn-icon btn-icon-sm hover:preset-tonal"
         title={m.chat_new()}
         aria-label={m.chat_new()}
-        disabled={!!run || !items.length}
-        onclick={newChat}
+        disabled={!!run || !agentId}
+        onclick={() => open(null)}
       >
         <SquarePen class="size-4" aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        class="btn-icon btn-icon-sm hover:preset-tonal"
+        title={m.chat_delete()}
+        aria-label={m.chat_delete()}
+        disabled={!!run || !chats.some((c) => c.agent_id === agentId)}
+        onclick={remove}
+      >
+        <Trash2 class="size-4" aria-hidden="true" />
       </button>
     </div>
 
     <div bind:this={list} class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2">
-      {#if !items.length}
+      {#if !items.length && !loading}
         <div class="m-auto flex max-w-sm flex-col items-center gap-2 text-center text-muted">
           <Bot class="size-8" aria-hidden="true" />
           <p>{m.chat_empty()}</p>

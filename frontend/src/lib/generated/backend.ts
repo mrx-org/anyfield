@@ -229,6 +229,10 @@ export interface ProjectRef {
  * phantom (`phantoms.DEFAULT_PHANTOM`, from the gateway like every other).
  */
 export interface State {
+  /**
+   * AI chats of this session, oldest first (save_chat, get_chat)
+   */
+  chats: Chat[];
   fov: Fov;
   /**
    * Resolution (x, y, z) of the planned scan
@@ -260,6 +264,24 @@ export interface State {
    */
   tissues: string[] | null;
   view: View;
+}
+/**
+ * An AI chat of the session (the web app's chat panel): a Cursor Cloud Agent and
+ * its transcript, a JSON file in the gateway's CAS (save_chat, get_chat).
+ */
+export interface Chat {
+  /**
+   * The Cursor Cloud Agent (bc-...)
+   */
+  agent_id: string;
+  /**
+   * Hash of the chat's current transcript in the CAS
+   */
+  sha256: string;
+  /**
+   * Shown in the chat list
+   */
+  title: string;
 }
 /**
  * A run of a configuration on a state. The state it measured is the node `node`

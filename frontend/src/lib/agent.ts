@@ -21,26 +21,47 @@ export type ChatItem =
   | { kind: "tool"; id: string; name: string; done: boolean; args?: unknown; result?: unknown }
   | { kind: "error"; text: string };
 
-/** A session's chat in this browser: the agent it talks to and what was said. */
-export interface StoredChat {
-  agentId: string | null;
-  model: string | null;
-  items: ChatItem[];
+/** This browser's choices for the chat panel: the model for new chats, and per session
+ * the chat last open (an agent id; "" for a new chat). The chats themselves are in the
+ * session (state `chats`, transcripts in the CAS: save_chat, get_chat). */
+export const chatPrefs = {
+  model: (): string | null => localStorage.getItem(CHAT_STORE + "model"),
+  setModel: (model: string | null) =>
+    model ? localStorage.setItem(CHAT_STORE + "model", model) : localStorage.removeItem(CHAT_STORE + "model"),
+  current: (session: string): string | null => localStorage.getItem(CHAT_STORE + "current." + session),
+  setCurrent: (session: string, agentId: string) => localStorage.setItem(CHAT_STORE + "current." + session, agentId),
+};
+
+/** A chat this browser kept before chats were stored in the session (then removed). */
+export function legacyChat(session: string): { agentId: string; items: ChatItem[] } | null {
+  const key = CHAT_STORE + session;
+  try {
+    const raw = localStorage.getItem(key);
+    const old = raw ? (JSON.parse(raw) as { agentId?: string | null; items?: ChatItem[] }) : null;
+    return old?.agentId && old.items?.length ? { agentId: old.agentId, items: old.items } : null;
+  } catch {
+    return null;
+  }
+}
+export const forgetLegacyChat = (session: string) => localStorage.removeItem(CHAT_STORE + session);
+
+/** The chat's title: its first message, shortened. */
+export function chatTitle(items: ChatItem[]): string {
+  const first = items.find((i) => i.kind === "user")?.text.replace(/\s+/g, " ").trim() ?? "";
+  return first.length > 60 ? `${first.slice(0, 59)}…` : first;
 }
 
-export const chatStore = {
-  load(session: string): StoredChat {
-    try {
-      const raw = localStorage.getItem(CHAT_STORE + session);
-      if (raw) return JSON.parse(raw) as StoredChat;
-    } catch {
-      // a broken entry starts a new chat
-    }
-    return { agentId: null, model: null, items: [] };
-  },
-  save: (session: string, chat: StoredChat) => localStorage.setItem(CHAT_STORE + session, JSON.stringify(chat)),
-  clear: (session: string) => localStorage.removeItem(CHAT_STORE + session),
+const MAX_TOOL_TEXT = 2000;
+const shorten = (value: unknown): unknown => {
+  if (value === undefined) return undefined;
+  const text = typeof value === "string" ? value : JSON.stringify(value);
+  return text && text.length > MAX_TOOL_TEXT ? `${text.slice(0, MAX_TOOL_TEXT)} …` : value;
 };
+
+/** The transcript to store: tool calls' arguments and results shortened (they can be large). */
+export function forSaving(items: ChatItem[]): ChatItem[] {
+  return items.map((i) => (i.kind === "tool" ? { ...i, args: shorten(i.args), result: shorten(i.result) } : i));
+}
 
 /** Said to the agent before the user's first message (text for the AI: English). */
 export function briefing(session: string, text: string): string {

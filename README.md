@@ -129,9 +129,23 @@ Log unter dem eigenen Login. Prototyp, Begründung in MRX-71.
   `<ANYFIELD_PUBLIC_URL>/mcp` mit dem Token der Anfrage. Das Frontend erneuert das Token
   vorher (`Transport.bearer`). AuthKit-Tokens gelten 5 Minuten. Dauert ein Run länger,
   scheitern seine späteren anyfield-Aufrufe. Ein `mcpServers` vom Client wird verworfen.
-- **Chat-Verlauf:** Agent-ID und Nachrichten liegen pro Session im Browser
-  (`anyfield.chat.<key>`), nicht im Session-Zustand. „Neuer Chat“ löscht beides und den
-  Agent bei Cursor.
+- **Chat-Verlauf:** Die Chats gehören zur Session und lassen sich in jedem Browser
+  öffnen (`chat_tools.py`):
+  - Jeder Chat ist eine JSON-Datei `chat-<agent-id>.json` im CAS. Tool-Ein- und
+    -Ausgaben werden dafür auf 2000 Zeichen gekürzt.
+  - Der Zustand listet die Chats unter `chats` (`{agent_id, sha256, title}`). Wie jede
+    Datei, auf die ein Zustand zeigt, wird auch diese mit dem Projektordner verknüpft.
+  - Das Panel speichert nach jeder Antwort (`save_chat`). Dabei entsteht eine neue Datei,
+    und der Eintrag zeigt auf sie. Speichert es mehrmals kurz hintereinander, wird das im
+    Verlauf zu einem Schritt zusammengefasst.
+  - `get_chat` liest einen Chat. `delete_chat` nimmt ihn als eigenen Schritt aus der
+    Liste, Undo holt ihn zurück.
+  - Ändert sich der Hash des offenen Chats, etwa durch einen anderen Browser oder Undo,
+    lädt das Panel ihn neu.
+  - Im Browser bleiben nur der Key, das Modell für neue Chats und der zuletzt offene Chat
+    (`anyfield.chat.current.<key>`). Ältere Chats aus dem Browser übernimmt das Panel
+    einmalig in die Session.
+  - Weiterschreiben geht nur mit einem Key des Cursor-Kontos, dem der Agent gehört.
 - **Kosten:** Sie laufen über das Cursor-Konto der Nutzer:innen. Im Kontingent von Ultra
   sind nur Cursors eigene Modelle (Grok, Composer). Andere Modelle zahlt man zum
   API-Preis aus Guthaben.
@@ -165,6 +179,7 @@ Der Text ist Markdown und bleibt englisch (Rechtstext, wie in v3):
 | Phantom (BIfTI) | `list_phantom_collections`, `list_phantoms`, `list_phantom_tissues`, `select_phantom`, `set_phantom_property`, `get_phantom_maps`, `get_phantom_zip`, `open_phantom_browser`, `open_nifti_viewer` |
 | Einstellungen | `get_user_settings`, `set_user_settings` (pro Nutzer, siehe unten) |
 | Log | `get_session_log`, `log_event`, `open_log_viewer` (siehe oben) |
+| KI-Chat | `save_chat`, `get_chat`, `delete_chat` (für das Chat-Panel, siehe „KI-Chat“) |
 | Feedback | `send_feedback`, `open_feedback` (auch Workspace-Panel `feedback`; siehe oben) |
 | Workspace | `open_workspace`, `get_layout`, `set_layout` (Anordnung pro Nutzer und Session, nicht im Zustand) |
 | Messen | `run_measurement`, `get_measurement`, `list_measurements`, `cancel_measurement`, `apply_measurement_protocol`, `open_scanner`, `open_scanner_config` (siehe unten) |

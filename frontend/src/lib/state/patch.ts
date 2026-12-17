@@ -43,6 +43,7 @@ export function applyPatch(state: State, patch: StatePatch): State {
     sequence: next.sequence ?? null,
     scanner: next.scanner ?? DEFAULT_STATE.scanner,
     measurements: next.measurements ?? [],
+    chats: next.chats ?? [],
   };
 }
 
@@ -59,6 +60,7 @@ export const DEFAULT_STATE: State = {
     configs: { "Dry-Run": { mode: "dry_run" }, Simulation: { mode: "simulate" } },
   },
   measurements: [],
+  chats: [],
   niftis: [],
 };
 

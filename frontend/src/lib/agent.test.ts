@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyEvent, briefing, type ChatItem, SseParser } from "./agent";
+import { applyEvent, briefing, type ChatItem, chatTitle, forSaving, SseParser } from "./agent";
 
 describe("SseParser", () => {
   it("parses events across chunks, JSON data, ids and comments", () => {
@@ -54,4 +54,24 @@ it("briefs the agent on its session", () => {
   const text = briefing("abc", "Move the FOV");
   expect(text).toContain('session_key="abc"');
   expect(text.endsWith("Move the FOV")).toBe(true);
+});
+
+describe("saving a chat", () => {
+  it("titles it with its first message, shortened", () => {
+    expect(chatTitle([{ kind: "assistant", text: "x" }, { kind: "user", text: "Mach  bitte\neine TSE" }])).toBe("Mach bitte eine TSE");
+    expect(chatTitle([{ kind: "user", text: "a".repeat(80) }])).toHaveLength(60);
+    expect(chatTitle([])).toBe("");
+  });
+
+  it("shortens large tool arguments and results only", () => {
+    const big = { data: "x".repeat(5000) };
+    const saved = forSaving([
+      { kind: "user", text: "y".repeat(5000) },
+      { kind: "tool", id: "c", name: "get_state", done: true, args: { a: 1 }, result: big },
+    ]);
+    expect(saved[0]).toEqual({ kind: "user", text: "y".repeat(5000) });
+    const tool = saved[1] as Extract<ChatItem, { kind: "tool" }>;
+    expect(tool.args).toEqual({ a: 1 });
+    expect(typeof tool.result === "string" && tool.result.length).toBeLessThan(2100);
+  });
 });

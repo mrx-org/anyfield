@@ -26,6 +26,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from . import (
     agent,
     calllog,
+    chat_tools,
     feedback,
     file_tools,
     history_tools,
@@ -504,6 +505,11 @@ def build(
         files=files,
         load=load,
         static_dir=static_dir,
+    )
+
+    # The chat panel's transcripts: files in the CAS, listed in the state (chat_tools.py)
+    chat_tools.register(
+        mcp, change=change, load=load, store_file=sequences.store_file, read=sequences.read_file
     )
 
     measure_kv = measure_kv or MemoryKV()
