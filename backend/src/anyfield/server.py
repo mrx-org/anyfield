@@ -24,6 +24,7 @@ from starlette.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from . import (
+    agent,
     calllog,
     feedback,
     file_tools,
@@ -545,6 +546,9 @@ def build(
     @mcp.custom_route("/health", methods=["GET"])
     async def health(_: Request) -> Response:
         return JSONResponse({"ok": True})
+
+    # The AI chat of the web app: a proxy to Cursor's Cloud Agents (agent.py)
+    agent.register(mcp, base_url, auth)
 
     base_host = urlsplit(base_url).netloc
 

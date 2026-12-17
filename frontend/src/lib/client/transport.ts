@@ -31,6 +31,10 @@ export interface Transport {
    * else as a new tab over the current one; in a chat without one, as a request in
    * the chat (the AI opens it). */
   openTool?(tool: string, options?: Record<string, unknown>): Promise<void>;
+  /** Website: the login's access token, renewed just now (it lives 5 min), for calls
+   * outside MCP (the AI chat's proxy). null: no login (local test server). Absent in
+   * a chat (MCP App): the host holds the login. */
+  bearer?(): Promise<string | null>;
 }
 
 /** Shows a tool in a workspace; see `Transport.openTool`. */

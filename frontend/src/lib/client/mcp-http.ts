@@ -1,5 +1,5 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { type OAuthClientProvider, UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
+import { auth, type OAuthClientProvider, UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type {
   OAuthClientInformationMixed,
@@ -91,6 +91,15 @@ export class McpHttpTransport implements Transport {
   /** The website shows its tools in the workspace. */
   async openTool(tool: string, options: Record<string, unknown> = {}): Promise<void> {
     if (!openInWorkspace(tool, options)) throw new Error(`No workspace on this page to show ${tool} in.`);
+  }
+
+  /** A fresh access token: renewed with the refresh token, so whoever gets it (the
+   * AI chat's agent) has the full 5 minutes. Without a login: null; a login that can
+   * no longer be renewed sends the page to log in again. */
+  async bearer(): Promise<string | null> {
+    if (!this.auth.tokens()) return null;
+    if ((await auth(this.auth, { serverUrl: this.serverUrl })) === "REDIRECT") throw new LoginRedirect();
+    return this.auth.tokens()?.access_token ?? null;
   }
 
   get loggedIn(): boolean {

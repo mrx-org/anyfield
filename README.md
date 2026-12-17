@@ -109,6 +109,36 @@ kein Tool zum Lesen, auch nicht für die eigenen Einträge. Abholen:
 modal volume get anyfield-state feedback ./feedback
 ```
 
+## KI-Chat
+
+Das Workspace-Panel „KI-Chat“ (`chat`, nur mit Session, nur auf der Website) schickt
+Nachrichten an einen **Cursor Cloud Agent** ohne Repo. Der Agent bekommt die
+anyfield-Tools als MCP-Server und arbeitet so in derselben Session wie die
+Nutzer:innen. Seine Änderungen erscheinen in den anderen Tools, seine Aufrufe im
+Log unter dem eigenen Login. Prototyp, Begründung in MRX-71.
+
+- **Proxy:** Der Browser darf `api.cursor.com` nicht direkt aufrufen (CORS erlaubt nur
+  Cursor und localhost). `backend/src/anyfield/agent.py` leitet unter `/agent/...` nur die
+  Aufrufe des Chats weiter: Modelle, Agent anlegen, Folge-Nachricht, Stream (SSE),
+  Abbrechen, Löschen. Ohne Login antwortet er mit 401.
+- **Cursor-Key:** Er liegt nur im Browser (`localStorage`, `anyfield.cursor.key`) und geht
+  mit jeder Anfrage als `X-Cursor-Key` mit. Der Proxy speichert und loggt ihn nicht.
+  Erzeugt wird er im Cursor-Dashboard unter API Keys. Agents ohne Repo müssen für das
+  Konto freigeschaltet sein.
+- **Login des Agents:** Bei jeder Nachricht setzt der Proxy `mcpServers` selbst:
+  `<ANYFIELD_PUBLIC_URL>/mcp` mit dem Token der Anfrage. Das Frontend erneuert das Token
+  vorher (`Transport.bearer`). AuthKit-Tokens gelten 5 Minuten. Dauert ein Run länger,
+  scheitern seine späteren anyfield-Aufrufe. Ein `mcpServers` vom Client wird verworfen.
+- **Chat-Verlauf:** Agent-ID und Nachrichten liegen pro Session im Browser
+  (`anyfield.chat.<key>`), nicht im Session-Zustand. „Neuer Chat“ löscht beides und den
+  Agent bei Cursor.
+- **Kosten:** Sie laufen über das Cursor-Konto der Nutzer:innen. Im Kontingent von Ultra
+  sind nur Cursors eigene Modelle (Grok, Composer). Andere Modelle zahlt man zum
+  API-Preis aus Guthaben.
+- **Lokal:** Der Testserver leitet ohne Login weiter, aber ohne anyfield als MCP-Server,
+  denn der Cloud-Agent erreicht keinen lokalen Server. Zum Messen von Antwortzeit und
+  Erreichbarkeit dient `backend/scripts/agent_spike.py` (Anleitung im Skript).
+
 ## Info, Impressum, Lizenzen
 
 Der Info-Knopf im Home-Tool öffnet einen Dialog (`InfoDialog.svelte`) mit
@@ -599,6 +629,7 @@ backend/   Python (uv), FastMCP, Modal
   src/anyfield/views.py      Form der Tool-Ergebnisse, die das Frontend liest (für die Typen)
   src/anyfield/schema.py     JSON-Schema der Modelle für `pnpm gen`
   src/anyfield/file_tools.py     Datei-Tools (Upload, Liste, Ordner, Download über das Gateway)
+  src/anyfield/agent.py      KI-Chat: Proxy zu Cursors Cloud Agents (`/agent/...`)
   src/anyfield/modal_app.py  Deployment
 frontend/  Svelte 5, TypeScript, Vite, NiiVue, Skeleton (UI), Lucide (Icons)
   src/lib/generated/         Erzeugt (`pnpm gen`): TypeScript-Typen der Backend-Modelle
@@ -613,6 +644,7 @@ frontend/  Svelte 5, TypeScript, Vite, NiiVue, Skeleton (UI), Lucide (Icons)
   src/lib/components/history/  History-Tool (Graph aus src/lib/history.ts)
   src/lib/components/log/    Log Viewer (Helfer in src/lib/log.ts, Ereignisse aus src/lib/events.ts)
   src/lib/components/files/    File Explorer
+  src/lib/components/chat/     KI-Chat (Client, SSE, Verlauf in src/lib/agent.ts)
   src/lib/components/sequence/ Sequenz-Browser
   src/lib/components/scanner/  Scanner und Scanner-Konfiguration (Helfer in src/lib/measure.ts)
   src/lib/components/workspace/ Workspace (dockview), Verzeichnis der Tools in src/lib/tools.ts,
