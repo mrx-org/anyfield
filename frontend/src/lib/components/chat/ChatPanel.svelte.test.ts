@@ -93,6 +93,32 @@ describe("ChatPanel: chats kept by anyfield", () => {
     expect(localStorage.getItem("anyfield.chat.s1")).toBeNull();
   });
 
+  it("shows the model of the chat open, in a chat without one the one last chosen", async () => {
+    const models = [
+      { id: "default", displayName: "Auto", variants: [{ params: [], displayName: "Auto", isDefault: true }] },
+      {
+        id: "grok-4.7",
+        displayName: "Grok 4.7",
+        parameters: [{ id: "fast", values: [{ value: "false" }, { value: "true" }] }],
+        variants: [
+          { params: [{ id: "fast", value: "false" }], displayName: "Grok 4.7" },
+          { params: [{ id: "fast", value: "true" }], displayName: "Grok 4.7 Fast​", isDefault: true },
+        ],
+      },
+    ];
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ items: models }))));
+    localStorage.setItem("anyfield.cursor.key", "key");
+    localStorage.setItem("anyfield.chat.current.s1", "bc-new");
+    transcripts["bc-new"][0] = { kind: "user", text: "Zweite Frage", model: { id: "grok-4.7", params: [{ id: "fast", value: "true" }] } };
+    setup([OLD, NEW]);
+    const trigger = () => screen.getByRole("button", { name: m.chat_model() });
+    await waitFor(() => expect(trigger().textContent).toMatch(/Grok 4\.7\s+Fast/));
+    await fireEvent.change(screen.getByLabelText(m.chat_list()), { target: { value: "bc-old" } });
+    await screen.findByText("Alte Antwort");
+    await waitFor(() => expect(trigger().textContent).toContain("Auto"));
+    vi.unstubAllGlobals();
+  });
+
   it("deletes the chat shown, after asking", async () => {
     const { client } = setup([OLD]);
     await screen.findByText("Alte Antwort");

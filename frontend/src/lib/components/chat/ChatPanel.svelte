@@ -4,7 +4,9 @@
   // so its changes show up in the other tools like the user's own. Answers stream in;
   // the agent's tool calls are compact rows that open to show their arguments and
   // result. Enter sends, Shift+Enter is a new line. One run at a time: while the agent
-  // works, the button stops it.
+  // works, the button stops it. The model (with its settings) is chosen beside the button
+  // (ModelMenu), also during a chat; each message keeps the model it was sent with, so a
+  // chat opened again shows the model it runs on.
   // The chats are kept by anyfield, per user and session like the layout (list_chats,
   // save_chat after every answer, get_chat), so they open again in any browser; the list
   // is read again when the page gets the focus back, and a chat another browser wrote to
@@ -35,13 +37,14 @@
     forgetLegacyChat,
     forSaving,
     legacyChat,
-    type Model,
   } from "../../agent";
+  import { type Model, type ModelRef, refOf, resolve } from "../../chat-models";
   import { askConfirm, askText } from "../../dialog.svelte";
   import type { Selection } from "../../state/selection";
   import { toaster } from "../../toast";
   import type { ChatEntry } from "../../types";
   import Markdown from "../Markdown.svelte";
+  import ModelMenu from "./ModelMenu.svelte";
 
   let { sel }: { sel: Selection } = $props();
 
@@ -65,8 +68,10 @@
   /** The save shown (`updated`), to notice when another browser wrote to the chat. */
   let shownUpdated: number | null = null;
   let loading = $state(false);
-  let model = $state<string | null>(chatPrefs.model());
+  /** The model for the next message: the chat's last one, in a new chat the one last chosen. */
+  let model = $state<ModelRef | null>(chatPrefs.model());
   let models = $state<Model[]>([]);
+  const choice = $derived(resolve(models, model));
   let text = $state("");
   let run = $state<{ id: string; abort: AbortController } | null>(null);
   let list = $state<HTMLElement>();
@@ -141,6 +146,7 @@
     agentId = id;
     agentUrl = null;
     items = [];
+    model = chatPrefs.model(); // until the chat is loaded
     shownUpdated = null;
     chatPrefs.setCurrent(session, id ?? "");
   }
@@ -151,12 +157,24 @@
     loading = true;
     try {
       const chat = await sel.client.getChat(session, entry.agent_id);
-      if (agentId === entry.agent_id && !run) items = chat.items as ChatItem[];
+      if (agentId === entry.agent_id && !run) {
+        items = chat.items as ChatItem[];
+        model = lastModel(items) ?? model;
+      }
     } catch (e) {
       toaster.error({ title: m.chat_not_loaded(), description: e instanceof Error ? e.message : String(e) });
     } finally {
       loading = false;
     }
+  }
+
+  /** The model of the chat's last message that names one. */
+  function lastModel(list: ChatItem[]): ModelRef | null {
+    for (let i = list.length - 1; i >= 0; i--) {
+      const item = list[i];
+      if (item.kind === "user" && item.model) return item.model;
+    }
+    return null;
   }
 
   /** Let anyfield keep the chat (after every answer). */
@@ -171,7 +189,7 @@
     }
   }
 
-  // The models to choose from for a new chat, once there is a key
+  // The models to choose from, once there is a key
   $effect(() => {
     if (!hasKey || !available || models.length) return;
     agents
@@ -220,14 +238,15 @@
     const abort = new AbortController();
     run = { id: "", abort };
     text = "";
-    items = [...items, { kind: "user", text: message }];
+    const ref = choice ? refOf(choice) : model;
+    items = [...items, { kind: "user", text: message, ...(ref ? { model: ref } : {}) }];
     let id = agentId;
     try {
       let runId: string;
       if (id) {
-        runId = await agents.send(id, message);
+        runId = await agents.send(id, message, ref);
       } else {
-        const created = await agents.create(briefing(key, message), model);
+        const created = await agents.create(briefing(key, message), ref);
         id = agentId = created.agentId;
         agentUrl = created.url;
         chatPrefs.setCurrent(key, id);
@@ -320,27 +339,6 @@
       >
         <Plus class="size-4" aria-hidden="true" />
       </button>
-      {#if !agentId}
-        <select
-          class="select select-sm w-auto max-w-40 text-xs"
-          aria-label={m.chat_model()}
-          title={m.chat_model()}
-          disabled={!hasKey || !!run}
-          value={model ?? ""}
-          onchange={(e) => {
-            model = e.currentTarget.value || null;
-            chatPrefs.setModel(model);
-          }}
-        >
-          <option value="">{m.chat_model_default()}</option>
-          {#each models as mod (mod.id)}
-            <option value={mod.id}>{mod.displayName ?? mod.id}</option>
-          {/each}
-          {#if model && !models.some((mod) => mod.id === model)}
-            <option value={model}>{model}</option>
-          {/if}
-        </select>
-      {/if}
       <span class="flex-1"></span>
       {#if loading}<LoaderCircle class="size-4 animate-spin text-muted" aria-hidden="true" />{/if}
       {#if url}
@@ -434,10 +432,10 @@
       {/if}
     </div>
 
-    <div class="flex items-end gap-2 border-t border-surface-200-800 p-2">
+    <div class="flex flex-col gap-1 border-t border-surface-200-800 p-2">
       <textarea
         bind:value={text}
-        class="textarea max-h-40 min-h-10 flex-1 resize-y"
+        class="textarea max-h-40 min-h-10 resize-y"
         rows="2"
         placeholder={m.chat_placeholder()}
         aria-label={m.chat_placeholder()}
@@ -448,22 +446,33 @@
           }
         }}
       ></textarea>
-      {#if run}
-        <button type="button" class="btn-icon preset-tonal-error" title={m.chat_stop()} aria-label={m.chat_stop()} onclick={stop}>
-          <Square class="size-4" aria-hidden="true" />
-        </button>
-      {:else}
-        <button
-          type="button"
-          class="btn-icon preset-filled-primary-500"
-          title={m.chat_send()}
-          aria-label={m.chat_send()}
-          disabled={!text.trim()}
-          onclick={send}
-        >
-          <Send class="size-4" aria-hidden="true" />
-        </button>
-      {/if}
+      <div class="flex items-center justify-end gap-2">
+        <ModelMenu
+          {models}
+          {choice}
+          disabled={!hasKey || !!run}
+          onchange={(c) => {
+            model = refOf(c);
+            chatPrefs.setModel(model);
+          }}
+        />
+        {#if run}
+          <button type="button" class="btn-icon preset-tonal-error" title={m.chat_stop()} aria-label={m.chat_stop()} onclick={stop}>
+            <Square class="size-4" aria-hidden="true" />
+          </button>
+        {:else}
+          <button
+            type="button"
+            class="btn-icon preset-filled-primary-500"
+            title={m.chat_send()}
+            aria-label={m.chat_send()}
+            disabled={!text.trim()}
+            onclick={send}
+          >
+            <Send class="size-4" aria-hidden="true" />
+          </button>
+        {/if}
+      </div>
     </div>
   </div>
 {/if}

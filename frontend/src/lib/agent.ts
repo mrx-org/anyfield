@@ -3,6 +3,7 @@
 // agent.py), never to Cursor directly (CORS). With every request go the login's token
 // (renewed, see `Transport.bearer`: the proxy hands it to the agent as its anyfield
 // login) and the user's Cursor API key, which stays in this browser only.
+import type { Model, ModelRef } from "./chat-models";
 import type { Transport } from "./client/transport";
 
 const KEY_STORE = "anyfield.cursor.key";
@@ -16,18 +17,27 @@ export const cursorKey = {
 };
 
 export type ChatItem =
-  | { kind: "user"; text: string }
+  | { kind: "user"; text: string; model?: ModelRef }
   | { kind: "assistant"; text: string }
   | { kind: "tool"; id: string; name: string; done: boolean; args?: unknown; result?: unknown }
   | { kind: "error"; text: string };
 
-/** This browser's choices for the chat panel: the model for new chats, and per session
+/** This browser's choices for the chat panel: the model last chosen (for new chats), and per session
  * the chat last open (an agent id; "" for a new chat). The chats themselves are kept by
  * anyfield, per user and session (list_chats, save_chat, get_chat, delete_chat). */
 export const chatPrefs = {
-  model: (): string | null => localStorage.getItem(CHAT_STORE + "model"),
-  setModel: (model: string | null) =>
-    model ? localStorage.setItem(CHAT_STORE + "model", model) : localStorage.removeItem(CHAT_STORE + "model"),
+  model: (): ModelRef | null => {
+    const raw = localStorage.getItem(CHAT_STORE + "model");
+    if (!raw) return null;
+    try {
+      const ref = JSON.parse(raw) as ModelRef;
+      return typeof ref?.id === "string" ? ref : null;
+    } catch {
+      return { id: raw }; // before parameters: the model's id
+    }
+  },
+  setModel: (model: ModelRef | null) =>
+    model ? localStorage.setItem(CHAT_STORE + "model", JSON.stringify(model)) : localStorage.removeItem(CHAT_STORE + "model"),
   current: (session: string): string | null => localStorage.getItem(CHAT_STORE + "current." + session),
   setCurrent: (session: string, agentId: string) => localStorage.setItem(CHAT_STORE + "current." + session, agentId),
 };
@@ -182,11 +192,6 @@ export class AgentError extends Error {
   }
 }
 
-export interface Model {
-  id: string;
-  displayName?: string;
-}
-
 /** Calls to the Cursor API through anyfield's proxy. */
 export class AgentClient {
   constructor(
@@ -230,8 +235,8 @@ export class AgentClient {
   }
 
   /** A new agent with the first message; its first run starts at once. `url`: the agent at Cursor. */
-  async create(text: string, model: string | null): Promise<{ agentId: string; runId: string; url: string | null }> {
-    const body = { prompt: { text }, ...(model ? { model: { id: model } } : {}) };
+  async create(text: string, model: ModelRef | null): Promise<{ agentId: string; runId: string; url: string | null }> {
+    const body = { prompt: { text }, ...(model ? { model } : {}) };
     const answer = await (await this.request("POST", "agents", body)).json();
     const agent = field(answer, "agent");
     const url = field(agent, "url");
@@ -245,9 +250,10 @@ export class AgentClient {
     return typeof url === "string" ? url : null;
   }
 
-  /** A follow-up message: a new run of the agent (409 `agent_busy` while one runs). */
-  async send(agentId: string, text: string): Promise<string> {
-    const answer = await (await this.request("POST", `agents/${agentId}/runs`, { prompt: { text } })).json();
+  /** A follow-up message: a new run of the agent (409 `agent_busy` while one runs), on `model` if given. */
+  async send(agentId: string, text: string, model: ModelRef | null = null): Promise<string> {
+    const body = { prompt: { text }, ...(model ? { model } : {}) };
+    const answer = await (await this.request("POST", `agents/${agentId}/runs`, body)).json();
     return String(field(field(answer, "run"), "id") ?? field(answer, "id"));
   }
 
