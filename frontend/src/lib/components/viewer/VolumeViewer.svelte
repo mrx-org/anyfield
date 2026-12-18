@@ -17,6 +17,8 @@
   // With `onfov`, the box is edited with the mouse in the 2D tiles: Ctrl (or Cmd) +
   // left drag moves the box with the mouse in the tile's plane (held where it was
   // grabbed), Ctrl + right drag turns it about the tile's normal (Shift: finer),
+  // `overlays`: more boxes, drawn thinner in their own colours and not editable (the
+  // sequence's FoE, the Field of Crop, ...).
   // Ctrl + wheel resizes the box axis along the tile's vertical (by how far the wheel
   // turns, ~2 mm per notch; Shift: finer). Without Ctrl, NiiVue handles the mouse.
   // On touch screens a toggle above the view hands the fingers to the box: one finger
@@ -37,12 +39,15 @@
 
   /** What the viewer shows: the 2×2 grid or one plane. */
   export type ViewMode = Plane | "grid";
+  /** A box drawn besides the FoV. */
+  export type Overlay = { key: string; fov: Fov; rgba: [number, number, number, number] };
 
   let {
     volume,
     controls,
     fov = null,
     onfov,
+    overlays = [],
     fill = false,
   }: {
     /** The volume to show; null: none (yet). The shown one stays until another comes. */
@@ -53,6 +58,8 @@
     fov?: Fov | null;
     /** Given: the box can be edited with the mouse (Ctrl + drag or wheel), changes go out here. */
     onfov?: (change: Partial<Fov>) => void;
+    /** More boxes to draw (thinner, not editable), each in its colour (RGBA 0-255). */
+    overlays?: Overlay[];
     /** Fill the parent's height (a flex column, e.g. a panel), the image fitted into
      * it; else a square as wide as the parent (e.g. folded out in a scrolling tool). */
     fill?: boolean;
@@ -86,6 +93,8 @@
   let canvas: HTMLCanvasElement;
   let nv: Niivue | null = null;
   let mesh: NVMesh | null = null;
+  /** The overlays' meshes, by key. */
+  const overlayMeshes = new Map<string, NVMesh>();
   let ready = $state(false);
   let loaded: string | null = null;
   let loadError = $state<string | null>(null);
@@ -163,6 +172,7 @@
       cancelAnimationFrame(frame);
       cancelAnimationFrame(windowFrame);
       mesh = null;
+      overlayMeshes.clear();
       nv = null;
     };
   });
@@ -238,6 +248,31 @@
     nv.drawScene();
   });
 
+  $effect(() => {
+    if (!ready || !nv) return;
+    const viewer = nv;
+    const wanted = new Set(overlays.map((o) => o.key));
+    for (const [key, old] of overlayMeshes)
+      if (!wanted.has(key)) {
+        viewer.removeMesh(old);
+        overlayMeshes.delete(key);
+      }
+    for (const o of overlays) {
+      const { pts, tris } = fovMesh(o.fov, 0.5, 0);
+      const old = overlayMeshes.get(o.key);
+      if (old && old.pts.length === pts.length) {
+        old.pts = pts;
+        old.updateMesh(viewer.gl);
+        continue;
+      }
+      if (old) viewer.removeMesh(old);
+      const next = new NVMesh(pts, tris, o.key, new Uint8Array(o.rgba), 1, true, viewer.gl);
+      viewer.addMesh(next);
+      overlayMeshes.set(o.key, next);
+    }
+    viewer.drawScene();
+  });
+
   // The histogram's lines set NiiVue's window, at most once per frame
   let windowFrame = 0;
   function setWindow(w: [number, number]) {
@@ -265,7 +300,7 @@
     { axes: [0, 2], normal: 1, turn: -1 },
     { axes: [1, 2], normal: 0, turn: 1 },
   ] as const;
-  /** As the server's (fov.py): room for the FoE of a sequence (compute_fov). */
+  /** As the server's (fov.py). */
   const MAX_SIZE_MM = 4000;
   const MM_PER_WHEEL_PX = 0.02;
 

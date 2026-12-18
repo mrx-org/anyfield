@@ -56,8 +56,12 @@ export class MockTransport implements Transport {
         return { layout };
       }
       case "move_fov": {
-        const [c, d] = [s.state.fov.center_mm, args.delta_mm as Vec3];
-        s.state.fov.center_mm = [c[0] + d[0], c[1] + d[1], c[2] + d[2]];
+        const d = args.delta_mm as Vec3;
+        const f = s.state.fov;
+        const c = f.mode === "absolute" ? f.box.center_mm : f.transform.position_mm;
+        const moved: Vec3 = [c[0] + d[0], c[1] + d[1], c[2] + d[2]];
+        if (f.mode === "absolute") f.box.center_mm = moved;
+        else f.transform.position_mm = moved;
         s.rev += 1;
         return { rev: s.rev, fov: s.state.fov, summary: "" };
       }

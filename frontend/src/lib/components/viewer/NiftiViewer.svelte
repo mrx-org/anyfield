@@ -23,7 +23,10 @@
   import Download from "@lucide/svelte/icons/download";
   import Radius from "@lucide/svelte/icons/radius";
   import { Menu, Portal } from "@skeletonlabs/skeleton-svelte";
+  import { onDestroy } from "svelte";
   import { downloadFile } from "../../download";
+  import { boxOf } from "../../geometry/fov";
+  import { SequenceGeometry } from "../../state/geometry.svelte";
   import { phantomSource } from "../../phantom";
   import { MapsLoader, niftiName } from "../../state/maps.svelte";
   import { niftiLabel, recentPatch } from "../../state/niftis";
@@ -65,8 +68,17 @@
   const local = new PhantomVolume(sel.client);
   const property = $derived(sel.state?.view.property ?? "density");
   const phantom = $derived(sel.state?.phantom ?? null);
+  // The user's FoV as a box needs the sequence's own FoV (relative mode)
+  // svelte-ignore state_referenced_locally
+  const geometry = new SequenceGeometry(sel.client);
+  onDestroy(() => geometry.destroy());
+  $effect(() => {
+    const s = sel.state;
+    if (grid === "fov" && s)
+      geometry.load({ sequence: $state.snapshot(s.sequence), fov: $state.snapshot(s.fov), phantom: $state.snapshot(s.phantom) });
+  });
   const scanGrid = $derived<ScanGrid | null>(
-    grid === "fov" && sel.state ? { fov: sel.state.fov, matrix: sel.state.matrix } : null,
+    grid === "fov" && sel.state ? { fov: boxOf(sel.state.fov, geometry.baseSize), matrix: sel.state.matrix } : null,
   );
   const name = $derived((phantom ?? DEFAULT_PHANTOM).name.replace(/\.(json|zip)$/, ""));
   /** Tissues chosen; null: all. */

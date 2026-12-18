@@ -1,7 +1,7 @@
 import { phantomArgs, phantomKey } from "../phantom";
 import { isCasSequence, sequenceArgs } from "../sequence";
 import type { FileMode } from "../files";
-import type { AppliedProtocol, CasSequenceFunctions, ComputedFov, ChatList, ChatTranscript, MeasurementList, MeasurementResult, State, FovChange, History, Layout, LogEntry, LogEvent, PhantomChoice, PhantomCollection, PhantomMaps, PhantomTree, PhantomZip, ProjectSummary, ScanGrid, SeqSource, SequenceChoice, SequenceCode, SequenceListing, SequenceParams, SequenceSources, SequenceSourcesText, Session, SessionLog, SessionLogQuery, StatePatch, Vec3, FileAction, FolderListing } from "../types";
+import type { AppliedProtocol, CasSequenceFunctions, ChatList, EncodedFovView, FovChoice, SequenceGeometryView, ChatTranscript, MeasurementList, MeasurementResult, State, FovChange, History, Layout, LogEntry, LogEvent, PhantomChoice, PhantomCollection, PhantomMaps, PhantomTree, PhantomZip, ProjectSummary, ScanGrid, SeqSource, SequenceChoice, SequenceCode, SequenceListing, SequenceParams, SequenceSources, SequenceSourcesText, Session, SessionLog, SessionLogQuery, StatePatch, Vec3, FileAction, FolderListing } from "../types";
 import type { UserSettings } from "../settings.svelte";
 import { DAY, Resource, type Loaded, type Policy } from "../state/resource.svelte";
 import { ServerStatus, type StatusAnswer } from "../state/status.svelte";
@@ -175,9 +175,18 @@ export class AnyfieldClient {
   getChat = (key: string, agentId: string) => this.call<ChatTranscript>("get_chat", { session_key: key, agent_id: agentId });
   deleteChat = (key: string, agentId: string) => this.call<ChatList>("delete_chat", { session_key: key, agent_id: agentId });
   moveFov = (key: string, delta_mm: Vec3) => this.call<FovChange>("move_fov", { session_key: key, delta_mm });
-  /** The FOV a sequence plays at: the FoE of its RF pulses (built, then the gateway's
-   * FoE analysis without transform), as returned; only computed, not set. */
-  computeFov = (sequence: SequenceChoice) => this.call<ComputedFov>("compute_fov", { sequence });
+  /** Where a sequence measures and acts: its own (base) FoV, resolution and FoE, and the
+   * FoE as loaded with the user's FoV (`fov`); the phantom's box is the FoE's roi. */
+  sequenceGeometry = (sequence: State["sequence"], fov: FovChoice | null, phantom: State["phantom"]) =>
+    this.call<SequenceGeometryView>("get_sequence_geometry", {
+      ...(sequence ? { sequence } : {}),
+      ...(fov ? { fov } : {}),
+      ...(phantom ? { phantom } : {}),
+    });
+  /** INTERIM, slow (simulates the trajectory): the FoV the sequence encodes as loaded
+   * with the user's FoV. Goes when the gateway has a tool for it. */
+  estimateSequenceFov = (sequence: State["sequence"], fov: FovChoice) =>
+    this.call<EncodedFovView>("estimate_sequence_fov", { ...(sequence ? { sequence } : {}), fov });
 
   // Measurements (the gateway's `measure` pipeline)
   /** Run the active configuration: with a session on its state, else on `state`. */

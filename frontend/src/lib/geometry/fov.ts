@@ -1,4 +1,4 @@
-import type { Fov, Vec3 } from "../types";
+import type { AbsoluteFov, Fov, FovChoice, FovTransform, RelativeFov, Vec3 } from "../types";
 
 export type Mat3 = [Vec3, Vec3, Vec3];
 
@@ -75,7 +75,7 @@ const CUBE_TRIS = [0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6, 0, 4, 5, 0, 5, 1, 3, 2, 6
 
 /**
  * Wireframe mesh of the FOV box (world mm): a thin square tube along each of
- * the 12 edges, plus a cross in the central slice plane (as in v3).
+ * the 12 edges, plus a cross in the central slice plane (as in v3; none for `crossMm` 0).
  */
 export function fovMesh(fov: Fov, edgeMm = 0.8, crossMm = 0.4): { pts: Float32Array; tris: Uint32Array } {
   const pts: number[] = [];
@@ -99,9 +99,93 @@ export function fovMesh(fov: Fov, edgeMm = 0.8, crossMm = 0.4): { pts: Float32Ar
   const e = edgeMm / 2;
   edges(e, [-hz, hz]);
   for (const x of [-hx, hx]) for (const y of [-hy, hy]) tube([x - e, y - e, -hz], [x + e, y + e, hz]);
+  if (crossMm <= 0) return { pts: new Float32Array(pts), tris: new Uint32Array(tris) };
   const c = crossMm / 2;
   edges(c, [0]);
   tube([-hx, -c, -c], [hx, c, c]);
   tube([-c, -hy, -c], [c, hy, c]);
   return { pts: new Float32Array(pts), tris: new Uint32Array(tris) };
+}
+
+// --- The user's FoV: relative (a transform of the sequence's own) or absolute (a box) ---
+// As the server's (fov.py); the transform is T(x) = scale · R · x + position.
+
+/** The sequence's own FoV size when it is not known (yet): as the server's default. */
+export const DEFAULT_BASE_MM: Vec3 = [200, 200, 100];
+/** Ratios of a box to the base FoV that differ by more than this are not uniform. */
+const UNIFORM_TOL = 1e-6;
+export const MIN_SCALE = 0.01;
+export const MAX_SCALE = 100;
+
+const round6 = (v: number) => Math.round(v * 1e6) / 1e6 + 0;
+
+/** The sequence's own FoV: at the isocentre, in its own axes. */
+export function baseBox(size: Vec3): Fov {
+  return { center_mm: [0, 0, 0], rotation_deg: [0, 0, 0], size_mm: [...size] as Vec3 };
+}
+
+/** T(box): a box of the untransformed sequence (its base FoV, an FoE) as the transform moves it. */
+export function transformBox(t: FovTransform, box: Fov): Fov {
+  const r = rotationMatrix(t.rotation_deg);
+  const c = apply(r, box.center_mm);
+  return {
+    center_mm: c.map((v, i) => round6(t.scale * v + t.position_mm[i])) as Vec3,
+    rotation_deg: eulerFromMatrix(multiply(r, rotationMatrix(box.rotation_deg))),
+    size_mm: box.size_mm.map((s) => round6(t.scale * s)) as Vec3,
+  };
+}
+
+/** The uniform scale from the base FoV to `size`: the geometric mean of the ratios, and
+ * whether they differ per axis (then the mean stands in for them). */
+export function scaleOf(size: Vec3, base: Vec3): { scale: number; nonUniform: boolean } {
+  const ratios = size.map((s, i) => s / base[i]);
+  const scale = Math.cbrt(ratios[0] * ratios[1] * ratios[2]);
+  return { scale, nonUniform: Math.max(...ratios) / Math.min(...ratios) - 1 > UNIFORM_TOL };
+}
+
+/** The transform the sequence is loaded with for the user's FoV. */
+export function transformOf(choice: FovChoice, base: Vec3): { transform: FovTransform; nonUniform: boolean } {
+  if (choice.mode === "relative") return { transform: choice.transform, nonUniform: false };
+  const { scale, nonUniform } = scaleOf(choice.box.size_mm, base);
+  return { transform: { position_mm: choice.box.center_mm, rotation_deg: choice.box.rotation_deg, scale }, nonUniform };
+}
+
+/** The user's FoV as a box: an absolute one as it is, a relative one T(base FoV). */
+export function boxOf(choice: FovChoice, base: Vec3): Fov {
+  return choice.mode === "absolute" ? choice.box : transformBox(choice.transform, baseBox(base));
+}
+
+/** The user's FoV in another mode, the same box where it can be (relative from a
+ * box of another shape: the geometric mean of its scale, `nonUniform`). */
+export function withMode(choice: FovChoice, mode: FovChoice["mode"], base: Vec3): { fov: FovChoice; nonUniform: boolean } {
+  if (mode === choice.mode) return { fov: choice, nonUniform: false };
+  if (mode === "absolute") return { fov: { mode: "absolute", box: boxOf(choice, base) } satisfies AbsoluteFov, nonUniform: false };
+  const { transform, nonUniform } = transformOf(choice, base);
+  const scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, transform.scale));
+  return { fov: { mode: "relative", transform: { ...transform, scale } } satisfies RelativeFov, nonUniform };
+}
+
+/** The user's FoV after its box was edited (dragged in the viewer): absolute, the box;
+ * relative, its centre and rotation, and a size as the geometric mean of the scale. */
+export function withBox(choice: FovChoice, change: Partial<Fov>, base: Vec3): { fov: FovChoice; nonUniform: boolean } {
+  if (choice.mode === "absolute") return { fov: { mode: "absolute", box: { ...choice.box, ...change } }, nonUniform: false };
+  const t = choice.transform;
+  let scale = t.scale;
+  let nonUniform = false;
+  if (change.size_mm) {
+    ({ scale, nonUniform } = scaleOf(change.size_mm, base));
+    scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale));
+  }
+  return {
+    fov: {
+      mode: "relative",
+      transform: { position_mm: change.center_mm ?? t.position_mm, rotation_deg: change.rotation_deg ?? t.rotation_deg, scale },
+    },
+    nonUniform,
+  };
+}
+
+/** A box grown by `factor` per axis about its centre (the Field of Crop in mode "fov"). */
+export function grown(box: Fov, factor: Vec3): Fov {
+  return { ...box, size_mm: box.size_mm.map((s, i) => s * factor[i]) as Vec3 };
 }

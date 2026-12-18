@@ -5,15 +5,10 @@
   // the default is kept in the sequence's `params` and has a reset button; one
   // without plain default (or a nested list) only shows it. The sequence is chosen in
   // the sequence browser (also a CAS .py/.ipynb's function). Bound to a Selection: a
-  // session or local (MCP App without session, opened for one sequence).
-  // "Compute FoE" (top right) builds the sequence and sets the FOV to the Field of
-  // Effect of its RF pulses, on the untransformed sequence (compute_fov: the gateway's
-  // FoE analysis), as returned.
+  // session or local (MCP App without session, opened for one sequence). Where the
+  // sequence measures and acts (FoV, FoE) shows in the visual FOV planner.
   import { m } from "../../../paraglide/messages.js";
-  import Crosshair from "@lucide/svelte/icons/crosshair";
-  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
-  import { toaster } from "../../toast";
   import { paramInput, sameValue } from "../../params";
   import { untrack } from "svelte";
   import { formatDefault, isCasSequence, sequenceLabel, sequenceSource, sourcePath } from "../../sequence";
@@ -65,23 +60,6 @@
     if (back ? !(p.name in values) : sameValue(value, values[p.name])) return;
     sel.patch({ sequence: { params: { [p.name]: back ? null : value } } });
   }
-
-  let computing = $state(false);
-
-  /** Set the FOV to where the sequence's RF pulses act (a change of its own, undo-able). */
-  async function computeFov() {
-    if (!current || !sel.state || computing) return;
-    computing = true;
-    try {
-      const { fov } = await sel.client.computeFov(current);
-      await sel.commit({ fov });
-      toaster.success({ title: m.protocol_foe_set() });
-    } catch (e) {
-      toaster.error({ title: m.protocol_foe_failed(), description: e instanceof Error ? e.message : String(e) });
-    } finally {
-      computing = false;
-    }
-  }
 </script>
 
 <div class="flex h-full flex-col gap-3 overflow-y-auto p-3 text-sm text-text">
@@ -94,22 +72,6 @@
             {sequenceSource(current)} · {current.name}
           </span>
         </div>
-        <button
-          type="button"
-          class="btn btn-sm preset-tonal shrink-0 text-xs"
-          title={m.protocol_compute_foe_title()}
-          aria-busy={computing}
-          disabled={computing || needsFunc || !sel.state}
-          onclick={computeFov}
-        >
-          {#if computing}
-            <LoaderCircle class="size-4 animate-spin" aria-hidden="true" />
-            {m.protocol_computing_foe()}
-          {:else}
-            <Crosshair class="size-4" aria-hidden="true" />
-            {m.protocol_compute_foe()}
-          {/if}
-        </button>
       </div>
     {:else if sel.state}
       <span class="text-xs text-muted">{m.protocol_no_sequence()}</span>

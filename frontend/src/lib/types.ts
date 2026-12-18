@@ -3,12 +3,24 @@
 import type * as gen from "./generated/backend";
 
 export type {
+  AbsoluteFov,
   AppliedProtocol,
   CasPhantom,
-  ComputedFov,
+  EncodedFovView,
   FileRef,
+  FocFoe,
+  FocFov,
+  FocUser,
+  FoeView,
   Fov,
   FovChange,
+  FovTransform,
+  GridFull,
+  GridSequence,
+  GridUser,
+  RelativeFov,
+  SequenceGeometryView,
+  SimulateConfig,
   History,
   HistoryState,
   JobProgress,
@@ -24,6 +36,13 @@ export type {
 } from "./generated/backend";
 
 export type Vec3 = [number, number, number];
+
+/** The user's FoV: relative to the sequence's own (a transform) or absolute (a box). */
+export type FovChoice = gen.RelativeFov | gen.AbsoluteFov;
+/** The Field of Crop of a simulation: the part of the phantom simulated. */
+export type Foc = gen.SimulateSettings["foc"];
+/** The simulation grid in the Field of Crop. */
+export type SimGrid = gen.SimulateSettings["grid"];
 
 /** A phantom of the BIfTI registry (the catalog). */
 export type CatalogPhantom = gen.PhantomChoice;
@@ -211,7 +230,8 @@ export type StatePatch = {
   /** null: all tissues. */
   tissues?: string[] | null;
   view?: Partial<gen.View>;
-  fov?: Partial<gen.Fov>;
+  /** Merge patch of the user's FoV; another mode needs `null` for the old one's fields (replacePatch). */
+  fov?: Record<string, unknown>;
   matrix?: Vec3;
   /** The sequence sources: a sources.toml in the CAS; null: the default ones. */
   sources?: gen.SourcesFile | null;

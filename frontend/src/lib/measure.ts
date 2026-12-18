@@ -4,7 +4,7 @@
 // measurement can be downloaded. Pure: no I/O. The backend's rules are in
 // backend/src/anyfield/scanner.py and measurements.py.
 import { diffPatch } from "./state/patch";
-import type { FileRef, JobProgress, MeasuredProtocol, Measurement, Scanner, State, StatePatch } from "./types";
+import type { FileRef, Foc, JobProgress, MeasuredProtocol, Measurement, Scanner, SimGrid, State, StatePatch } from "./types";
 
 export type ScanMode = Scanner["config"]["mode"];
 export type ScannerConfig = Scanner["config"];
@@ -84,7 +84,25 @@ export const deletePatch = (name: string): StatePatch => ({ scanner: { configs: 
 
 /** The settings a mode starts with. */
 export const newSettings = (mode: ScanMode): ScannerSettings =>
-  (mode === "measure" ? { mode, scanner: "", token: "" } : { mode }) as ScannerSettings;
+  (mode === "measure"
+    ? { mode, scanner: "", token: "" }
+    : mode === "simulate"
+      ? { mode, foc: structuredClone(DEFAULT_FOC.foe), grid: structuredClone(DEFAULT_GRID.full) }
+      : { mode }) as ScannerSettings;
+
+/** What each Field of Crop mode starts with (as the server's defaults). */
+export const DEFAULT_FOC: { [K in Foc["mode"]]: Extract<Foc, { mode: K }> } = {
+  foe: { mode: "foe", foe_fraction: 0.95 },
+  fov: { mode: "fov", factor: [1, 1, 1] },
+  user: { mode: "user", box: { center_mm: [0, 0, 0], rotation_deg: [0, 0, 0], size_mm: [200, 200, 100] } },
+};
+
+/** What each simulation grid mode starts with (as the server's defaults). */
+export const DEFAULT_GRID: { [K in SimGrid["mode"]]: Extract<SimGrid, { mode: K }> } = {
+  full: { mode: "full" },
+  user: { mode: "user", matrix: [64, 64, 8] },
+  sequence: { mode: "sequence" },
+};
 
 /** Why `name` (trimmed) cannot be added as a new saved configuration: it is empty, or
  * one of that name exists. null: it can. */

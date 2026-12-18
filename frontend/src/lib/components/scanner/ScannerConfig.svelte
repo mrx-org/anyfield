@@ -28,8 +28,10 @@
     type ScanMode,
     type ScannerConfig,
   } from "../../measure";
+  import { replacePatch } from "../../state/patch";
   import type { Selection } from "../../state/selection";
   import ModeIcon from "./ModeIcon.svelte";
+  import SimulateFields from "./SimulateFields.svelte";
   import { modeLabel } from "./labels";
 
   let { sel }: { sel: Selection } = $props();
@@ -141,6 +143,12 @@
             oninput={(e) => sel.patch({ scanner: { config: { token: e.currentTarget.value } } })}
           />
         </label>
+      {:else if config.mode === "simulate"}
+        <SimulateFields
+          {config}
+          onfoc={(foc) => sel.patch({ scanner: { config: { foc: replacePatch(config.foc, foc) } } })}
+          ongrid={(grid) => sel.patch({ scanner: { config: { grid: replacePatch(config.grid, grid) } } })}
+        />
       {:else}
         <p class="text-xs text-muted">{m.scanner_config_no_settings()}</p>
       {/if}
