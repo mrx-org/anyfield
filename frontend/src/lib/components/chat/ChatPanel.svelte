@@ -15,9 +15,9 @@
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import KeyRound from "@lucide/svelte/icons/key-round";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import Plus from "@lucide/svelte/icons/plus";
   import Send from "@lucide/svelte/icons/send";
   import Square from "@lucide/svelte/icons/square";
-  import SquarePen from "@lucide/svelte/icons/square-pen";
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
   import Wrench from "@lucide/svelte/icons/wrench";
@@ -301,7 +301,8 @@
         value={agentId ?? ""}
         onchange={(e) => open(e.currentTarget.value || null)}
       >
-        <option value="">{m.chat_new()}</option>
+        <!-- A new chat is started with the button beside, not chosen here -->
+        {#if !agentId}<option value="" hidden>{m.chat_new()}</option>{/if}
         {#each [...chats].reverse() as chat (chat.agent_id)}
           <option value={chat.agent_id}>{chat.title || m.chat_untitled()}</option>
         {/each}
@@ -309,6 +310,16 @@
           <option value={agentId}>{chatTitle(items) || m.chat_untitled()}</option>
         {/if}
       </select>
+      <button
+        type="button"
+        class="btn-icon btn-icon-sm hover:preset-tonal"
+        title={m.chat_new()}
+        aria-label={m.chat_new()}
+        disabled={!!run || !agentId}
+        onclick={() => open(null)}
+      >
+        <Plus class="size-4" aria-hidden="true" />
+      </button>
       {#if !agentId}
         <select
           class="select select-sm w-auto max-w-40 text-xs"
@@ -353,16 +364,6 @@
       {/if}
       <button type="button" class="btn-icon btn-icon-sm hover:preset-tonal" title={m.chat_key_title()} aria-label={m.chat_key_title()} onclick={enterKey}>
         <KeyRound class="size-4" aria-hidden="true" />
-      </button>
-      <button
-        type="button"
-        class="btn-icon btn-icon-sm hover:preset-tonal"
-        title={m.chat_new()}
-        aria-label={m.chat_new()}
-        disabled={!!run || !agentId}
-        onclick={() => open(null)}
-      >
-        <SquarePen class="size-4" aria-hidden="true" />
       </button>
       <button
         type="button"
