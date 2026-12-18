@@ -131,11 +131,20 @@ export function groups(models: Model[]): { auto: Model | null; groups: { name: s
   return { auto, groups: out };
 }
 
-/** The variant's name split into the model's and the rest ("Grok 4.7" + "High Fast"). */
+/** The model's name and what the variant sets ("Grok 4.7" + "High Fast"). Cursor's names
+ * of variants mostly are the model's alone, so the rest is made of the values, as
+ * Cursor shows it: switches by their name when on, the context not. */
 export function label(model: Model, variant: ModelVariant): { name: string; extra: string } {
-  const name = modelName(model);
-  const full = clean(variant.displayName) || name;
-  return full.startsWith(name) ? { name, extra: full.slice(name.length).trim() } : { name: full, extra: "" };
+  const extra = (model.parameters ?? [])
+    .filter((p) => p.id !== "context")
+    .map((p) => {
+      const value = valueOf(variant, p.id);
+      if (isToggle(p)) return value === "true" ? clean(p.displayName) || p.id : "";
+      return valueName(p, value);
+    })
+    .filter(Boolean)
+    .join(" ");
+  return { name: modelName(model), extra };
 }
 
 /** The displayed text of a parameter's value. */

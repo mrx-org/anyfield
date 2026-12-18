@@ -99,7 +99,7 @@ describe("ChatPanel: chats kept by anyfield", () => {
       {
         id: "grok-4.7",
         displayName: "Grok 4.7",
-        parameters: [{ id: "fast", values: [{ value: "false" }, { value: "true" }] }],
+        parameters: [{ id: "fast", displayName: "Fast", values: [{ value: "false" }, { value: "true" }] }],
         variants: [
           { params: [{ id: "fast", value: "false" }], displayName: "Grok 4.7" },
           { params: [{ id: "fast", value: "true" }], displayName: "Grok 4.7 Fast​", isDefault: true },

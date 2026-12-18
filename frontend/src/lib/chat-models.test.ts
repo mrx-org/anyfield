@@ -64,7 +64,22 @@ describe("choosing a parameter", () => {
 describe("the model list", () => {
   const list: Model[] = [
     { id: "default", displayName: "Auto", variants: [{ params: [], displayName: "Auto", isDefault: true }] },
-    { id: "grok-4.7", displayName: "Grok 4.7", variants: [{ params: [{ id: "fast", value: "true" }], displayName: "Grok 4.7 High Fast​​", isDefault: true }] },
+    {
+      id: "grok-4.7",
+      displayName: "Grok 4.7",
+      parameters: [
+        { id: "context", values: [{ value: "256k", displayName: "256K" }] },
+        { id: "reasoning_effort", values: [{ value: "high", displayName: "High" }] },
+        { id: "fast", displayName: "Fast", values: [{ value: "false" }, { value: "true", displayName: "Fast\u200b\u200b" }] },
+      ],
+      variants: [
+        {
+          params: [{ id: "context", value: "256k" }, { id: "reasoning_effort", value: "high" }, { id: "fast", value: "true" }],
+          displayName: "Grok 4.7 High Fast",
+          isDefault: true,
+        },
+      ],
+    },
     { id: "gpt-6", displayName: "GPT-6 Sol", variants: [{ params: [], displayName: "GPT-6 Sol", isDefault: true }] },
     { id: "grok-4.6", displayName: "Grok 4.6", variants: [{ params: [], displayName: "Grok 4.6", isDefault: true }] },
     { id: "broken", displayName: "Broken", variants: [] },
@@ -79,12 +94,15 @@ describe("the model list", () => {
     ]);
   });
 
-  it("names the variant apart from the model, without zero-width spaces", () => {
+  it("names what the variant sets apart from the model: values, switches on, not the context", () => {
     expect(label(list[1], list[1].variants![0])).toEqual({ name: "Grok 4.7", extra: "High Fast" });
+    const off = { params: [{ id: "context", value: "256k" }, { id: "reasoning_effort", value: "high" }, { id: "fast", value: "false" }], displayName: "" };
+    expect(label(list[1], off).extra).toBe("High");
+    expect(label(list[2], list[2].variants![0])).toEqual({ name: "GPT-6 Sol", extra: "" });
   });
 
   it("resolves a stored choice, by alias too, else Auto", () => {
-    expect(resolve(list, { id: "grok-4.7", params: [{ id: "fast", value: "true" }] })?.model.id).toBe("grok-4.7");
+    expect(resolve(list, { id: "grok-4.7", params: list[1].variants![0].params })?.model.id).toBe("grok-4.7");
     expect(resolve(list, { id: "gone" })?.model.id).toBe("default");
     expect(resolve(list, { id: "broken" })?.model.id).toBe("default");
     expect(resolve(list, null)?.model.id).toBe("default");
