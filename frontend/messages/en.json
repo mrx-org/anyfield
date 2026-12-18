@@ -375,6 +375,7 @@
   "chat_key_title": "Cursor API key",
   "chat_key_message": "The AI runs as a Cursor Cloud Agent on your Cursor account. Create a key in the Cursor dashboard (API Keys). It stays in this browser only and is passed on to Cursor with each message, never stored by anyfield.",
   "chat_key_placeholder": "Paste the key",
+  "chat_key_replace": "Replace key {key}",
   "chat_key_save": "Save in this browser",
   "chat_key_delete": "Delete key",
   "chat_key_enter": "Enter Cursor key",

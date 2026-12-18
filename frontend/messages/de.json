@@ -375,6 +375,7 @@
   "chat_key_title": "Cursor-API-Key",
   "chat_key_message": "Die KI läuft als Cursor Cloud Agent auf deinem Cursor-Konto. Einen Key erzeugst du im Cursor-Dashboard (API Keys). Er bleibt nur in diesem Browser und geht mit jeder Nachricht an Cursor weiter; anyfield speichert ihn nicht.",
   "chat_key_placeholder": "Key einfügen",
+  "chat_key_replace": "Key ersetzen {key}",
   "chat_key_save": "In diesem Browser speichern",
   "chat_key_delete": "Key löschen",
   "chat_key_enter": "Cursor-Key eingeben",

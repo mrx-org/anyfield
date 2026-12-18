@@ -375,6 +375,7 @@
   "chat_key_title": "Clé d’API Cursor",
   "chat_key_message": "L’IA tourne comme Cursor Cloud Agent sur ton compte Cursor. Crée une clé dans le tableau de bord Cursor (API Keys). Elle reste uniquement dans ce navigateur et est transmise à Cursor avec chaque message ; anyfield ne la stocke pas.",
   "chat_key_placeholder": "Colle la clé",
+  "chat_key_replace": "Remplacer la clé {key}",
   "chat_key_save": "Enregistrer dans ce navigateur",
   "chat_key_delete": "Supprimer la clé",
   "chat_key_enter": "Saisir la clé Cursor",

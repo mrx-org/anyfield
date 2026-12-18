@@ -209,12 +209,15 @@
 
   onDestroy(() => run?.abort.abort());
 
+  /** The key shortened to show which one is set: "grok_fd7…aeab". */
+  const shortKey = (key: string) => (key.length > 14 ? `${key.slice(0, 8)}…${key.slice(-4)}` : "…");
+
   async function enterKey(): Promise<boolean> {
     const key = await askText({
       title: m.chat_key_title(),
       message: m.chat_key_message(),
       input: "",
-      placeholder: m.chat_key_placeholder(),
+      placeholder: hasKey ? m.chat_key_replace({ key: shortKey(cursorKey.get() ?? "") }) : m.chat_key_placeholder(),
       confirm: m.chat_key_save(),
       ...(hasKey ? { extra: { label: m.chat_key_delete(), run: forgetKey } } : {}),
     });
@@ -361,9 +364,6 @@
           <ExternalLink class="size-4" aria-hidden="true" />
         </a>
       {/if}
-      <button type="button" class="btn-icon btn-icon-sm hover:preset-tonal" title={m.chat_key_title()} aria-label={m.chat_key_title()} onclick={enterKey}>
-        <KeyRound class="size-4" aria-hidden="true" />
-      </button>
       <button
         type="button"
         class="btn-icon btn-icon-sm hover:preset-tonal"
@@ -442,7 +442,11 @@
           }
         }}
       ></textarea>
-      <div class="flex items-center justify-end gap-2">
+      <div class="flex items-center gap-2">
+        <button type="button" class="btn-icon btn-icon-sm hover:preset-tonal" title={m.chat_key_title()} aria-label={m.chat_key_title()} onclick={enterKey}>
+          <KeyRound class="size-4" aria-hidden="true" />
+        </button>
+        <span class="flex-1"></span>
         <ModelMenu
           {models}
           {choice}
