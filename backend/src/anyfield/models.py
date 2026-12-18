@@ -591,15 +591,20 @@ class Session(BaseModel):
     )
 
 
+# The fields every mode of the state's unions told apart by `mode` has besides it (the
+# scanner configuration's name): kept when a patch changes the mode
+MODE_COMMON = ("name",)
+
+
 def merge_patch(target: Any, patch: Any) -> Any:
-    """RFC 7386 JSON Merge Patch: objects merge, `null` removes, the rest replaces.
-    One exception for the state's unions told apart by `mode` (fov, scanner config,
-    foc, grid): an object with another `mode` replaces the old one instead of merging
-    into it (the fields of one mode are no fields of another)."""
+    """RFC 7386 JSON Merge Patch: objects merge, `null` removes, the rest replaces. One
+    rule for the state's unions told apart by `mode` (fov, scanner configuration, its
+    foc and grid): a patch with another `mode` drops the old mode's fields (but the
+    common `MODE_COMMON`) instead of merging into them."""
     if not isinstance(patch, dict):
         return patch
     if isinstance(target, dict) and "mode" in patch and target.get("mode") != patch["mode"]:
-        target = {}
+        target = {k: v for k, v in target.items() if k in MODE_COMMON}
     result = dict(target) if isinstance(target, dict) else {}
     for k, v in patch.items():
         if v is None:

@@ -248,7 +248,7 @@ async def test_an_absolute_box_scaling_per_axis_is_its_geometric_mean(as_user, g
             client,
             "patch_state",
             session_key=key,
-            patch={"sequence": SEQUENCE, "fov": {"mode": "absolute", "box": box}},
+            patch={"sequence": SEQUENCE, "fov": {"mode": "absolute", "box": box, "transform": None}},
         )
         r = await call(client, "run_measurement", session_key=key)
         done = await ended(client, gateway, r["measurement"]["id"])
