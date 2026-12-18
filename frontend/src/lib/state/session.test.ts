@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { AnyfieldClient } from "../client/anyfield";
 import { MockTransport } from "../client/mock";
-import type { ScanGrid, StatePatch } from "../types";
+import type { ScanGrid, State, StatePatch } from "../types";
 import { LocalSelection } from "./local.svelte";
 import { niftiName } from "./maps.svelte";
-import { composePatch, diffPatch, mergePatch } from "./patch";
+import { composePatch, diffPatch, mergePatch, replacePatch } from "./patch";
 import { phantomPatch } from "../phantom";
 import { SessionStore } from "./session.svelte";
 
@@ -27,20 +27,21 @@ describe("SessionStore", () => {
     await store.refresh();
     await t.callTool("move_fov", { session_key: "mock-key", delta_mm: [0, 0, 10] }); // e.g. the AI
     await store.refresh();
-    expect(store.state?.fov.center_mm).toEqual([0, 0, 10]);
+    expect(store.state?.fov.mode === "relative" && store.state.fov.transform.position_mm).toEqual([0, 0, 10]);
   });
 
   it("applies edits at once and throttles commits", async () => {
     const { t, store } = setup();
     await store.refresh();
-    for (let i = 1; i <= 20; i++) store.patch({ fov: { center_mm: [i, 0, 0] } });
-    expect(store.state?.fov.center_mm).toEqual([20, 0, 0]); // optimistic
-    expect(store.state?.fov.size_mm).toEqual([200, 200, 100]); // merged, not replaced
+    const position = (s: State | null | undefined) => (s?.fov.mode === "relative" ? s.fov.transform.position_mm : null);
+    for (let i = 1; i <= 20; i++) store.patch({ fov: { transform: { position_mm: [i, 0, 0] } } });
+    expect(position(store.state)).toEqual([20, 0, 0]); // optimistic
+    expect(store.state?.fov.mode === "relative" && store.state.fov.transform.scale).toBe(1); // merged, not replaced
     await store.settled();
     const commits = t.calls.filter((c) => c.name === "patch_state");
     expect(commits.length).toBeLessThan(5);
-    expect((commits.at(-1)?.args.patch as { fov: { center_mm: number[] } }).fov.center_mm).toEqual([20, 0, 0]);
-    expect(store.server?.state.fov.center_mm).toEqual([20, 0, 0]);
+    expect((commits.at(-1)?.args.patch as { fov: { transform: { position_mm: number[] } } }).fov.transform.position_mm).toEqual([20, 0, 0]);
+    expect(position(store.server?.state)).toEqual([20, 0, 0]);
     expect(store.pending).toBeNull();
   });
 
@@ -89,6 +90,18 @@ describe("LocalSelection", () => {
 describe("mergePatch", () => {
   it("follows RFC 7386", () => {
     expect(mergePatch({ a: 1, b: { c: 2, d: 3 } }, { b: { c: null, e: 4 }, f: [1] })).toEqual({ a: 1, b: { d: 3, e: 4 }, f: [1] });
+  });
+
+  it("another mode drops the old one's fields, as on the server", () => {
+    const sim = { name: "S", mode: "simulate", foc: { mode: "foe" } };
+    expect(mergePatch({ c: sim }, { c: { mode: "dry_run" } })).toEqual({ c: { name: "S", mode: "dry_run" } });
+  });
+
+  it("another mode replaces the fields of the old one through replacePatch", () => {
+    const rel = { mode: "relative", transform: { scale: 2 } };
+    const abs = { mode: "absolute", box: { size_mm: [1, 2, 3] } };
+    expect(replacePatch(rel, abs)).toEqual({ mode: "absolute", transform: null, box: { size_mm: [1, 2, 3] } });
+    expect(mergePatch({ fov: rel }, { fov: replacePatch(rel, abs) })).toEqual({ fov: abs });
   });
 });
 

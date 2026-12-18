@@ -37,6 +37,45 @@ class Fov(BaseModel):
     size_mm: Vec3 = (200.0, 200.0, 100.0)
 
 
+class FovTransform(BaseModel):
+    """The FoV transform a sequence is loaded with, as on a scanner (Pulseq):
+    T(x) = scale · R · x + position. R rotates about x, then y, then z (as `Fov`).
+    The sequence's own FoV (base FoV: at the isocentre, in its own axes) becomes
+    T(base FoV)."""
+
+    model_config = STRICT
+
+    position_mm: Vec3 = Field(default=(0.0, 0.0, 0.0), description="Shift of the FoV, world mm")
+    rotation_deg: Vec3 = Field(default=(0.0, 0.0, 0.0), description="Rotation about x, then y, then z")
+    scale: float = Field(
+        default=1.0, gt=0, description="Uniform scale of the FoV (1: as the sequence has it)"
+    )
+
+
+class RelativeFov(BaseModel):
+    """The user's FoV relative to the sequence's own (base) FoV: the transform is
+    kept when the sequence or its parameters change, as on a scanner."""
+
+    model_config = STRICT
+
+    mode: Literal["relative"] = "relative"
+    transform: FovTransform = Field(default_factory=FovTransform)
+
+
+class AbsoluteFov(BaseModel):
+    """The user's FoV as a box in world coordinates. The sequence is loaded with the
+    transform from its base FoV to this box; a scale that differs per axis is taken
+    as its geometric mean (the Pulseq interpreter scales uniformly)."""
+
+    model_config = STRICT
+
+    mode: Literal["absolute"] = "absolute"
+    box: Fov = Field(default_factory=Fov)
+
+
+FovChoice = Annotated[RelativeFov | AbsoluteFov, Field(discriminator="mode")]
+
+
 class PhantomChoice(BaseModel):
     """A phantom of the BIfTI registry."""
 
@@ -179,12 +218,78 @@ class DryRunSettings(BaseModel):
     mode: Literal["dry_run"]
 
 
+class FocFoe(BaseModel):
+    """Crop the phantom to the Field of Effect of the sequence's RF pulses, as loaded
+    with the FoV transform (rapisim_analyze_rf_foe, total_foe)."""
+
+    model_config = STRICT
+
+    mode: Literal["foe"] = "foe"
+    foe_fraction: float = Field(
+        default=0.95, gt=0, le=1, description="How much of a pulse's effect its FoE captures"
+    )
+
+
+class FocFov(BaseModel):
+    """Crop the phantom to the FoV the sequence is loaded with, enlarged per axis (of the FoV)."""
+
+    model_config = STRICT
+
+    mode: Literal["fov"]
+    factor: Vec3 = Field(default=(1.0, 1.0, 1.0), description="Enlargement along the FoV's x, y, z")
+
+
+class FocUser(BaseModel):
+    """Crop the phantom to a box of one's own (world coordinates)."""
+
+    model_config = STRICT
+
+    mode: Literal["user"]
+    box: Fov = Field(default_factory=Fov)
+
+
+Foc = Annotated[FocFoe | FocFov | FocUser, Field(discriminator="mode")]
+
+
+class GridFull(BaseModel):
+    """Simulate at the phantom's own voxel size."""
+
+    model_config = STRICT
+
+    mode: Literal["full"] = "full"
+
+
+class GridUser(BaseModel):
+    """Simulate on a matrix of one's own: the voxel size is the FoC's size / matrix."""
+
+    model_config = STRICT
+
+    mode: Literal["user"]
+    matrix: Int3 = Field(default=(64, 64, 8), description="Voxels along the FoC's x, y, z")
+
+
+class GridSequence(BaseModel):
+    """Simulate at the sequence's voxel size: its FoV / resolution (from its
+    definitions, else its parameters, else estimated from its trajectory)."""
+
+    model_config = STRICT
+
+    mode: Literal["sequence"]
+
+
+Grid = Annotated[GridFull | GridUser | GridSequence, Field(discriminator="mode")]
+
+
 class SimulateSettings(BaseModel):
     """Simulate the sequence on the phantom (rapisim) and reconstruct the image."""
 
     model_config = STRICT
 
     mode: Literal["simulate"]
+    foc: Foc = Field(default_factory=FocFoe, description="Field of Crop: the part of the phantom simulated")
+    grid: Grid = Field(
+        default_factory=GridFull, description="Simulation grid on the FoC: its matrix, the voxel size follows"
+    )
 
 
 class MrzeroSettings(BaseModel):
@@ -370,8 +475,15 @@ class State(BaseModel):
         "list_phantom_tissues; null: all",
     )
     view: View = Field(default_factory=View)
-    fov: Fov = Field(default_factory=Fov)
-    matrix: Int3 = Field(default=(128, 128, 1), description="Resolution (x, y, z) of the planned scan")
+    fov: FovChoice = Field(
+        default_factory=RelativeFov,
+        description="The user's FoV: relative (a transform of the sequence's own FoV) or absolute (a box)",
+    )
+    matrix: Int3 = Field(
+        default=(128, 128, 1),
+        description="Resolution (x, y, z) the image is reconstructed on, for now (the simulation grid "
+        "is a scanner setting)",
+    )
     sources: SourcesFile | None = Field(
         default=None,
         description="The sequence sources (a sources.toml in the CAS; save_sequence_sources); "
@@ -479,10 +591,20 @@ class Session(BaseModel):
     )
 
 
+# The fields every mode of the state's unions told apart by `mode` has besides it (the
+# scanner configuration's name): kept when a patch changes the mode
+MODE_COMMON = ("name",)
+
+
 def merge_patch(target: Any, patch: Any) -> Any:
-    """RFC 7386 JSON Merge Patch: objects merge, `null` removes, the rest replaces."""
+    """RFC 7386 JSON Merge Patch: objects merge, `null` removes, the rest replaces. One
+    rule for the state's unions told apart by `mode` (fov, scanner configuration, its
+    foc and grid): a patch with another `mode` drops the old mode's fields (but the
+    common `MODE_COMMON`) instead of merging into them."""
     if not isinstance(patch, dict):
         return patch
+    if isinstance(target, dict) and "mode" in patch and target.get("mode") != patch["mode"]:
+        target = {k: v for k, v in target.items() if k in MODE_COMMON}
     result = dict(target) if isinstance(target, dict) else {}
     for k, v in patch.items():
         if v is None:

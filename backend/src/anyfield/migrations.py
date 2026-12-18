@@ -33,7 +33,7 @@ from typing import Any
 
 log = logging.getLogger(__name__)
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 MARKER = "meta:schema_version"
 EXTRA = "_extra"
 
@@ -214,6 +214,20 @@ def _v6_to_v7(s: Raw) -> Raw:
     return {**s, "state": _v6_state_to_v7(dict(s.get("state") or {}))}
 
 
+def _v7_state_to_v8(state: Raw) -> Raw:
+    """The user's FoV has a mode (MRX-121): a box as before is now an absolute FoV,
+    `{"mode": "absolute", "box": <the box>}`. (New states start relative to the
+    sequence's own FoV.)"""
+    fov = state.get("fov")
+    if not isinstance(fov, dict) or "mode" in fov:
+        return state
+    return {**state, "fov": {"mode": "absolute", "box": fov}}
+
+
+def _v7_to_v8(s: Raw) -> Raw:
+    return {**s, "state": _v7_state_to_v8(dict(s.get("state") or {}))}
+
+
 STEPS: dict[int, Callable[[Raw], Raw]] = {
     0: _v0_to_v1,
     1: _v1_to_v2,
@@ -222,6 +236,7 @@ STEPS: dict[int, Callable[[Raw], Raw]] = {
     4: _v4_to_v5,
     5: _v5_to_v6,
     6: _v6_to_v7,
+    7: _v7_to_v8,
 }
 
 # Steps that change the state alone, for the nodes of a project's history (which exist
@@ -231,6 +246,7 @@ STATE_STEPS: dict[int, Callable[[Raw], Raw]] = {
     4: _v4_state_to_v5,
     5: _v5_state_to_v6,
     6: _v6_state_to_v7,
+    7: _v7_state_to_v8,
 }
 
 

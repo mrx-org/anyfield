@@ -23,10 +23,22 @@ from pydantic import Field
 from . import fov as fov_ops
 from .args import OptionalSessionKey
 from .file_tools import UserFiles
-from .foe import FoeError, fov_of_foe
-from .models import CasSequence, SeqSource, Sequence, Session, SourceSequence, SourcesFile, State
+from .models import (
+    CasSequence,
+    Fov,
+    FovChoice,
+    FovTransform,
+    Phantom,
+    SeqSource,
+    Sequence,
+    Session,
+    SourceSequence,
+    SourcesFile,
+    State,
+)
 from .phantom_tools import Ctx
 from .scanner import protocol_context
+from .seq_geometry import SequenceGeometry
 from .sequences import DocFormat, SequenceCatalog, SequenceError
 
 DocFormatArg = Annotated[
@@ -158,6 +170,7 @@ def register(
     ctx: Ctx,
     *,
     catalog: SequenceCatalog,
+    geometry: SequenceGeometry,
     files: UserFiles,
     load: Callable[[str], Awaitable[Session]],
     static_dir: Path | None,
@@ -412,8 +425,18 @@ def register(
             "script": prot.text,
         }
 
-    @mcp.tool
-    async def compute_fov(
+    async def chosen(
+        session_key: str | None, sequence: Sequence | None
+    ) -> tuple[Sequence | None, State | None]:
+        if session_key is not None:
+            if sequence is not None:
+                raise ToolError("With a session the session's sequence is used: leave out sequence.")
+            st = (await load(session_key)).state
+            return st.sequence, st
+        return sequence, None
+
+    @mcp.tool(annotations={"readOnlyHint": True})
+    async def get_sequence_geometry(
         session_key: OptionalSessionKey = None,
         sequence: Annotated[
             Sequence | None,
@@ -422,50 +445,111 @@ def register(
                 "params); with a session leave it out, the session's sequence is used"
             ),
         ] = None,
+        fov: Annotated[
+            FovChoice | None,
+            Field(
+                description="The user's FoV to compute the FoE for (as the state's `fov`); default: the "
+                "session's. Without a session and without it: only the untransformed geometry"
+            ),
+        ] = None,
+        phantom: Annotated[
+            Phantom | None,
+            Field(description="Phantom whose bounding box is the FoE's roi; default: the session's"),
+        ] = None,
     ) -> dict[str, Any]:
-        """Compute the FOV the sequence plays at, from its RF pulses alone: the
-        sequence is built with its parameters (as the first step of a dry run; a .seq
-        file as it is) and the gateway's rapisim_analyze_rf_foe estimates the volume
-        its pulses excite, on the untransformed sequence (no FOV transform: where it
-        acts at the isocentre in its own axes). That box (total_foe) becomes the FOV
-        as it is: centre, rotation and extent; along an axis no pulse bounds (the
-        plane of a slice) it reaches across the analysis' roi (2 m). With a
-        session the session's FOV is set to it (a change, undo-able); without one it
-        is only returned. Returns `fov`, `summary`, `notes`, `seq` (the .seq hash) and
-        `foe` (the analysis' total_foe and seq_fov). Takes as long as a build (cached
-        builds are quick)."""
-        if session_key is not None:
-            if sequence is not None:
-                raise ToolError("With a session the session's sequence is used: leave out sequence.")
-            seq = (await load(session_key)).state.sequence
-        else:
-            seq = sequence
+        """Where the sequence measures and acts. The sequence is built (as the
+        first step of a dry run; cached builds are quick). Returns:
+        `base_fov`, the sequence's own FoV without a transform (at the isocentre,
+        in its own axes; `base_source`: from its [DEFINITIONS] FOV, else estimated
+        from its trajectory, else a default box); `resolution` (matrix and voxel
+        size from its definitions, else its parameters); `base_foe`, the Field of
+        Effect of its RF pulses without a transform (rapisim_analyze_rf_foe: `total`
+        box and `groups`, one per group of overlapping pulses); `transform`, the FoV
+        transform the user's FoV means, and `foe`, the FoE of the sequence as loaded
+        with it; `phantom_box`, the phantom's bounding box (the analysis' roi). Boxes
+        are world RAS mm. Everything a step could not give is null with a warning."""
+        seq, st = await chosen(session_key, sequence)
+        if st is not None:
+            fov = fov if fov is not None else st.fov
+            phantom = phantom if phantom is not None else st.phantom
+        warnings: list[str] = []
+        base = await guard(geometry.base(seq))
+        warnings += base["warnings"]
+        base_mm = tuple(base["size_mm"])
+        grid = await geometry.phantom_grid(phantom)
+        roi = grid["roi"] if grid else None
+        out: dict[str, Any] = {
+            "seq": base["seq"],
+            "base_fov": fov_ops.base_box(base_mm).model_dump(),
+            "base_source": base["source"],
+            "resolution": None,
+            "base_foe": None,
+            "transform": None,
+            "non_uniform": False,
+            "foe": None,
+            "phantom_box": grid["box"].model_dump() if grid else None,
+            "warnings": warnings,
+        }
+        if seq is None or base["seq"] is None:
+            if fov is not None:
+                t, out["non_uniform"] = fov_ops.transform_of(fov, base_mm)
+                out["transform"] = t.model_dump()
+            return out
+        sha = base["seq"]
+        out["resolution"] = await geometry.resolution(
+            seq, sha, base["definitions"], base_mm, trajectory=False
+        )
+        try:
+            out["base_foe"] = await geometry.foe(sha, None, roi)
+        except SequenceError as e:
+            warnings.append(f"FoE of the sequence: {e}")
+        if fov is not None:
+            t, out["non_uniform"] = fov_ops.transform_of(fov, base_mm)
+            out["transform"] = t.model_dump()
+            try:
+                out["foe"] = await geometry.foe(sha, t, roi)
+            except SequenceError as e:
+                warnings.append(f"FoE with the transform: {e}")
+        return out
+
+    @mcp.tool(annotations={"readOnlyHint": True})
+    async def estimate_sequence_fov(
+        session_key: OptionalSessionKey = None,
+        sequence: Annotated[
+            Sequence | None,
+            Field(description="Without a session: the sequence; with a session leave it out"),
+        ] = None,
+        fov: Annotated[
+            FovChoice | None,
+            Field(description="The user's FoV (as the state's `fov`); default: the session's, else none"),
+        ] = None,
+    ) -> dict[str, Any]:
+        """INTERIM, slow: the FoV the sequence encodes as loaded with the user's FoV
+        transform, estimated from its trajectory (trajex_extract_trajectory, which
+        simulates). Cartesian: 1 / the k-space step per axis; otherwise the largest FoV
+        without folding along a readout. An axis without encoding (the slice) takes
+        the FoE's extent. Returns `fov` (box, world mm), `matrix`, `voxel_mm`,
+        `cartesian`, `warnings`. Will be replaced by a gateway tool."""
+        seq, st = await chosen(session_key, sequence)
+        if st is not None and fov is None:
+            fov = st.fov
         if seq is None:
             raise ToolError("No sequence chosen: choose one first (select_sequence).")
-        sha256 = await guard(catalog.build(seq))
-        answer = await guard(catalog.field_of_effect(sha256))
+        base = await guard(geometry.base(seq))
+        if base["seq"] is None:
+            raise ToolError("The sequence could not be built.")
+        t = fov_ops.transform_of(fov, tuple(base["size_mm"]))[0] if fov is not None else FovTransform()
+        slab = None
         try:
-            computed, notes = fov_of_foe(answer)
-        except FoeError as e:
-            raise ToolError(str(e)) from e
-        out: dict[str, Any] = {
-            "seq": sha256,
-            "notes": notes + [str(w) for w in answer.get("warnings") or []],
-            "foe": {"total_foe": answer.get("total_foe"), "seq_fov": answer.get("seq_fov")},
-        }
-        if session_key is None:
-            return {**out, "fov": computed.model_dump(), "summary": fov_ops.describe(computed)}
-
-        def put(st: State) -> State:
-            if st.sequence != seq:
-                raise ToolError(
-                    "The session's sequence changed while its FOV was computed: compute it again."
-                )
-            return st.model_copy(update={"fov": computed})
-
-        session = await ctx.change(session_key, put)
-        new = session.state.fov
-        return {**out, "rev": session.rev, "fov": new.model_dump(), "summary": fov_ops.describe(new)}
+            foe = await geometry.foe(base["seq"], t, None)
+            slab = Fov.model_validate(foe["total"]) if foe["total"] else None
+        except SequenceError:
+            pass
+        try:
+            enc = await geometry.encoded(base["seq"], t, slab)
+        except Exception as e:
+            raise ToolError(f"No FOV from the trajectory: {e}") from e
+        return {"seq": base["seq"], "transform": t.model_dump(), **enc}
 
     app_html(mcp, SEQUENCE_APP_URI, "Sequence browser", "sequence-browser-app.html", ctx.base_url, static_dir)
     app_html(mcp, PROTOCOL_APP_URI, "Protocol", "protocol-app.html", ctx.base_url, static_dir)

@@ -28,10 +28,11 @@ export function niftiViewerSummary(s: State, options: Record<string, unknown> = 
 /** What the FOV planner hands back to the chat. */
 export function fovSummary(s: State): string {
   const f = s.fov;
-  return (
-    `Planned FOV: center ${v(f.center_mm)} mm, rotation ${v(f.rotation_deg)}°, size ${v(f.size_mm)} mm, ` +
-    `matrix ${s.matrix.join("×")}.`
-  );
+  const placed =
+    f.mode === "absolute"
+      ? `absolute box: center ${v(f.box.center_mm)} mm, rotation ${v(f.box.rotation_deg)}°, size ${v(f.box.size_mm)} mm`
+      : `relative to the sequence's own: shift ${v(f.transform.position_mm)} mm, rotation ${v(f.transform.rotation_deg)}°, scale ${f.transform.scale}`;
+  return `Planned FOV, ${placed}; reconstruction matrix ${s.matrix.join("×")}.`;
 }
 
 /** What the session editor hands back to the chat (only without a session). */

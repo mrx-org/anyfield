@@ -45,7 +45,8 @@ def check_runnable(mode: str) -> None:
 def measure_args(state: State, mode: str, token: str | None = None) -> dict[str, Any]:
     """The arguments of the gateway's `measure` pipeline for a state: the sequence as
     seq_build takes it. Mode measure needs the scanner `token` (the gateway's argument
-    `scanner`)."""
+    `scanner`). The geometry (`fov`, `transform`, `roi`, `crop`, `grid`) is added by the
+    job (seq_geometry.SequenceGeometry.prepare): it needs the sequence built."""
     seq = state.sequence
     if seq is None:
         raise ToolError("No sequence chosen: choose one first (select_sequence).")
@@ -60,7 +61,6 @@ def measure_args(state: State, mode: str, token: str | None = None) -> dict[str,
     args: dict[str, Any] = {
         "mode": mode,
         "sequence": sequence,
-        "fov": state.fov.model_dump(mode="json"),
         "matrix": list(state.matrix),
     }
     if mode == "simulate":
@@ -79,60 +79,6 @@ def measure_args(state: State, mode: str, token: str | None = None) -> dict[str,
             )
         args["scanner"] = token
     return args
-
-
-# Interim, until the FOV planner and the sequence share one geometry: the names
-# sequences give their FOV (in m) and matrix. anyseq has `fov` (x, y, slice) with
-# n_read/n_phase, and `fov_xy` + `slice_thickness` with Nread/Nphase.
-FOV_KEYS = ("fov", "fov_xy")
-THICKNESS_KEYS = ("slice_thickness",)
-MATRIX_KEYS = (
-    ("n_read", "Nread", "n_x", "Nx"),
-    ("n_phase", "Nphase", "n_y", "Ny"),
-    ("n_partitions", "n_z", "Nz"),
-)
-
-
-def _mm(value: Any) -> float | None:
-    """A length in m as mm; None unless it is a plausible one (0 < m < 2)."""
-    if isinstance(value, int | float) and not isinstance(value, bool) and 0 < value < 2:
-        return float(value) * 1000
-    return None
-
-
-def _count(value: Any) -> int | None:
-    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 1 else None
-
-
-def _first(values: dict[str, Any], keys: tuple[str, ...]) -> Any:
-    return next((values[k] for k in keys if values.get(k) is not None), None)
-
-
-def sequence_grid(
-    values: dict[str, Any], fov: dict[str, Any], matrix: list[int]
-) -> tuple[dict[str, Any], list[int]]:
-    """The FOV (as `measure` takes it) and matrix of the sequence whose parameter
-    values (defaults and choices) are `values`: its sizes and voxel counts where it
-    names them (FOV_KEYS, THICKNESS_KEYS, MATRIX_KEYS), else those of `fov` and
-    `matrix`; centre and rotation stay. A 2D sequence (a slice thickness, no voxel
-    count along z) has one voxel along z, as thick as its slice."""
-    size = [float(s) for s in fov["size_mm"]]
-    out_matrix = list(matrix)
-    raw = _first(values, FOV_KEYS)
-    sizes = raw if isinstance(raw, list | tuple) else [raw, raw] if raw is not None else []
-    for axis, v in enumerate(sizes[:3]):
-        if (mm := _mm(v)) is not None:
-            size[axis] = mm
-    thickness = _mm(_first(values, THICKNESS_KEYS))
-    if thickness is not None:
-        size[2] = thickness
-    for axis, keys in enumerate(MATRIX_KEYS):
-        if (n := _count(_first(values, keys))) is not None:
-            out_matrix[axis] = n
-    two_d = thickness is not None or (len(sizes) == 3 and _mm(sizes[2]) is not None)
-    if two_d and _count(_first(values, MATRIX_KEYS[2])) is None:
-        out_matrix[2] = 1
-    return {**fov, "size_mm": size}, out_matrix
 
 
 def protocol_context(state: State, config: dict[str, Any] | None = None) -> dict[str, Any]:

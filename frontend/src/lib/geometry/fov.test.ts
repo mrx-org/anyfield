@@ -1,6 +1,20 @@
 import { describe, expect, it } from "vitest";
-import type { Fov, Vec3 } from "../types";
-import { boxAxisAlong, eulerFromMatrix, fovCorners, fovMesh, fovToWorld, rotateAboutWorldAxis, rotationMatrix } from "./fov";
+import type { Fov, FovChoice, FovTransform, Vec3 } from "../types";
+import {
+  boxAxisAlong,
+  boxOf,
+  eulerFromMatrix,
+  fovCorners,
+  fovMesh,
+  fovToWorld,
+  grown,
+  rotateAboutWorldAxis,
+  rotationMatrix,
+  scaleOf,
+  transformBox,
+  withBox,
+  withMode,
+} from "./fov";
 
 const close = (a: Vec3, b: Vec3) => a.forEach((v, i) => expect(v).toBeCloseTo(b[i], 9));
 const fov = (o: Partial<Fov> = {}): Fov => ({ center_mm: [0, 0, 0], rotation_deg: [0, 0, 0], size_mm: [200, 100, 10], ...o });
@@ -67,5 +81,52 @@ describe("rotations for the mouse", () => {
     expect(boxAxisAlong([0, 0, 0], 1)).toBe(1);
     expect(boxAxisAlong([0, 0, 90], 1)).toBe(0); // box x now points along world y
     expect(boxAxisAlong([90, 0, 0], 2)).toBe(1); // box y now points along world z
+  });
+});
+
+// The same vectors as the backend's tests (backend/tests/test_geometry.py)
+describe("the user's FoV: relative and absolute", () => {
+  const BASE: Vec3 = [200, 200, 100];
+  const relative = (t: Partial<FovTransform> = {}): FovChoice => ({
+    mode: "relative",
+    transform: { position_mm: [0, 0, 0], rotation_deg: [0, 0, 0], scale: 1, ...t },
+  });
+
+  it("a transform moves a box", () => {
+    const out = transformBox({ position_mm: [10, 0, 0], rotation_deg: [0, 0, 90], scale: 2 }, fov({ center_mm: [5, 0, 0], size_mm: [10, 20, 30] }));
+    close(out.center_mm, [10, 10, 0]);
+    close(out.rotation_deg, [0, 0, 90]);
+    expect(out.size_mm).toEqual([20, 40, 60]);
+  });
+
+  it("scales by the geometric mean", () => {
+    expect(scaleOf([400, 400, 200], BASE)).toEqual({ scale: 2, nonUniform: false });
+    const { scale, nonUniform } = scaleOf([400, 200, 100], BASE);
+    expect(scale).toBeCloseTo(Math.cbrt(2), 12);
+    expect(nonUniform).toBe(true);
+  });
+
+  it("switching modes keeps the box", () => {
+    const rel = relative({ position_mm: [1, 2, 3], rotation_deg: [0, 30, 0], scale: 1.5 });
+    const { fov: abs } = withMode(rel, "absolute", BASE);
+    expect(abs.mode === "absolute" && abs.box.size_mm).toEqual([300, 300, 150]);
+    const { fov: back, nonUniform } = withMode(abs, "relative", BASE);
+    expect(nonUniform).toBe(false);
+    expect(back.mode === "relative" && back.transform.scale).toBeCloseTo(1.5, 12);
+    close(boxOf(back, BASE).rotation_deg, [0, 30, 0]);
+  });
+
+  it("a dragged box changes a relative FoV uniformly", () => {
+    const { fov: moved } = withBox(relative(), { center_mm: [5, 0, 0] }, BASE);
+    expect(moved.mode === "relative" && moved.transform.position_mm).toEqual([5, 0, 0]);
+    const { fov: sized, nonUniform } = withBox(relative(), { size_mm: [400, 200, 100] }, BASE);
+    expect(nonUniform).toBe(true);
+    expect(sized.mode === "relative" && sized.transform.scale).toBeCloseTo(Math.cbrt(2), 12);
+    const abs: FovChoice = { mode: "absolute", box: fov() };
+    expect(withBox(abs, { size_mm: [1, 2, 3] }, BASE).fov).toEqual({ mode: "absolute", box: fov({ size_mm: [1, 2, 3] }) });
+  });
+
+  it("the Field of Crop of mode fov grows the box about its centre", () => {
+    expect(grown(fov({ center_mm: [1, 0, 0] }), [2, 1, 0.5])).toEqual(fov({ center_mm: [1, 0, 0], size_mm: [400, 100, 5] }));
   });
 });

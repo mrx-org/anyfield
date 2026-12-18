@@ -19,6 +19,8 @@
   // the sources and the open source's files. Each source tab reloads its own files
   // from the button next to the search. Sources and files show at once from the
   // browser's cache; a click loads them again past the cache.
+  // A chosen sequence's geometry (its own FoV and FoE, get_sequence_geometry) is computed
+  // at once, so that the planners have it; its warnings show as toasts.
   // Bound to a Selection: a session or local (MCP App without session, result back
   // to the chat).
   import { m } from "../../../paraglide/messages.js";
@@ -27,7 +29,8 @@
     TreeView,
     createTreeViewCollection,
   } from "@skeletonlabs/skeleton-svelte";
-  import { untrack } from "svelte";
+  import { onDestroy, untrack } from "svelte";
+  import { SequenceGeometry } from "../../state/geometry.svelte";
   import {
     ancestorIds,
     branchIds,
@@ -184,6 +187,16 @@
     const open = [...(selected[0] ? ancestorIds(nodes, selected[0]) : []), ...(query.trim() ? branchIds(nodes) : [])];
     const now = untrack(() => expanded);
     if (open.some((id) => !now.includes(id))) expanded = [...new Set([...now, ...open])];
+  });
+
+  // svelte-ignore state_referenced_locally
+  const geometry = new SequenceGeometry(sel.client);
+  onDestroy(() => geometry.destroy());
+  $effect(() => {
+    const s = sel.state;
+    // Only a new sequence (or phantom) asks again, not a moved FoV
+    const fov = untrack(() => $state.snapshot(s?.fov));
+    if (s?.sequence && fov) geometry.load({ sequence: $state.snapshot(s.sequence), fov, phantom: $state.snapshot(s.phantom) });
   });
 
   function choose(source: string, n: SeqNode) {

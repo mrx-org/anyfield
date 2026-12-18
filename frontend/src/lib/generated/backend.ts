@@ -2,6 +2,38 @@
  * (backend/src/anyfield/schema.py). Do not edit; change the models and run `pnpm gen`. */
 
 /**
+ * The user's FoV as a box in world coordinates. The sequence is loaded with the
+ * transform from its base FoV to this box; a scale that differs per axis is taken
+ * as its geometric mean (the Pulseq interpreter scales uniformly).
+ */
+export interface AbsoluteFov {
+  box: Fov;
+  mode: "absolute";
+}
+/**
+ * Field of view in world coordinates (RAS, mm), independent of the phantom grid.
+ *
+ * The box is centred on `center_mm`. Its axes are the world axes rotated by
+ * `rotation_deg`: first about X, then about Y, then about Z (as in v3).
+ */
+export interface Fov {
+  /**
+   * @minItems 3
+   * @maxItems 3
+   */
+  center_mm: [number, number, number];
+  /**
+   * @minItems 3
+   * @maxItems 3
+   */
+  rotation_deg: [number, number, number];
+  /**
+   * @minItems 3
+   * @maxItems 3
+   */
+  size_mm: [number, number, number];
+}
+/**
  * What apply_measurement_protocol returns: the protocol and, with a session, the
  * session after the change (else null: the caller applies it to its own state).
  */
@@ -16,7 +48,7 @@ export interface AppliedProtocol {
  */
 export interface MeasuredProtocol {
   config: DryRunConfig | SimulateConfig | MrzeroConfig | SeqCheckConfig | MeasureConfig;
-  fov: Fov;
+  fov: RelativeFov | AbsoluteFov;
   /**
    * @minItems 3
    * @maxItems 3
@@ -34,11 +66,76 @@ export interface DryRunConfig {
   name: string;
 }
 export interface SimulateConfig {
+  /**
+   * Field of Crop: the part of the phantom simulated
+   */
+  foc: FocFoe | FocFov | FocUser;
+  /**
+   * Simulation grid on the FoC: its matrix, the voxel size follows
+   */
+  grid: GridFull | GridUser | GridSequence;
   mode: "simulate";
   /**
    * Its name: the entry of `scanner.configs` it came from (or is saved as)
    */
   name: string;
+}
+/**
+ * Crop the phantom to the Field of Effect of the sequence's RF pulses, as loaded
+ * with the FoV transform (rapisim_analyze_rf_foe, total_foe).
+ */
+export interface FocFoe {
+  /**
+   * How much of a pulse's effect its FoE captures
+   */
+  foe_fraction: number;
+  mode: "foe";
+}
+/**
+ * Crop the phantom to the FoV the sequence is loaded with, enlarged per axis (of the FoV).
+ */
+export interface FocFov {
+  /**
+   * Enlargement along the FoV's x, y, z
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  factor: [number, number, number];
+  mode: "fov";
+}
+/**
+ * Crop the phantom to a box of one's own (world coordinates).
+ */
+export interface FocUser {
+  box: Fov;
+  mode: "user";
+}
+/**
+ * Simulate at the phantom's own voxel size.
+ */
+export interface GridFull {
+  mode: "full";
+}
+/**
+ * Simulate on a matrix of one's own: the voxel size is the FoC's size / matrix.
+ */
+export interface GridUser {
+  /**
+   * Voxels along the FoC's x, y, z
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  matrix: [number, number, number];
+  mode: "user";
+}
+/**
+ * Simulate at the sequence's voxel size: its FoV / resolution (from its
+ * definitions, else its parameters, else estimated from its trajectory).
+ */
+export interface GridSequence {
+  mode: "sequence";
 }
 export interface MrzeroConfig {
   mode: "mrzero";
@@ -70,27 +167,38 @@ export interface MeasureConfig {
   token: string;
 }
 /**
- * Field of view in world coordinates (RAS, mm), independent of the phantom grid.
- *
- * The box is centred on `center_mm`. Its axes are the world axes rotated by
- * `rotation_deg`: first about X, then about Y, then about Z (as in v3).
+ * The user's FoV relative to the sequence's own (base) FoV: the transform is
+ * kept when the sequence or its parameters change, as on a scanner.
  */
-export interface Fov {
+export interface RelativeFov {
+  mode: "relative";
+  transform: FovTransform;
+}
+/**
+ * The FoV transform a sequence is loaded with, as on a scanner (Pulseq):
+ * T(x) = scale · R · x + position. R rotates about x, then y, then z (as `Fov`).
+ * The sequence's own FoV (base FoV: at the isocentre, in its own axes) becomes
+ * T(base FoV).
+ */
+export interface FovTransform {
   /**
+   * Shift of the FoV, world mm
+   *
    * @minItems 3
    * @maxItems 3
    */
-  center_mm: [number, number, number];
+  position_mm: [number, number, number];
   /**
+   * Rotation about x, then y, then z
+   *
    * @minItems 3
    * @maxItems 3
    */
   rotation_deg: [number, number, number];
   /**
-   * @minItems 3
-   * @maxItems 3
+   * Uniform scale of the FoV (1: as the sequence has it)
    */
-  size_mm: [number, number, number];
+  scale: number;
 }
 /**
  * A phantom of the BIfTI registry.
@@ -229,9 +337,12 @@ export interface ProjectRef {
  * phantom (`phantoms.DEFAULT_PHANTOM`, from the gateway like every other).
  */
 export interface State {
-  fov: Fov;
   /**
-   * Resolution (x, y, z) of the planned scan
+   * The user's FoV: relative (a transform of the sequence's own FoV) or absolute (a box)
+   */
+  fov: RelativeFov | AbsoluteFov;
+  /**
+   * Resolution (x, y, z) the image is reconstructed on, for now (the simulation grid is a scanner setting)
    *
    * @minItems 3
    * @maxItems 3
@@ -357,6 +468,14 @@ export interface DryRunSettings {
  * Simulate the sequence on the phantom (rapisim) and reconstruct the image.
  */
 export interface SimulateSettings {
+  /**
+   * Field of Crop: the part of the phantom simulated
+   */
+  foc: FocFoe | FocFov | FocUser;
+  /**
+   * Simulation grid on the FoC: its matrix, the voxel size follows
+   */
+  grid: GridFull | GridUser | GridSequence;
   mode: "simulate";
 }
 /**
@@ -453,38 +572,48 @@ export interface ChatTranscript {
   url: string | null;
 }
 /**
- * What compute_fov returns: the FOV the sequence plays at (with a session also set
- * in its state, `rev`), from the FoE analysis of its RF pulses.
+ * What estimate_sequence_fov returns: the FoV the sequence encodes as loaded
+ * with the transform, estimated from its trajectory (interim, until a tool does it).
  */
-export interface ComputedFov {
-  /**
-   * The analysis' total_foe and seq_fov (world RAS, m)
-   */
-  foe: {
-    [k: string]: unknown;
-  };
+export interface EncodedFovView {
+  cartesian: boolean;
   fov: Fov;
   /**
-   * Where the FOV is not from the pulses, and the analysis' warnings
+   * @minItems 3
+   * @maxItems 3
    */
-  notes: string[];
-  /**
-   * With a session: its revision after the change
-   */
-  rev?: number | null;
-  /**
-   * sha256 of the .seq file that was analysed
-   */
+  matrix: [number, number, number];
   seq: string;
-  summary: string;
+  transform: FovTransform;
+  /**
+   * @minItems 3
+   * @maxItems 3
+   */
+  voxel_mm: [number, number, number];
+  warnings: string[];
 }
 /**
- * What set_fov, move_fov and rotate_fov return.
+ * The Field of Effect of a sequence's RF pulses (rapisim_analyze_rf_foe).
+ */
+export interface FoeView {
+  /**
+   * One box per group of overlapping pulses (e.g. per slice)
+   */
+  groups: Fov[];
+  notes: string[];
+  /**
+   * Box around all pulses that may excite; none: none reaches the roi
+   */
+  total: Fov | null;
+}
+/**
+ * What set_fov, set_fov_transform, set_fov_mode, move_fov and rotate_fov return.
  */
 export interface FovChange {
-  fov: Fov;
+  fov: RelativeFov | AbsoluteFov;
   rev: number;
   summary: string;
+  warnings?: string[];
 }
 /**
  * The history of a session's project (get_history), newest first.
@@ -631,6 +760,19 @@ export interface SessionSummary {
   updated_at: number;
   web_url: string;
 }
+export interface ResolutionView {
+  /**
+   * @minItems 3
+   * @maxItems 3
+   */
+  matrix: [number, number, number];
+  source: "definitions" | "params" | "trajectory";
+  /**
+   * @minItems 3
+   * @maxItems 3
+   */
+  voxel_mm: [number, number, number];
+}
 /**
  * Where sequences come from, as the gateway's sequence tools take it (a source
  * object): a GitHub folder, one GitHub file, a module of a PyPI package or one
@@ -653,4 +795,55 @@ export interface SeqSource1 {
    * folder (a GitHub directory), file (one GitHub file), module (a module of a PyPI package) or cas (one uploaded file)
    */
   type: "folder" | "file" | "module" | "cas";
+}
+/**
+ * What get_sequence_geometry returns: the sequence's own FoV and FoE (no
+ * transform) and, with a transform, its FoE as loaded with it.
+ */
+export interface SequenceGeometryView {
+  base_foe: FoeView | null;
+  base_fov: Fov1;
+  base_source: "definitions" | "trajectory" | "default";
+  foe: FoeView | null;
+  /**
+   * The user's box scales per axis: its geometric mean is used
+   */
+  non_uniform: boolean;
+  /**
+   * The phantom's bounding box: the roi of the analysis
+   */
+  phantom_box: Fov | null;
+  resolution: ResolutionView | null;
+  /**
+   * sha256 of the .seq file (none: no sequence)
+   */
+  seq: string | null;
+  /**
+   * The transform the FoE below is for
+   */
+  transform: FovTransform | null;
+  warnings: string[];
+}
+/**
+ * Field of view in world coordinates (RAS, mm), independent of the phantom grid.
+ *
+ * The box is centred on `center_mm`. Its axes are the world axes rotated by
+ * `rotation_deg`: first about X, then about Y, then about Z (as in v3).
+ */
+export interface Fov1 {
+  /**
+   * @minItems 3
+   * @maxItems 3
+   */
+  center_mm: [number, number, number];
+  /**
+   * @minItems 3
+   * @maxItems 3
+   */
+  rotation_deg: [number, number, number];
+  /**
+   * @minItems 3
+   * @maxItems 3
+   */
+  size_mm: [number, number, number];
 }

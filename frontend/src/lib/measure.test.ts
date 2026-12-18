@@ -7,11 +7,13 @@ import {
   deletePatch,
   downloads,
   measurementsSummary,
+  newSettings,
   newestFirst,
   protocolPatch,
   runBlocker,
   savePatch,
   selectedConfig,
+  type ScannerConfig,
 } from "./measure";
 import { applyPatch, DEFAULT_STATE } from "./state/patch";
 import type { MeasuredProtocol, Measurement, Scanner, State } from "./types";
@@ -39,7 +41,7 @@ describe("scanner configurations", () => {
   it("chooses the entry with the active settings under its name", () => {
     expect(selectedConfig(scanner())).toBe("Simulation");
     expect(selectedConfig(scanner({ config: { name: "Simulation", mode: "dry_run" } }))).toBeNull();
-    expect(selectedConfig(scanner({ config: { name: "Other", mode: "simulate" } }))).toBeNull();
+    expect(selectedConfig(scanner({ config: { name: "Other", ...newSettings("simulate") } as ScannerConfig }))).toBeNull();
     // Key order does not matter
     const s = scanner({
       config: { name: "S", mode: "measure", scanner: "x", token: "t" },
@@ -97,7 +99,7 @@ describe("measurements", () => {
     const protocol: MeasuredProtocol = {
       phantom: null,
       tissues: ["GM"],
-      fov: { center_mm: [1, 2, 3], rotation_deg: [0, 0, 0], size_mm: [10, 10, 10] },
+      fov: { mode: "absolute", box: { center_mm: [1, 2, 3], rotation_deg: [0, 0, 0], size_mm: [10, 10, 10] } },
       matrix: [32, 32, 1],
       sequence: { sha256: "c".repeat(64), type: "seq", name: "x.seq", func: null, params: {} },
       config: { name: "Dry-Run@x.seq", mode: "dry_run" },
@@ -139,7 +141,7 @@ describe("measurements", () => {
   });
 
   it("knows which configurations can run", () => {
-    expect(runBlocker({ name: "S", mode: "simulate" })).toBeNull();
+    expect(runBlocker({ name: "S", ...newSettings("simulate") } as ScannerConfig)).toBeNull();
     expect(runBlocker({ name: "M", mode: "mrzero" })).toBe("planned");
     expect(runBlocker({ name: "P", mode: "measure", scanner: "Prisma", token: "" })).toBe("no_token");
     expect(runBlocker({ name: "P", mode: "measure", scanner: "", token: "scn_x" })).toBeNull();

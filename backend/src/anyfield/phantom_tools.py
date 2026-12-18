@@ -221,8 +221,8 @@ def register(
         fov: Annotated[
             dict[str, Any] | None,
             Field(
-                description="Optional FOV {center_mm, rotation_deg, size_mm} as in the state: "
-                "resample the maps onto the planned scan grid (reslicing)"
+                description="Optional FOV box {center_mm, rotation_deg, size_mm} (the user's "
+                "FoV as a box: get_sequence_geometry): resample the maps onto it (reslicing)"
             ),
         ] = None,
         matrix: Annotated[

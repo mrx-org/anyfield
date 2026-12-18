@@ -36,14 +36,14 @@ async def test_same_change_within_5_s_is_one_state(client, key, clock):
         await call(client, "set_fov", session_key=key, center_mm=[x, 0, 0])
     h = await history(client, key)
     assert h["total"] == 2  # root + one FOV move
-    assert h["states"][0]["change"] == ["fov.center_mm"] and h["leaves"] == [h["head"]]
+    assert h["states"][0]["change"] == ["fov.transform"] and h["leaves"] == [h["head"]]
     # after a pause, or another key: a new state
     clock[0] += 6
     await call(client, "set_fov", session_key=key, center_mm=[9, 0, 0])
     clock[0] += 1
     await call(client, "set_phantom_property", session_key=key, property="T1")
     h = await history(client, key)
-    assert [s["change"] for s in h["states"]] == [["view.property"], ["fov.center_mm"], ["fov.center_mm"], []]
+    assert [s["change"] for s in h["states"]] == [["view.property"], ["fov.transform"], ["fov.transform"], []]
 
 
 async def test_nothing_changed_is_no_state(client, key):
@@ -56,9 +56,9 @@ async def test_undo_redo_and_branches(client, key, clock):
         clock[0] += 10
         await call(client, "set_fov", session_key=key, center_mm=[x, 0, 0])
     r = await call(client, "undo", session_key=key, steps=2)
-    assert r["state"]["fov"]["center_mm"] == [1.0, 0.0, 0.0]
+    assert r["state"]["fov"]["transform"]["position_mm"] == [1.0, 0.0, 0.0]
     r = await call(client, "redo", session_key=key)
-    assert r["state"]["fov"]["center_mm"] == [2.0, 0.0, 0.0]
+    assert r["state"]["fov"]["transform"]["position_mm"] == [2.0, 0.0, 0.0]
     await call(client, "undo", session_key=key)
     # a change after an undo branches off
     clock[0] += 10
@@ -68,14 +68,14 @@ async def test_undo_redo_and_branches(client, key, clock):
     # redo at the fork follows the branch the session came back from
     await call(client, "undo", session_key=key)
     r = await call(client, "redo", session_key=key)
-    assert r["state"]["fov"]["center_mm"] == [7.0, 0.0, 0.0]
+    assert r["state"]["fov"]["transform"]["position_mm"] == [7.0, 0.0, 0.0]
     # undo stops at the root
     r = await call(client, "undo", session_key=key, steps=100)
     assert r["head"] == h["states"][-1]["hash"]
     # any state, and any state's content without going there
     old = next(s for s in h["states"] if s["change"] and s["parent"] == h["states"][-1]["hash"])
     seen = await call(client, "get_state", session_key=key, at=old["hash"])
-    assert seen["state"]["fov"]["center_mm"] == [1.0, 0.0, 0.0]
+    assert seen["state"]["fov"]["transform"]["position_mm"] == [1.0, 0.0, 0.0]
     r = await call(client, "goto_state", session_key=key, state=old["hash"])
     assert r["head"] == old["hash"]
     with pytest.raises(ToolError, match="Unknown state"):
@@ -94,7 +94,11 @@ async def test_sessions_branch_off_and_run_independently(client, key, clock):
     assert b["color"] != (await call(client, "get_state", session_key=key))["color"]
     clock[0] += 10
     await call(client, "set_fov", session_key=b["key"], center_mm=[5, 0, 0])
-    assert (await call(client, "get_state", session_key=key))["state"]["fov"]["center_mm"] == [1.0, 0.0, 0.0]
+    assert (await call(client, "get_state", session_key=key))["state"]["fov"]["transform"]["position_mm"] == [
+        1.0,
+        0.0,
+        0.0,
+    ]
     h = await history(client, key)
     assert {s["name"] for s in h["sessions"]} == {"default", "Versuch"}
     # A head another session points at is never merged away
@@ -103,7 +107,9 @@ async def test_sessions_branch_off_and_run_independently(client, key, clock):
     clock[0] += 1
     c = await call(client, "create_session", session_key=key)
     await call(client, "set_fov", session_key=key, center_mm=[3, 0, 0])
-    assert (await call(client, "get_state", session_key=c["key"]))["state"]["fov"]["center_mm"] == [
+    assert (await call(client, "get_state", session_key=c["key"]))["state"]["fov"]["transform"][
+        "position_mm"
+    ] == [
         2.0,
         0.0,
         0.0,
