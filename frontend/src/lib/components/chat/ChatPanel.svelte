@@ -75,6 +75,24 @@
   let text = $state("");
   let run = $state<{ id: string; abort: AbortController } | null>(null);
   let list = $state<HTMLElement>();
+  let input = $state<HTMLTextAreaElement>();
+
+  /** Lines the input grows to before it scrolls. */
+  const INPUT_LINES = 8;
+  // The input as tall as its text, up to INPUT_LINES lines
+  $effect(() => {
+    void text;
+    const el = input;
+    if (!el) return;
+    const css = getComputedStyle(el);
+    const line = parseFloat(css.lineHeight) || parseFloat(css.fontSize) * 1.5;
+    const frame = parseFloat(css.paddingTop) + parseFloat(css.paddingBottom) + parseFloat(css.borderTopWidth) + parseFloat(css.borderBottomWidth);
+    const max = INPUT_LINES * line + frame;
+    el.style.height = "auto";
+    const height = el.scrollHeight + parseFloat(css.borderTopWidth) + parseFloat(css.borderBottomWidth);
+    el.style.height = `${Math.min(height, max)}px`;
+    el.style.overflowY = height > max ? "auto" : "hidden";
+  });
 
   // At first: the list, a chat this browser kept before chats were kept by anyfield (taken
   // over once), then the chat last open here (or the newest)
@@ -430,9 +448,10 @@
 
     <div class="flex flex-col gap-1 border-t border-surface-200-800 p-2">
       <textarea
+        bind:this={input}
         bind:value={text}
-        class="textarea max-h-40 min-h-10 resize-y"
-        rows="2"
+        class="textarea resize-none"
+        rows="1"
         placeholder={m.chat_placeholder()}
         aria-label={m.chat_placeholder()}
         onkeydown={(e) => {
