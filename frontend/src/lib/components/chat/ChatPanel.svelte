@@ -10,7 +10,7 @@
   // is read again when the page gets the focus back, and a chat another browser wrote to
   // is loaded again. The Cursor API key stays in this browser: reading a chat needs
   // none, writing in it does. "Open in Cursor" shows the agent on Cursor's site.
-  import Bot from "@lucide/svelte/icons/bot";
+  import Sparkles from "@lucide/svelte/icons/sparkles";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import KeyRound from "@lucide/svelte/icons/key-round";
@@ -379,7 +379,7 @@
     <div bind:this={list} class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2">
       {#if !items.length && !loading}
         <div class="m-auto flex max-w-sm flex-col items-center gap-2 text-center text-muted">
-          <Bot class="size-8" aria-hidden="true" />
+          <Sparkles class="size-8" aria-hidden="true" />
           <p>{m.chat_empty()}</p>
           {#if hasKey}
             <p class="text-xs">

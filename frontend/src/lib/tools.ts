@@ -14,7 +14,7 @@ import ScanEye from "@lucide/svelte/icons/scan-eye";
 import SlidersHorizontal from "@lucide/svelte/icons/sliders-horizontal";
 import GitGraph from "@lucide/svelte/icons/git-graph";
 import ListChecks from "@lucide/svelte/icons/list-checks";
-import MessageSquare from "@lucide/svelte/icons/message-square";
+import Sparkles from "@lucide/svelte/icons/sparkles";
 import MessageSquareHeart from "@lucide/svelte/icons/message-square-heart";
 import ScrollText from "@lucide/svelte/icons/scroll-text";
 import Settings from "@lucide/svelte/icons/settings";
@@ -65,6 +65,6 @@ export const TOOLS: Record<string, ToolDef> = {
   history: tool(m.tool_history, GitGraph, History, true),
   state: tool(m.tool_state, Braces, SessionEditor, true),
   log_viewer: tool(m.tool_log_viewer, ScrollText, LogViewer, true),
-  chat: tool(m.tool_chat, MessageSquare, ChatPanel, true),
+  chat: tool(m.tool_chat, Sparkles, ChatPanel, true),
   feedback: tool(m.tool_feedback, MessageSquareHeart, FeedbackForm),
 };
