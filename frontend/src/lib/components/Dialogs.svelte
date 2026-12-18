@@ -31,6 +31,10 @@
 
   const answer = () => d?.resolve(d.input !== undefined ? text : "");
   const cancel = () => d?.resolve(null);
+  const extra = () => {
+    d?.extra?.run();
+    cancel();
+  };
 </script>
 
 <Dialog open={!!d} onOpenChange={(e) => !e.open && cancel()}>
@@ -64,6 +68,9 @@
             />
           {/if}
           <div class="flex justify-end gap-2">
+            {#if d.extra}
+              <button type="button" class="btn btn-sm preset-tonal-error mr-auto" onclick={extra}>{d.extra.label}</button>
+            {/if}
             <button type="button" class="btn btn-sm preset-tonal" onclick={cancel}>{m.common_cancel()}</button>
             <button type="button" class="btn btn-sm {d.danger ? 'preset-filled-error-500' : 'preset-filled-primary-500'}" onclick={answer}>
               {d.confirm ?? m.common_ok()}

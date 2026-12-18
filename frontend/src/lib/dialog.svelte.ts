@@ -13,6 +13,9 @@ export interface AskOptions {
   confirm?: string;
   /** The confirming button in the error colour (e.g. delete). */
   danger?: boolean;
+  /** A further button on the left (e.g. delete what the field holds): runs `run` and
+   * closes the dialog, which then answers null. */
+  extra?: { label: string; run: () => void };
 }
 
 interface Open extends AskOptions {

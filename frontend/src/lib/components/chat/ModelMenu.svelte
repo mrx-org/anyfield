@@ -28,8 +28,16 @@
     models,
     choice,
     disabled = false,
+    onlocked,
     onchange,
-  }: { models: Model[]; choice: ModelChoice | null; disabled?: boolean; onchange: (choice: ModelChoice) => void } = $props();
+  }: {
+    models: Model[];
+    choice: ModelChoice | null;
+    disabled?: boolean;
+    /** Given: the menu cannot open yet (no Cursor key); the button calls this instead. */
+    onlocked?: () => void;
+    onchange: (choice: ModelChoice) => void;
+  } = $props();
 
   const list = $derived(groups(models));
   const shown = $derived(choice ? label(choice.model, choice.variant) : null);
@@ -52,6 +60,7 @@
   }
 
   const pop = "max-h-80 min-w-44 overflow-y-auto rounded-container border border-surface-300-700 bg-surface-200-800 p-1 text-xs shadow-md";
+  const trigger = "btn btn-sm max-w-56 gap-1 text-xs hover:preset-tonal";
   const row = "flex w-full items-center justify-start gap-2 text-left";
 </script>
 
@@ -63,13 +72,18 @@
   </Menu.Item>
 {/snippet}
 
+{#snippet face()}
+  <span class="truncate">
+    {#if shown}{shown.name} <span class="text-muted">{shown.extra}</span>{:else}{m.chat_model_default()}{/if}
+  </span>
+  <ChevronDown class="size-3 shrink-0 opacity-60" aria-hidden="true" />
+{/snippet}
+
+{#if onlocked}
+  <button type="button" class={trigger} {disabled} aria-label={m.chat_model()} title={m.chat_model()} onclick={onlocked}>{@render face()}</button>
+{:else}
 <Menu positioning={{ placement: "top-end" }} onSelect={(d) => d.value.startsWith("toggle:") && toggle(d.value.slice(7))}>
-  <Menu.Trigger class="btn btn-sm max-w-56 gap-1 text-xs hover:preset-tonal" {disabled} aria-label={m.chat_model()} title={m.chat_model()}>
-    <span class="truncate">
-      {#if shown}{shown.name} <span class="text-muted">{shown.extra}</span>{:else}{m.chat_model_default()}{/if}
-    </span>
-    <ChevronDown class="size-3 shrink-0 opacity-60" aria-hidden="true" />
-  </Menu.Trigger>
+  <Menu.Trigger class={trigger} {disabled} aria-label={m.chat_model()} title={m.chat_model()}>{@render face()}</Menu.Trigger>
   <Portal>
     <Menu.Positioner>
       <Menu.Content class={pop}>
@@ -149,3 +163,4 @@
     </Menu.Positioner>
   </Portal>
 </Menu>
+{/if}

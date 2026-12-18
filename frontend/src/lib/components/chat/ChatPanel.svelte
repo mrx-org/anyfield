@@ -216,6 +216,7 @@
       input: "",
       placeholder: m.chat_key_placeholder(),
       confirm: m.chat_key_save(),
+      ...(hasKey ? { extra: { label: m.chat_key_delete(), run: forgetKey } } : {}),
     });
     if (!key) return false;
     cursorKey.set(key);
@@ -316,7 +317,7 @@
       <select
         class="select select-sm w-auto min-w-0 max-w-64 flex-1 text-xs"
         aria-label={m.chat_list()}
-        disabled={!!run}
+        disabled={!!run || (!chats.length && !agentId)}
         value={agentId ?? ""}
         onchange={(e) => open(e.currentTarget.value || null)}
       >
@@ -377,15 +378,10 @@
 
     <div bind:this={list} class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2">
       {#if !items.length && !loading}
-        <div class="m-auto flex max-w-sm flex-col items-center gap-2 text-center text-muted">
+        <div class="m-auto flex max-w-sm flex-col items-center gap-4 text-center text-muted">
           <Sparkles class="size-8" aria-hidden="true" />
           <p>{m.chat_empty()}</p>
-          {#if hasKey}
-            <p class="text-xs">
-              {m.chat_key_stored()}
-              <button type="button" class="anchor" onclick={forgetKey}>{m.chat_key_forget()}</button>
-            </p>
-          {:else}
+          {#if !hasKey}
             <button type="button" class="btn btn-sm preset-tonal" onclick={enterKey}>
               <KeyRound class="size-4" aria-hidden="true" />
               {m.chat_key_enter()}
@@ -450,7 +446,8 @@
         <ModelMenu
           {models}
           {choice}
-          disabled={!hasKey || !!run}
+          disabled={!!run}
+          onlocked={hasKey ? undefined : () => void enterKey()}
           onchange={(c) => {
             model = refOf(c);
             chatPrefs.setModel(model);
