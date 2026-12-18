@@ -49,6 +49,14 @@ const OLD: ChatEntry = { agent_id: "bc-old", title: "Erste Frage", url: null, up
 const NEW: ChatEntry = { agent_id: "bc-new", title: "Zweite Frage", url: URL, updated: 2 };
 
 beforeEach(() => {
+  // jsdom has none (the input follows the panel's width with it)
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
   localStorage.clear();
   transcripts = {
     "bc-old": [{ kind: "user", text: "Erste Frage" }, { kind: "assistant", text: "Alte Antwort" }],

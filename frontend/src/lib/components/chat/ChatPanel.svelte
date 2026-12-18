@@ -79,19 +79,34 @@
 
   /** Lines the input grows to before it scrolls. */
   const INPUT_LINES = 8;
-  // The input as tall as its text, up to INPUT_LINES lines
-  $effect(() => {
-    void text;
-    const el = input;
-    if (!el) return;
+  /** The input as tall as its text, up to INPUT_LINES lines, then it scrolls. */
+  function fitInput(el: HTMLTextAreaElement) {
     const css = getComputedStyle(el);
     const line = parseFloat(css.lineHeight) || parseFloat(css.fontSize) * 1.5;
-    const frame = parseFloat(css.paddingTop) + parseFloat(css.paddingBottom) + parseFloat(css.borderTopWidth) + parseFloat(css.borderBottomWidth);
-    const max = INPUT_LINES * line + frame;
+    const border = parseFloat(css.borderTopWidth) + parseFloat(css.borderBottomWidth);
+    const max = INPUT_LINES * line + parseFloat(css.paddingTop) + parseFloat(css.paddingBottom) + border;
     el.style.height = "auto";
-    const height = el.scrollHeight + parseFloat(css.borderTopWidth) + parseFloat(css.borderBottomWidth);
+    const height = el.scrollHeight + border;
     el.style.height = `${Math.min(height, max)}px`;
     el.style.overflowY = height > max ? "auto" : "hidden";
+  }
+
+  // Again with every change of the text, and when the panel gets wider or narrower
+  $effect(() => {
+    void text;
+    if (input) fitInput(input);
+  });
+  $effect(() => {
+    const el = input;
+    if (!el) return;
+    let width = el.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (el.clientWidth === width) return; // its own height changed
+      width = el.clientWidth;
+      fitInput(el);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
   });
 
   // At first: the list, a chat this browser kept before chats were kept by anyfield (taken
