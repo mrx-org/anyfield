@@ -57,8 +57,9 @@ from pydantic import TypeAdapter, ValidationError
 from .calllog import KV
 from .models import FileRef, Measurement, ScannerConfig, Sequence, Session, State
 from .projects import Projects
-from .runner import Call, Outcome, Params, ProtocolFile, Runner, grid_note, protocol_ref, report_key, run
+from .runner import Call, Outcome, Prepare, ProtocolFile, Runner, protocol_ref, report_key, run
 from .scanner import SECRET_KEYS, check_runnable, mask_text, measure_args, protocol_context
+from .seq_geometry import geometry_spec
 
 # Measurements kept in a session's state (the oldest ended ones go first)
 MAX_IN_STATE = 50
@@ -246,8 +247,8 @@ class Measurements:
     """`kv`: the records (and the jobs' reports). `runner`: where a job runs.
     `call`: the gateway (for a measurement at a scanner, within the request).
     `change(key, fn, mergeable=False, link_later=False)`: a change of a session's
-    state (server.change). `params`: a sequence's parameters, for the grid a
-    measurement at a scanner runs on (runner.grid_note). `protocol_file`: a
+    state (server.change). `prepare`: the geometry of a measurement's
+    arguments (seq_geometry.SequenceGeometry.prepare). `protocol_file`: a
     sequence's protocol script, stored (the file `protocol` of every measurement);
     without it the jobs make none either."""
 
@@ -258,11 +259,11 @@ class Measurements:
         call: Call | None,
         projects: Projects,
         change: Change,
-        params: Params | None = None,
+        prepare: Prepare | None = None,
         protocol_file: ProtocolFile | None = None,
     ) -> None:
         self.kv = kv
-        self.params = params
+        self.prepare = prepare
         self.protocol_file = protocol_file
         self.runner = runner
         self.call = call
@@ -298,6 +299,7 @@ class Measurements:
         check_runnable(mode)
         token = settings.get("token") if mode == "measure" else None
         args = measure_args(state, mode, token)
+        geometry = geometry_spec(state.fov, state.sequence, state.phantom, settings)
         m = Measurement(
             id=new_id(), mode=mode, config=config_name, status="running", started_at=time.time(), node=node
         )
@@ -309,8 +311,8 @@ class Measurements:
         progress: dict[str, Any] | None = None
         if mode == "measure":
             # At a scanner: within the call (the scanner token goes to no job)
-            note = await grid_note(self.params, state.sequence, args)
-            m = m.model_copy(update={"warnings": [note] if note else []})
+            notes = await self.prepare(geometry, args) if self.prepare is not None else []
+            m = m.model_copy(update={"warnings": notes})
             protocol, outcome = await asyncio.gather(
                 self._protocol(state.sequence, context, args), run(self.call, args)
             )
@@ -322,7 +324,7 @@ class Measurements:
                 m = m.model_copy(update={"pending": ["protocol"]})
             sequence = state.sequence.model_dump(mode="json") if state.sequence else None
             handle = await self.runner.start(
-                {"id": m.id, "args": args, "sequence": sequence, "context": context}
+                {"id": m.id, "args": args, "sequence": sequence, "context": context, "geometry": geometry}
             )
             progress = {"status": "preparing", "message": None}
         # Without a session there is no node: the record keeps the protocol

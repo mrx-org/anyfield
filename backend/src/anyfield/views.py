@@ -4,11 +4,22 @@ TypeScript types (schema.py). tests/test_views.py checks the tools against them.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .models import Fov, Int3, Measurement, Phantom, ScannerConfig, Sequence, State
+from .models import (
+    Fov,
+    FovChoice,
+    FovTransform,
+    Int3,
+    Measurement,
+    Phantom,
+    ScannerConfig,
+    Sequence,
+    State,
+    Vec3,
+)
 
 
 class _View(BaseModel):
@@ -89,23 +100,55 @@ class History(_View):
 
 
 class FovChange(_View):
-    """What set_fov, move_fov and rotate_fov return."""
+    """What set_fov, set_fov_transform, set_fov_mode, move_fov and rotate_fov return."""
 
     rev: int
-    fov: Fov
+    fov: FovChoice
     summary: str
+    warnings: list[str] = Field(default_factory=list)
 
 
-class ComputedFov(_View):
-    """What compute_fov returns: the FOV the sequence plays at (with a session also set
-    in its state, `rev`), from the FoE analysis of its RF pulses."""
+class FoeView(_View):
+    """The Field of Effect of a sequence's RF pulses (rapisim_analyze_rf_foe)."""
 
-    rev: int | None = Field(default=None, description="With a session: its revision after the change")
+    total: Fov | None = Field(description="Box around all pulses that may excite; none: none reaches the roi")
+    groups: list[Fov] = Field(description="One box per group of overlapping pulses (e.g. per slice)")
+    notes: list[str]
+
+
+class ResolutionView(_View):
+    matrix: Int3
+    voxel_mm: Vec3
+    source: Literal["definitions", "params", "trajectory"]
+
+
+class SequenceGeometryView(_View):
+    """What get_sequence_geometry returns: the sequence's own FoV and FoE (no
+    transform) and, with a transform, its FoE as loaded with it."""
+
+    seq: str | None = Field(description="sha256 of the .seq file (none: no sequence)")
+    base_fov: Fov = Field(description="The sequence's own FoV: at the isocentre, in its own axes")
+    base_source: Literal["definitions", "trajectory", "default"]
+    resolution: ResolutionView | None
+    base_foe: FoeView | None
+    transform: FovTransform | None = Field(description="The transform the FoE below is for")
+    non_uniform: bool = Field(description="The user's box scales per axis: its geometric mean is used")
+    foe: FoeView | None
+    phantom_box: Fov | None = Field(description="The phantom's bounding box: the roi of the analysis")
+    warnings: list[str]
+
+
+class EncodedFovView(_View):
+    """What estimate_sequence_fov returns: the FoV the sequence encodes as loaded
+    with the transform, estimated from its trajectory (interim, until a tool does it)."""
+
+    seq: str
+    transform: FovTransform
     fov: Fov
-    summary: str
-    notes: list[str] = Field(description="Where the FOV is not from the pulses, and the analysis' warnings")
-    seq: str = Field(description="sha256 of the .seq file that was analysed")
-    foe: dict[str, Any] = Field(description="The analysis' total_foe and seq_fov (world RAS, m)")
+    matrix: Int3
+    voxel_mm: Vec3
+    cartesian: bool
+    warnings: list[str]
 
 
 class JobProgress(_View):
@@ -148,7 +191,7 @@ class MeasuredProtocol(_View):
 
     phantom: Phantom | None
     tissues: list[str] | None
-    fov: Fov
+    fov: FovChoice
     matrix: Int3
     sequence: Sequence | None
     config: ScannerConfig

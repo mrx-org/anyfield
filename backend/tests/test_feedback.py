@@ -41,7 +41,7 @@ async def test_feedback_with_session_snapshot(fb_client, box, as_user):
     as_user("alice")
     s = await call(fb_client, "create_project", name="P")
     key = s["key"]
-    await call(fb_client, "patch_state", session_key=key, patch={"fov": {"size_mm": [100, 100, 50]}})
+    await call(fb_client, "patch_state", session_key=key, patch={"fov": {"transform": {"scale": 0.5}}})
     with pytest.raises(ToolError):
         await call(fb_client, "set_fov", session_key=key, size_mm=[-1, 1, 1])
     await call(fb_client, "send_feedback", text="FOV hakt", session_key=key, context={"tool": "fov_planner"})
@@ -50,8 +50,8 @@ async def test_feedback_with_session_snapshot(fb_client, box, as_user):
     assert e["context"] == {"tool": "fov_planner"}
     snap = e["snapshot"]
     assert snap["session"]["key"] == key and snap["session"]["project"] == s["project"]["id"]
-    assert snap["state"]["fov"]["size_mm"] == [100, 100, 50]
-    assert snap["history"][-1]["change"] == ["fov.size_mm"] and "state" not in snap["history"][-1]
+    assert snap["state"]["fov"]["transform"]["scale"] == 0.5
+    assert snap["history"][-1]["change"] == ["fov.transform"] and "state" not in snap["history"][-1]
     assert snap["errors"] and snap["errors"][-1]["tool"] == "set_fov"
     assert all("stack" not in err for err in snap["errors"])
 

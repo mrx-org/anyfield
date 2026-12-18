@@ -69,7 +69,7 @@ def test_a_session_needs_its_key_and_a_login(http):
     assert r.status_code == 401
     r, moved = call(http, "move_fov", token=TOKEN, session_key=key, delta_mm=[0, 0, 5])
     assert r.status_code == 200 and not moved["result"].get("isError")
-    assert moved["result"]["structuredContent"]["fov"]["center_mm"] == [0, 0, 5]
+    assert moved["result"]["structuredContent"]["fov"]["transform"]["position_mm"] == [0, 0, 5]
     _, listed = call(http, "list_projects", token=TOKEN)
     projects = listed["result"]["structuredContent"]["result"]
     assert [p["name"] for p in projects] == ["geteilt"] and projects[0]["sessions"][0]["key"] == key

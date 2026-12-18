@@ -63,7 +63,7 @@ async def test_calls_with_what_they_changed(c, now):
     fov = log[1]
     # Dragging is one entry: counted, the last arguments, the keys it changed
     assert fov["count"] == 3 and fov["args"]["center_mm"] == [3, 0, 0] and "session_key" not in fov["args"]
-    assert fov["change"] == ["fov.center_mm"] and fov["session"] == c.key
+    assert fov["change"] == ["fov.transform"] and fov["session"] == c.key
     state = await call(c, "get_state", session_key=c.key)
     assert fov["node"] == state["head"] and fov["rev"] == state["rev"] and fov["actor"].endswith("(alice)")
     # After a pause: a new entry

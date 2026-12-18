@@ -6,9 +6,9 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
 
 from fastmcp import FastMCP
@@ -48,10 +48,14 @@ from .gateway import GATEWAY_URL, GatewayClient
 from .measurements import Measurements
 from .migrations import LAYOUT_VERSION, migrate_layout_json
 from .models import (
+    AbsoluteFov,
     FileRef,
+    FovChoice,
+    FovTransform,
     Layout,
     PhantomChoice,
     Project,
+    RelativeFov,
     Sequence,
     Session,
     SourcesFile,
@@ -64,7 +68,8 @@ from .project_files import ProjectFiles
 from .projects import Projects, current_actor, session_view
 from .protocol import PY_MIME
 from .runner import Call, JobTools, OnProgress, Runner, TaskRunner
-from .sequences import SequenceCatalog, read_cas
+from .seq_geometry import SequenceGeometry
+from .sequences import SequenceCatalog, SequenceError, read_cas, read_cas_bytes
 from .status import GatewayStatus
 from .store import SessionStore
 
@@ -113,6 +118,7 @@ def build(
     feedback_box: feedback.FeedbackBox | None = None,
     gateway_cache: KV | None = None,
     gateway_status: GatewayStatus | None = None,
+    read_bytes: Callable[[str, int], Awaitable[bytes]] | None = None,
     measure_kv: KV | None = None,
     measure_runner: Runner | None = None,
     measure_call: Call | None = None,
@@ -137,6 +143,7 @@ def build(
     sequences = sequences or SequenceCatalog(
         call, store=gateway_cache, read=read_cas(gateway.url) if gateway else None
     )
+    geometry = SequenceGeometry(sequences, maps, call, read_cas_bytes(gateway.url) if gateway else read_bytes)
     # The gateway for a measurement's job: untraced (it outlives the tool call that
     # starts it), with the tool's progress notifications
     job_call = status.track(gateway.call_tool) if gateway else measure_call
@@ -193,7 +200,7 @@ def build(
     async def checked(old: State, new: State) -> State:
         """Validate a new state against the old one: FOV limits, known phantom and property."""
         try:
-            fov = fov_ops.set_fov(new.fov, new.fov.center_mm, new.fov.rotation_deg, new.fov.size_mm)
+            fov = fov_ops.check_choice(new.fov)
         except ValueError as e:
             raise ToolError(str(e)) from e
         if any(not (1 <= m <= MAX_MATRIX) for m in new.matrix):
@@ -406,12 +413,28 @@ def build(
 
     # --- FOV planner ---------------------------------------------------------
 
-    async def change_fov(session_key: str, fn, expected_rev: int | None) -> dict[str, Any]:
+    async def change_fov(
+        session_key: str, fn, expected_rev: int | None, warnings: list[str] | None = None
+    ) -> dict[str, Any]:
         session = await change(
             session_key, lambda st: st.model_copy(update={"fov": fn(st.fov)}), expected_rev
         )
         fov = session.state.fov
-        return {"rev": session.rev, "fov": fov.model_dump(), "summary": fov_ops.describe(fov)}
+        return {
+            "rev": session.rev,
+            "fov": fov.model_dump(),
+            "summary": fov_ops.describe_choice(fov),
+            "warnings": warnings or [],
+        }
+
+    async def base_size(session_key: str) -> tuple[Vec3, list[str]]:
+        """The size of the session's sequence's own FoV (for a change that needs it)."""
+        seq = (await load(session_key)).state.sequence
+        try:
+            base = await geometry.base(seq)
+        except SequenceError as e:
+            raise ToolError(f"The sequence's FoV is needed for this and could not be found: {e}") from e
+        return tuple(base["size_mm"]), list(base["warnings"])  # type: ignore[return-value]
 
     @mcp.tool
     async def set_fov(
@@ -425,12 +448,91 @@ def build(
         ] = None,
         expected_rev: ExpectedRev = None,
     ) -> dict[str, Any]:
-        """Set the field of view (absolute). Fields left out stay as they are."""
-        return await change_fov(
-            session_key,
-            lambda f: fov_ops.set_fov(f, _v(center_mm), _v(rotation_deg), _v(size_mm)),
-            expected_rev,
+        """Set the user's FoV as a box (world coordinates); fields left out stay as they
+        are. In absolute mode this is the box. In relative mode (the default) the
+        centre is the transform's shift and the rotation its rotation; a size scales
+        the sequence's own FoV uniformly (geometric mean of the ratios: a warning if
+        they differ - use set_fov_mode('absolute') for a box of any size)."""
+        warnings: list[str] = []
+        st = (await load(session_key)).state
+        if size_mm is not None and any(not (0 < s <= fov_ops.MAX_SIZE_MM) for s in size_mm):
+            raise ToolError(f"size_mm must be in (0, {fov_ops.MAX_SIZE_MM:g}] mm")
+        if isinstance(st.fov, RelativeFov) and size_mm is not None:
+            base, warnings = await base_size(session_key)
+            scale, non_uniform = fov_ops.scale_of(_v(size_mm), base)  # type: ignore[arg-type]
+            if non_uniform:
+                warnings.append(
+                    f"Relative mode scales uniformly: the geometric mean {scale:.4g} of the sizes is used."
+                )
+        else:
+            scale = None
+
+        def put(f: FovChoice) -> FovChoice:
+            if isinstance(f, AbsoluteFov):
+                return AbsoluteFov(box=fov_ops.set_fov(f.box, _v(center_mm), _v(rotation_deg), _v(size_mm)))
+            t = f.transform
+            return RelativeFov(
+                transform=FovTransform(
+                    position_mm=_v(center_mm) or t.position_mm,
+                    rotation_deg=_v(rotation_deg) or t.rotation_deg,
+                    scale=scale if scale is not None else t.scale,
+                )
+            )
+
+        return await change_fov(session_key, put, expected_rev, warnings)
+
+    @mcp.tool
+    async def set_fov_transform(
+        session_key: SessionKey,
+        position_mm: Annotated[
+            Vec3Arg | None, Field(description="Shift (x, y, z) of the FoV in world mm")
+        ] = None,
+        rotation_deg: Annotated[
+            Vec3Arg | None, Field(description="Rotation about x, then y, then z, in degrees")
+        ] = None,
+        scale: Annotated[float | None, Field(gt=0, description="Uniform scale of the sequence's FoV")] = None,
+        expected_rev: ExpectedRev = None,
+    ) -> dict[str, Any]:
+        """Set the FoV relative to the sequence's own: the transform the sequence is
+        loaded with, as on a scanner (shift, rotation, uniform scale). Switches to
+        relative mode; fields left out stay as they are (from an absolute box: its
+        centre, rotation and the geometric mean of its scale)."""
+        warnings: list[str] = []
+        st = (await load(session_key)).state
+        current = st.fov
+        if isinstance(current, AbsoluteFov):
+            base, warnings = await base_size(session_key)
+            current, _ = fov_ops.with_mode(current, "relative", base)
+        assert isinstance(current, RelativeFov)
+        t = current.transform
+        new = RelativeFov(
+            transform=FovTransform(
+                position_mm=_v(position_mm) or t.position_mm,
+                rotation_deg=_v(rotation_deg) or t.rotation_deg,
+                scale=scale if scale is not None else t.scale,
+            )
         )
+        return await change_fov(session_key, lambda _f: new, expected_rev, warnings)
+
+    @mcp.tool
+    async def set_fov_mode(
+        session_key: SessionKey,
+        mode: Annotated[
+            Literal["relative", "absolute"],
+            Field(description="relative: a transform of the sequence's FoV; absolute: a box"),
+        ],
+        expected_rev: ExpectedRev = None,
+    ) -> dict[str, Any]:
+        """Switch how the user's FoV is kept, keeping its box where possible:
+        absolute starts from the box the relative FoV gives; relative takes the
+        transform of the box (a scale that differs per axis becomes its geometric
+        mean, with a warning)."""
+        base, warnings = await base_size(session_key)
+        st = (await load(session_key)).state
+        new, non_uniform = fov_ops.with_mode(st.fov, mode, base)
+        if non_uniform:
+            warnings.append("The box's scale differed per axis: relative mode uses its geometric mean.")
+        return await change_fov(session_key, lambda _f: new, expected_rev, warnings)
 
     @mcp.tool
     async def move_fov(
@@ -438,8 +540,8 @@ def build(
         delta_mm: Annotated[Vec3Arg, Field(description="Shift (x, y, z) in world mm")],
         expected_rev: ExpectedRev = None,
     ) -> dict[str, Any]:
-        """Shift the field of view by a vector in world coordinates."""
-        return await change_fov(session_key, lambda f: fov_ops.move_fov(f, _v(delta_mm)), expected_rev)
+        """Shift the field of view by a vector in world coordinates (either mode)."""
+        return await change_fov(session_key, lambda f: fov_ops.move_choice(f, _v(delta_mm)), expected_rev)
 
     @mcp.tool
     async def rotate_fov(
@@ -447,8 +549,8 @@ def build(
         delta_deg: Annotated[Vec3Arg, Field(description="Degrees added to the rotation about x, y, z")],
         expected_rev: ExpectedRev = None,
     ) -> dict[str, Any]:
-        """Rotate the field of view: adds to its rotation angles."""
-        return await change_fov(session_key, lambda f: fov_ops.rotate_fov(f, _v(delta_deg)), expected_rev)
+        """Rotate the field of view: adds to its rotation angles (either mode)."""
+        return await change_fov(session_key, lambda f: fov_ops.rotate_choice(f, _v(delta_deg)), expected_rev)
 
     @mcp.tool(app=AppConfig(resource_uri=FOV_APP_URI), annotations={"readOnlyHint": True})
     async def open_fov_planner(session_key: OptionalSessionKey = None) -> dict[str, Any]:
@@ -502,6 +604,7 @@ def build(
         mcp,
         phantom_tools.Ctx(base_url=base_url, change=change, public=public, opened=opened),
         catalog=sequences,
+        geometry=geometry,
         files=files,
         load=load,
         static_dir=static_dir,
@@ -517,7 +620,7 @@ def build(
         async def job_gateway(name: str, args: dict[str, Any], on_progress: OnProgress | None) -> Any:
             return await progress_call(name, args, progress=on_progress)
 
-        measure_runner = TaskRunner(JobTools(job_gateway, measure_kv, sequences.params, measurement_protocol))
+        measure_runner = TaskRunner(JobTools(job_gateway, measure_kv, geometry.prepare, measurement_protocol))
 
     measure_tools.register(
         mcp,
@@ -527,7 +630,7 @@ def build(
             measure_call,
             projects,
             change,
-            sequences.params,
+            geometry.prepare,
             measurement_protocol,
         ),
         opened=opened,

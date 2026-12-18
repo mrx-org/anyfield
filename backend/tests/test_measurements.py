@@ -104,6 +104,9 @@ class FakeSeqTools:
             }
         if tool == "seq_get_code":
             return {"files": [{"file": "gre.py", "type": "py", "text": GRE_PY}]}
+        if tool == "seq_build":
+            defs = {"FOV": [0.22, 0.22, 0.005], "ReconMatrix": [64, 64, 1]}
+            return {"sha256": "b" * 64, "definitions": defs}
         assert tool == "files_upload", tool
         if self.hold is not None:
             await self.hold.wait()
@@ -201,62 +204,60 @@ async def test_poll_tools_are_idempotent_not_read_only(c):
 FOV = {"center_mm": [1.0, 2.0, 3.0], "rotation_deg": [0.0, 0.0, 0.0], "size_mm": [200.0, 200.0, 100.0]}
 
 
-@pytest.mark.parametrize(
-    ("values", "size", "matrix"),
-    [
-        # anyseq gre.py / tse.py: fov (x, y, slice) in m, n_read, n_phase
-        ({"fov": [0.22, 0.22, 0.003], "n_read": 96, "n_phase": 64}, [220.0, 220.0, 3.0], [96, 64, 1]),
-        # gre_seq.py: fov_xy, slice_thickness, Nread, Nphase
-        (
-            {"fov_xy": [0.2, 0.2], "slice_thickness": 0.008, "Nread": 64, "Nphase": 64},
-            [200.0, 200.0, 8.0],
-            [64, 64, 1],
-        ),
-        # mr0_tse_2d_seq.py: slice_thickness wins over the fov's third value
-        ({"fov": [0.2, 0.2, 0.008], "slice_thickness": 0.005}, [200.0, 200.0, 5.0], [128, 128, 1]),
-        # a 3D sequence keeps its voxels along z
-        (
-            {"fov": [0.2, 0.2, 0.1], "n_read": 64, "n_phase": 64, "n_partitions": 32},
-            [200.0, 200.0, 100.0],
-            [64, 64, 32],
-        ),
-        # nothing it names (or nothing plausible): the planned grid
-        ({"flip_angle": 5, "fov": "big", "n_read": True}, [200.0, 200.0, 100.0], [128, 128, 1]),
-    ],
-)
-def test_sequence_grid(values, size, matrix):
-    fov, m = scanner.sequence_grid(values, FOV, [128, 128, 1])
-    assert fov["size_mm"] == size and m == matrix
-    assert fov["center_mm"] == FOV["center_mm"] and fov["rotation_deg"] == FOV["rotation_deg"]
-
-
-async def test_measurement_runs_on_the_sequence_grid(as_user, gateway):
-    """Interim: the gateway gets the sequence's FOV size and matrix (defaults, then the
-    state's choices), with the planned centre, and the measurement says so."""
+async def test_measurement_gets_the_geometry(as_user, gateway):
+    """The job completes the pipeline's arguments: the user's FoV as a box (relative:
+    the sequence's own FoV from its definitions, scaled and shifted), the transform
+    the sequence is loaded with, the Field of Crop and the simulation grid."""
     as_user("alice")
-
-    async def seq_gateway(tool, args):
-        if tool != "seq_describe":
-            raise ToolError(tool)
-        assert args == {"source": {"type": "cas", "path": SEQ_HASH}, "func": "seq_gre"}
-        params = [{"name": "fov", "default": [0.22, 0.22, 0.003]}, {"name": "n_read", "default": 96}]
-        return {"params": [*params, {"name": "n_phase", "default": 96}]}
-
+    tools = FakeSeqTools()
     mcp = build(
-        MemoryStore(), "https://anyfield.test", measure_call=gateway, sequences=SequenceCatalog(seq_gateway)
+        MemoryStore(), "https://anyfield.test", measure_call=gateway, sequences=SequenceCatalog(tools)
     )
     async with Client(mcp) as client:
         key = (await call(client, "create_project"))["key"]
-        sequence = {**SEQUENCE, "params": {"n_phase": 64}}
-        patch = {"sequence": sequence, "fov": {"center_mm": [1.0, 2.0, 3.0]}}
-        await call(client, "patch_state", session_key=key, patch=patch)
+        fov = {
+            "mode": "relative",
+            "transform": {"position_mm": [1, 2, 3], "rotation_deg": [0, 0, 0], "scale": 2},
+        }
+        config = {"name": "Simulation", "mode": "simulate", "grid": {"mode": "sequence"}}
+        await call(client, "patch_state", session_key=key, patch={"sequence": SEQUENCE, "fov": fov})
+        await call(client, "patch_state", session_key=key, patch={"scanner": {"config": config}})
         r = await call(client, "run_measurement", session_key=key)
         done = await ended(client, gateway, r["measurement"]["id"])
     args = gateway.calls[0]
-    assert args["fov"]["size_mm"] == [220.0, 220.0, 3.0] and args["fov"]["center_mm"] == [1.0, 2.0, 3.0]
-    assert args["matrix"] == [96, 64, 1]
-    # The job's note comes first (then the pipeline's, and here no protocol script)
-    assert "FOV and matrix taken from the sequence" in done["warnings"][0]
+    assert args["fov"] == {"center_mm": [1, 2, 3], "rotation_deg": [0, 0, 0], "size_mm": [440, 440, 10]}
+    assert args["transform"] == {"position": [0.001, 0.002, 0.003], "rotation": [1, 0, 0, 0], "scale": 2}
+    assert args["crop"] == {"foe_fraction": 0.95}
+    # The sequence's voxel (definitions: 220 mm / 64, slice 5 mm), scaled with the FoV
+    assert args["grid"]["voxel_mm"] == pytest.approx([2 * 220 / 64, 2 * 220 / 64, 10])
+    assert any("ignores the Field of Crop" in w for w in done["warnings"])
+
+
+async def test_an_absolute_box_scaling_per_axis_is_its_geometric_mean(as_user, gateway):
+    as_user("alice")
+    mcp = build(
+        MemoryStore(),
+        "https://anyfield.test",
+        measure_call=gateway,
+        sequences=SequenceCatalog(FakeSeqTools()),
+    )
+    async with Client(mcp) as client:
+        key = (await call(client, "create_project"))["key"]
+        box = {"center_mm": [0, 0, 0], "rotation_deg": [0, 0, 90], "size_mm": [440, 220, 5]}
+        await call(
+            client,
+            "patch_state",
+            session_key=key,
+            patch={"sequence": SEQUENCE, "fov": {"mode": "absolute", "box": box}},
+        )
+        r = await call(client, "run_measurement", session_key=key)
+        done = await ended(client, gateway, r["measurement"]["id"])
+    args = gateway.calls[0]
+    assert args["transform"]["scale"] == pytest.approx(2 ** (1 / 3))
+    assert args["transform"]["rotation"] == pytest.approx([2**-0.5, 0, 0, 2**-0.5])
+    assert args["fov"] == box
+    assert any("geometric mean" in w for w in done["warnings"])
+    assert any("ignores the FoV's rotation" in w for w in done["warnings"])
 
 
 async def test_simulation_start_poll_end(c, gateway):
@@ -276,7 +277,7 @@ async def test_simulation_start_poll_end(c, gateway):
     assert args["mode"] == "simulate" and "name" not in args and "anyfield" not in args
     assert args["sequence"] == {"source": {"type": "cas", "path": SEQ_HASH}, "func": "seq_gre"}
     assert args["phantom"] == {"collection": "endres-brainweb-002", "file_name": "subj04-3T-1mm.json"}
-    assert args["matrix"] == [128, 128, 1] and args["fov"]["size_mm"] == [200.0, 200.0, 100.0]
+    assert args["matrix"] == [128, 128, 1] and args["fov"]["size_mm"] == [220.0, 220.0, 5.0]
 
     # Start: one write
     s = await call(c, "get_state", session_key=c.key)
@@ -309,7 +310,7 @@ async def test_simulation_start_poll_end(c, gateway):
         "reco_magnitude",
         "reco_phase",
     }
-    assert done["warnings"] == ["w1"]
+    assert done["warnings"][-1] == "w1"
     links = [b for b in raw.content if isinstance(b, ResourceLink)]
     assert len(links) == 7 and {str(link.uri) for link in links} == {f["url"] for f in done["files"].values()}
 
@@ -622,7 +623,7 @@ async def test_scan_job_start_poll_end(c, gateway):
     m = r.measurement
     # Started: running, with its job and the file seq
     assert m.status == "running" and m.mode == "measure" and m.job == "job1" and m.node == head
-    assert set(m.files) == {"seq", "protocol"} and m.warnings == ["w1"]
+    assert set(m.files) == {"seq", "protocol"} and m.warnings[-1] == "w1"
     assert r.progress is not None and r.progress.status == "queued"
     # The gateway got the token as `scanner`, no phantom
     args = gateway.calls[0]

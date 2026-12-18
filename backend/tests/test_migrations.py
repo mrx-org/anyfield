@@ -290,6 +290,20 @@ def test_v7_unsets_a_module_sequence_and_keeps_a_cas_one():
     assert Session.model_validate(s).state.sources is None
 
 
+def test_v8_a_box_is_an_absolute_fov():
+    box = {"center_mm": [1, 2, 3], "rotation_deg": [0, 0, 30], "size_mm": [220, 220, 5]}
+    s = migrate({**V3, "version": 7, "state": {"fov": box}})
+    assert s["version"] == SCHEMA_VERSION
+    assert s["state"]["fov"] == {"mode": "absolute", "box": box}
+    fov = Session.model_validate(s).state.fov
+    assert fov.mode == "absolute" and fov.box.size_mm == (220, 220, 5)
+
+
+def test_v8_leaves_a_fov_with_a_mode():
+    rel = {"mode": "relative", "transform": {"position_mm": [0, 0, 0], "rotation_deg": [0, 0, 0], "scale": 2}}
+    assert migrate({**V3, "version": 7, "state": {"fov": rel}})["state"]["fov"] == rel
+
+
 # A layout as stored before layouts had a version (before 15.12.2026): three file tools
 LAYOUT_V0 = {
     "root": {

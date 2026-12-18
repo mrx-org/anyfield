@@ -9,7 +9,7 @@ files of the source with their sequence functions and the source pinned
 text of a file (`seq_get_code`). A sequence is chosen with its source pinned, so it
 always means the same code. anyfield keeps no sequences of its own; it only shows
 what the gateway returns. Building a .seq (`seq_build`) is for the measurement and
-for the FOV the sequence plays at (`field_of_effect`, foe.py), not the browser. A
+for its geometry (seq_geometry.py), not the browser. A
 protocol script (protocol.py) is written here from the file and the
 function's description, and stored in the CAS like a sources.toml.
 """
@@ -65,6 +65,24 @@ def read_cas(gateway_url: str) -> Read:
         if len(r.content) > MAX_TEXT_BYTES:
             raise ValueError(f"larger than {MAX_TEXT_BYTES // 1024} KB")
         return r.content.decode("utf-8-sig", errors="replace")
+
+    return read
+
+
+def read_cas_bytes(gateway_url: str) -> Callable[[str, int], Awaitable[bytes]]:
+    """Read at most `max_bytes` of a file of the gateway's CAS (e.g. the head of a
+    .seq file, a trajectory .npy)."""
+
+    async def read(sha256: str, max_bytes: int) -> bytes:
+        out = bytearray()
+        url = f"{gateway_url.rstrip('/')}/files/{sha256}"
+        async with httpx.AsyncClient(timeout=60) as http, http.stream("GET", url) as r:
+            r.raise_for_status()
+            async for chunk in r.aiter_bytes():
+                out += chunk
+                if len(out) >= max_bytes:
+                    break
+        return bytes(out[:max_bytes])
 
     return read
 
@@ -287,6 +305,15 @@ class SequenceCatalog(Cached):
             if isinstance(seq, CasSequence) and seq.type == "seq":
                 return seq.sha256
             raise SequenceError(f"{seq.name!r}: give the sequence function.")
+        return (await self.build_answer(seq, timeout_s))[0]
+
+    async def build_answer(
+        self, seq: Sequence, timeout_s: int = BUILD_TIMEOUT_S
+    ) -> tuple[str, dict[str, Any]]:
+        """`seq_build` of a sequence with a function: the .seq hash and the whole
+        answer (with its `definitions`)."""
+        if seq.func is None:
+            raise SequenceError(f"{seq.name!r}: give the sequence function.")
         args: dict[str, Any] = {**seq_args(seq), "func": seq.func, "timeout_s": timeout_s}
         if seq.params:
             args["params"] = dict(seq.params)
@@ -294,15 +321,7 @@ class SequenceCatalog(Cached):
         sha256 = answer.get("sha256") if isinstance(answer, dict) else None
         if not isinstance(sha256, str):
             raise SequenceError("The gateway answered seq_build without the hash of the .seq file.")
-        return sha256
-
-    async def field_of_effect(self, sha256: str) -> dict[str, Any]:
-        """The gateway's FoE analysis of a .seq file (`rapisim_analyze_rf_foe`) with its
-        defaults: no transform (the sequence as written), the default roi."""
-        answer = await self._gateway(FOE_TOOL, {"sequence": sha256})
-        if not isinstance(answer, dict):
-            raise SequenceError(f"The gateway answered {FOE_TOOL} without a result.")
-        return answer
+        return sha256, answer
 
     async def _gateway(self, tool: str, args: dict[str, Any]) -> Any:
         """An uncached gateway call; a failed one as SequenceError."""

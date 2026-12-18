@@ -4,8 +4,9 @@ started it has long returned, and what the job does.
 `run_measurement` answers at once: the measurement is in the list, running, before
 any gateway call. The job then does the rest (`run_job`):
 
-1. preparing: the sequence's own grid (`seq_describe`, see
-   `Measurements.use_sequence_grid`),
+1. preparing: the geometry (seq_geometry.SequenceGeometry.prepare): the user's FoV
+   as a box and the transform the sequence is loaded with, the Field of Crop, the
+   simulation grid and the phantom's bounding box,
 2. the gateway's `measure` pipeline (building the sequence, simulating,
    reconstructing: its progress notifications),
 3. beside it, the measurement's protocol script (protocol.py), stored in the CAS.
@@ -48,7 +49,6 @@ from pydantic import TypeAdapter
 from . import calllog
 from .calllog import KV
 from .models import FileRef, Sequence
-from .scanner import sequence_grid
 
 log = logging.getLogger(__name__)
 
@@ -58,8 +58,9 @@ Outcome = dict[str, Any]
 OnProgress = Callable[[float, float | None, str | None], Awaitable[None]]
 # A gateway call that passes the tool's progress notifications on
 ProgressCall = Callable[[str, dict[str, Any], OnProgress | None], Awaitable[Any]]
-# A sequence's parameters (sequences.SequenceCatalog.params): `{params: [{name, default}]}`
-Params = Callable[[Sequence], Awaitable[dict[str, Any]]]
+# Completes the arguments of `measure` with the geometry (seq_geometry.SequenceGeometry.prepare):
+# (spec["geometry"], args) -> warnings
+Prepare = Callable[[dict[str, Any], dict[str, Any]], Awaitable[list[str]]]
 # A sequence's protocol script with a context (`_anyfield_json`), stored in the CAS
 ProtocolFile = Callable[[Sequence, dict[str, Any]], Awaitable[FileRef]]
 
@@ -100,49 +101,22 @@ async def run(call: Call, args: dict[str, Any]) -> Outcome:
         return {"ok": False, "error": str(e) or type(e).__name__}
 
 
-async def grid_note(params: Params | None, sequence: Sequence | None, args: dict[str, Any]) -> str | None:
-    """Interim, until the FOV planner and the sequence share one geometry: the `fov`
-    size and `matrix` of `args` become the sequence's own (sequence_grid), so the
-    simulation grid fits what the sequence encodes (a FOV much thicker than its slice
-    leaves rapisim no sample). The FOV's centre stays. Returns a warning if that
-    changed the planned grid; unchanged if the parameters cannot be read."""
-    if params is None or sequence is None:
-        return None
-    try:
-        answer = await params(sequence)
-    except Exception:  # noqa: BLE001 - without them the planned grid stays
-        return None
-    values = {
-        p["name"]: p.get("default")
-        for p in answer.get("params", [])
-        if isinstance(p, dict) and isinstance(p.get("name"), str)
-    } | dict(sequence.params)
-    fov, matrix = sequence_grid(values, args["fov"], args["matrix"])
-    if fov["size_mm"] == list(args["fov"]["size_mm"]) and matrix == list(args["matrix"]):
-        return None
-    args["fov"], args["matrix"] = fov, matrix
-    size = " x ".join(f"{s:g}" for s in fov["size_mm"])
-    return (
-        f"FOV and matrix taken from the sequence: {size} mm, {'x'.join(map(str, matrix))} "
-        "(the planned FOV's size and matrix are not used yet, only its centre)"
-    )
-
-
 async def protocol_ref(
     protocol_file: ProtocolFile, sequence: Sequence, context: dict[str, Any], args: dict[str, Any]
 ) -> FileRef:
-    """The protocol script of a measurement on the grid it runs on (`args`), stored."""
-    return await protocol_file(sequence, {**context, "fov": args["fov"], "matrix": args["matrix"]})
+    """The protocol script of a measurement with the geometry it runs on (`args`), stored."""
+    measured = {k: args[k] for k in ("fov", "matrix", "transform", "crop", "grid") if k in args}
+    return await protocol_file(sequence, {**context, "measured": measured})
 
 
 @dataclass
 class JobTools:
     """What a job needs: the gateway (`call`, with progress), the KV it reports into,
-    a sequence's parameters and its protocol script."""
+    the geometry of its arguments and its protocol script."""
 
     call: ProgressCall
     kv: KV
-    params: Params | None = None
+    prepare: Prepare | None = None
     protocol_file: ProtocolFile | None = None
 
 
@@ -167,9 +141,9 @@ async def run_job(tools: JobTools, spec: dict[str, Any]) -> Outcome:
     args = dict(spec["args"])
     raw = spec.get("sequence")
     sequence = _SEQUENCE.validate_python(raw) if raw else None
-    note = await grid_note(tools.params, sequence, args)
-    if note:
-        await put(warnings=[note])
+    geometry = spec.get("geometry")
+    if geometry is not None and tools.prepare is not None:
+        await put(warnings=await tools.prepare(geometry, args))
 
     context = spec.get("context")
     protocol: asyncio.Task[None] | None = None
@@ -270,8 +244,10 @@ async def modal_job(gateway_url: str, token: str, spec: dict[str, Any], kv: KV, 
     gateway token, the measurements' KV and the gateway cache (for `seq_describe`
     and `seq_get_code`, which the web containers have asked already)."""
     from .gateway import GatewayClient
+    from .phantoms import PhantomMaps
     from .protocol import PY_MIME
-    from .sequences import SequenceCatalog, read_cas
+    from .seq_geometry import SequenceGeometry
+    from .sequences import SequenceCatalog, read_cas, read_cas_bytes
 
     client = GatewayClient(gateway_url)
 
@@ -279,12 +255,15 @@ async def modal_job(gateway_url: str, token: str, spec: dict[str, Any], kv: KV, 
         return await client.call_tool_with(token, name, args, progress=on_progress)
 
     sequences = SequenceCatalog(lambda name, args: call(name, args), store=cache, read=read_cas(gateway_url))
+    geometry = SequenceGeometry(
+        sequences, PhantomMaps(lambda name, args: call(name, args)), call, read_cas_bytes(gateway_url)
+    )
 
     async def protocol_file(seq: Sequence, context: dict[str, Any]) -> FileRef:
         prot, sha = await sequences.protocol(seq, context)
         return FileRef(sha256=sha, url=f"{gateway_url}/files/{sha}", file_name=prot.file_name, mime=PY_MIME)
 
     try:
-        return await run_job(JobTools(call, kv, sequences.params, protocol_file), spec)
+        return await run_job(JobTools(call, kv, geometry.prepare, protocol_file), spec)
     finally:
         await client.aclose()

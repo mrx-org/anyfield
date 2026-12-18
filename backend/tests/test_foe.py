@@ -1,21 +1,11 @@
-"""The FOV a sequence plays at: the FoE box of rapisim_analyze_rf_foe as a Fov (foe.py)
-and the tool compute_fov, with a fake gateway."""
+"""The Field of Effect of a sequence: the boxes of rapisim_analyze_rf_foe as Fovs (foe.py)."""
 
 import numpy as np
 import pytest
-from fastmcp import Client
-from fastmcp.exceptions import ToolError
 
-from anyfield.foe import FoeError, euler_deg, fov_of_foe
-from anyfield.fov import rotation_matrix
+from anyfield.foe import FoeError, foe_boxes, obb
+from anyfield.fov import euler_deg, rotation_matrix
 from anyfield.models import Fov
-from anyfield.sequences import SequenceCatalog
-from anyfield.server import build
-from anyfield.store import MemoryStore
-from anyfield.views import ComputedFov
-
-SEQ_HASH = "b" * 64
-PY_HASH = "c" * 64
 
 
 def xyz(v):
@@ -36,7 +26,8 @@ EPI = {
 
 
 def test_a_slice_is_the_box_as_returned_across_the_roi_in_its_plane():
-    fov, notes = fov_of_foe(EPI)
+    fov, groups, notes = foe_boxes(EPI)
+    assert groups == []
     assert fov.center_mm == pytest.approx((0, 0, 0))
     assert fov.rotation_deg == pytest.approx((0, 0, 0))
     # Nothing clamped and not the declared 200 mm: the roi's 2 m, as the analysis gives it
@@ -52,7 +43,7 @@ def test_a_tilted_slab_gives_its_centre_rotation_and_size(rotation):
         "seq_fov": xyz((0.3, 0.3, 0.3)),
         "total_foe": box((0.01, -0.02, 0.03), [r[:, 2], -r[:, 0], r[:, 1]], (0.02, 0.1, 0.15)),
     }
-    fov, notes = fov_of_foe(answer)
+    fov, _, notes = foe_boxes(answer)
     assert notes == []
     assert fov.center_mm == pytest.approx((10, -20, 30))
     # The same box: each of its edges (axis and length) is one of the FOV's
@@ -68,88 +59,37 @@ def test_a_tilted_slab_gives_its_centre_rotation_and_size(rotation):
 
 def test_without_any_selective_pulse_the_fov_is_the_whole_roi():
     answer = {"seq_fov": xyz((0.25, 0.25, 0.1)), "total_foe": box((0, 0, 0), np.eye(3), (1, 1, 1))}
-    fov, notes = fov_of_foe(answer)
+    fov, _, notes = foe_boxes(answer)
     assert fov.size_mm == pytest.approx((2000, 2000, 2000))
     assert "no slice or slab" in notes[0]
 
 
-@pytest.mark.parametrize("answer", [{}, {"total_foe": box((0, 0, 0), np.eye(3), (0, 0, 0))}])
-def test_no_box_or_an_empty_one_is_an_error(answer):
+def test_no_box_is_an_error():
     with pytest.raises(FoeError):
-        fov_of_foe(answer)
+        foe_boxes({})
+
+
+def test_an_empty_box_is_none():
+    total, groups, notes = foe_boxes({"total_foe": box((0, 0, 0), np.eye(3), (0, 0, 0))})
+    assert total is None and groups == [] and "empty" in notes[0]
+
+
+def test_the_groups_are_boxes_too():
+    slices = [box((0, 0, z), np.eye(3), (0.1, 0.1, 0.002)) for z in (-0.01, 0.01)]
+    answer = {"total_foe": box((0, 0, 0), np.eye(3), (0.1, 0.1, 0.012)), "total_foe_set": slices}
+    total, groups, _ = foe_boxes(answer)
+    assert total.size_mm == pytest.approx((200, 200, 24))
+    assert [g.center_mm[2] for g in groups] == pytest.approx([-10, 10])
+
+
+def test_obb_round_trips():
+    b = Fov(center_mm=(10, -20, 30), rotation_deg=(10, 20, 30), size_mm=(100, 50, 4))
+    again, _, _ = foe_boxes({"total_foe": obb(b)})
+    assert again.center_mm == pytest.approx(b.center_mm)
+    assert again.size_mm == pytest.approx(b.size_mm)
+    assert rotation_matrix(again.rotation_deg) == pytest.approx(rotation_matrix(b.rotation_deg), abs=1e-9)
 
 
 def test_euler_at_gimbal_lock_still_gives_the_matrix():
     r = rotation_matrix((30, 90, 10))
     assert rotation_matrix(euler_deg(r)) == pytest.approx(r, abs=1e-9)
-
-
-class FakeGateway:
-    def __init__(self, foe=EPI):
-        self.calls = []
-        self.foe = foe
-
-    async def __call__(self, tool, args):
-        self.calls.append((tool, args))
-        if tool == "seq_describe":
-            return {
-                "func": args["func"],
-                "doc": "",
-                "summary": "",
-                "params": [{"name": "fov", "default": 0.2}],
-            }
-        if tool == "seq_build":
-            return {"sha256": SEQ_HASH, "duration_s": 1.0}
-        if tool == "rapisim_analyze_rf_foe":
-            return self.foe
-        raise ToolError(tool)
-
-
-@pytest.fixture
-def gateway():
-    return FakeGateway()
-
-
-@pytest.fixture
-async def client(as_user, gateway):
-    as_user("alice")
-    mcp = build(MemoryStore(), "https://anyfield.test", sequences=SequenceCatalog(gateway))
-    async with Client(mcp) as c:
-        c.key = (await c.call_tool("create_project", {})).structured_content["key"]
-        yield c
-
-
-PY_SEQ = {"sha256": PY_HASH, "type": "py", "name": "epi.py", "func": "main", "params": {"fov": 0.25}}
-
-
-async def test_with_a_session_the_sequence_is_built_analysed_without_transform_and_its_fov_set(
-    client, gateway
-):
-    await client.call_tool("patch_state", {"session_key": client.key, "patch": {"sequence": PY_SEQ}})
-    got = (await client.call_tool("compute_fov", {"session_key": client.key})).structured_content
-    ComputedFov.model_validate(got)
-    assert got["seq"] == SEQ_HASH
-    assert got["fov"]["size_mm"] == pytest.approx([2000, 2000, 8.008])
-    built = next(a for t, a in gateway.calls if t == "seq_build")
-    assert built["func"] == "main" and built["params"] == {"fov": 0.25}
-    assert built["source"] == {"type": "cas", "path": PY_HASH}
-    assert ("rapisim_analyze_rf_foe", {"sequence": SEQ_HASH}) in gateway.calls
-    state = (await client.call_tool("get_state", {"session_key": client.key})).structured_content["state"]
-    assert state["fov"]["size_mm"] == pytest.approx([2000, 2000, 8.008])
-    # A change of its own: undo brings the old FOV back
-    undone = (await client.call_tool("undo", {"session_key": client.key})).structured_content
-    assert undone["state"]["fov"] == Fov().model_dump(mode="json")
-
-
-async def test_a_seq_file_is_analysed_as_it_is(client, gateway):
-    seq = {"sha256": SEQ_HASH, "type": "seq", "name": "epi.seq"}
-    got = (await client.call_tool("compute_fov", {"sequence": seq})).structured_content
-    assert ComputedFov.model_validate(got).rev is None
-    assert got["fov"]["size_mm"] == pytest.approx([2000, 2000, 8.008])
-    assert not any(t == "seq_build" for t, _ in gateway.calls)
-    assert ("rapisim_analyze_rf_foe", {"sequence": SEQ_HASH}) in gateway.calls
-
-
-async def test_without_a_sequence_it_fails(client):
-    with pytest.raises(ToolError, match="No sequence"):
-        await client.call_tool("compute_fov", {"session_key": client.key})
