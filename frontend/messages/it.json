@@ -436,5 +436,7 @@
   "sim_grid_full": "Voxel del fantoccio",
   "sim_grid_user": "Matrice propria",
   "sim_grid_sequence": "Risoluzione della sequenza",
-  "sim_reco_ignores": "Per ora la ricostruzione ignora il Field of Crop e la griglia."
+  "sim_reco_ignores": "Per ora la ricostruzione ignora il Field of Crop e la griglia.",
+  "fov_reco_matrix": "Matrice di reco",
+  "fov_reco_matrix_info": "Solo la ricostruzione usa questa matrice (la griglia di simulazione è nella configurazione dello scanner). Passerà nelle impostazioni di ricostruzione."
 }

@@ -436,5 +436,7 @@
   "sim_grid_full": "Phantom voxels",
   "sim_grid_user": "Own matrix",
   "sim_grid_sequence": "Sequence resolution",
-  "sim_reco_ignores": "The reconstruction ignores the Field of Crop and the grid for now."
+  "sim_reco_ignores": "The reconstruction ignores the Field of Crop and the grid for now.",
+  "fov_reco_matrix": "Reco matrix",
+  "fov_reco_matrix_info": "Only the reconstruction uses this matrix (the simulation grid is in the scanner configuration). It will move to the reconstruction settings."
 }

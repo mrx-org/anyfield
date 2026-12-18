@@ -436,5 +436,7 @@
   "sim_grid_full": "Phantom-Voxel",
   "sim_grid_user": "Eigene Matrix",
   "sim_grid_sequence": "Auflösung der Sequenz",
-  "sim_reco_ignores": "Die Rekonstruktion ignoriert Field of Crop und Raster vorerst."
+  "sim_reco_ignores": "Die Rekonstruktion ignoriert Field of Crop und Raster vorerst.",
+  "fov_reco_matrix": "Reco-Matrix",
+  "fov_reco_matrix_info": "Nur die Rekonstruktion nutzt diese Matrix (das Simulationsraster steht in der Scanner-Konfiguration). Sie zieht in die Reco-Einstellungen um."
 }

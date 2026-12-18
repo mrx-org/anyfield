@@ -436,5 +436,7 @@
   "sim_grid_full": "Vóxeles del fantoma",
   "sim_grid_user": "Matriz propia",
   "sim_grid_sequence": "Resolución de la secuencia",
-  "sim_reco_ignores": "Por ahora, la reconstrucción ignora el Field of Crop y la malla."
+  "sim_reco_ignores": "Por ahora, la reconstrucción ignora el Field of Crop y la malla.",
+  "fov_reco_matrix": "Matriz de reco",
+  "fov_reco_matrix_info": "Solo la reconstrucción usa esta matriz (la malla de simulación está en la configuración del escáner). Se moverá a los ajustes de reconstrucción."
 }

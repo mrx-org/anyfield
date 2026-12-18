@@ -4,14 +4,17 @@
   // shift, rotation and one scale; absolute is a box of its own (a scale that differs
   // per axis goes to the sequence as its geometric mean: a toast says so, once when it
   // starts to differ). Switching keeps the box where it can. Under it, the matrix of the
-  // reconstruction (for now; it will come from the sequence). Emits changes; the
+  // reconstruction only (the simulation's grid is in the scanner configuration); it
+  // moves to the reconstruction settings (an info icon says so). Emits changes; the
   // Selection applies them.
   import { m } from "../../../paraglide/messages.js";
+  import Info from "@lucide/svelte/icons/info";
   import { SegmentedControl, Slider } from "@skeletonlabs/skeleton-svelte";
   import { formatNumber } from "../../i18n.svelte";
   import { boxOf, MAX_SCALE, MIN_SCALE, scaleOf, withMode } from "../../geometry/fov";
   import { toaster } from "../../toast";
   import type { Fov, FovChoice, Vec3 } from "../../types";
+  import Tip from "../Tip.svelte";
 
   let {
     fov,
@@ -146,7 +149,13 @@
     <p class="text-xs text-warning-600-400">{m.fov_non_uniform_hint()}</p>
   {/if}
   <fieldset class="fieldset flex flex-col gap-2">
-    <legend class={legend}>{m.fov_matrix()}</legend>
+    <legend class="{legend} flex items-center gap-1">
+      {m.fov_reco_matrix()}
+      <Tip>
+        <Info class="size-3.5" aria-label={m.fov_reco_matrix_info()} />
+        {#snippet content()}<p class="max-w-64 text-xs normal-case tracking-normal">{m.fov_reco_matrix_info()}</p>{/snippet}
+      </Tip>
+    </legend>
     <div class="grid grid-cols-3 gap-2">
       {#each axes as axis, i (axis)}
         <label class="flex items-center gap-1">
@@ -159,7 +168,7 @@
             value={matrix[i]}
             onchange={(e) => setMatrix(i, e.currentTarget.value)}
             class="input px-1.5 py-0.5 text-right"
-            aria-label="{m.fov_matrix()} {axis}"
+            aria-label="{m.fov_reco_matrix()} {axis}"
           />
         </label>
       {/each}

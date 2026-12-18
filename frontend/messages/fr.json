@@ -436,5 +436,7 @@
   "sim_grid_full": "Voxels du fantôme",
   "sim_grid_user": "Matrice à part",
   "sim_grid_sequence": "Résolution de la séquence",
-  "sim_reco_ignores": "Pour l'instant, la reconstruction ignore le Field of Crop et la grille."
+  "sim_reco_ignores": "Pour l'instant, la reconstruction ignore le Field of Crop et la grille.",
+  "fov_reco_matrix": "Matrice de reco",
+  "fov_reco_matrix_info": "Seule la reconstruction utilise cette matrice (la grille de simulation est dans la configuration du scanner). Elle passera dans les réglages de reconstruction."
 }
