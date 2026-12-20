@@ -20,7 +20,7 @@
   import RefreshButton from "../RefreshButton.svelte";
   import ToolFrame from "../ToolFrame.svelte";
   import TissueMenu from "./TissueMenu.svelte";
-  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { icons } from "../../icons";
 
   let { sel }: { sel: Selection } = $props();
 
@@ -235,7 +235,7 @@
         <TreeView.BranchControl class="py-1">
           {#if node.kind === "collection" && !node.children && opened[node.collection]?.refreshing}
             <!-- Same size as the chevron (size-4), so the row keeps its height while loading -->
-            <LoaderCircle class="size-4 shrink-0 animate-spin" aria-hidden="true" />
+            <icons.loading class="size-4 shrink-0 animate-spin" aria-hidden="true" />
           {:else}
             <TreeView.BranchIndicator />
           {/if}

@@ -17,11 +17,7 @@
   // `grid: "fov"`: the phantom on the planned scan grid (state fields `fov` and `matrix`),
   // resliced by the gateway.
   import { m } from "../../../paraglide/messages.js";
-  import ChevronDown from "@lucide/svelte/icons/chevron-down";
-  import CircleLetterM from "@lucide/svelte/icons/circle-letter-m";
-  import CircleLetterP from "@lucide/svelte/icons/circle-letter-p";
-  import Download from "@lucide/svelte/icons/download";
-  import Radius from "@lucide/svelte/icons/radius";
+  import { icons } from "../../icons";
   import { Menu, Portal } from "@skeletonlabs/skeleton-svelte";
   import { onDestroy } from "svelte";
   import { downloadFile } from "../../download";
@@ -208,7 +204,7 @@
 {#snippet entry(n: RecentNifti | null)}
   {#if n?.url}
     {@const l = niftiLabel({ url: n.url, title: n.title })}
-    {#if n.phase_url}<Radius class="size-3.5 shrink-0 text-muted" aria-label={m.viewer_complex()} />{/if}
+    {#if n.phase_url}<icons.image_complex class="size-3.5 shrink-0 text-muted" aria-label={m.viewer_complex()} />{/if}
     <span class="min-w-0 flex-1 truncate">{l.quoted ? m.viewer_nifti_title({ title: l.text }) : l.text}</span>
   {:else}
     <span class="min-w-0 flex-1 truncate">{phantomLabel}</span>
@@ -223,7 +219,7 @@
       title={shownUrl ?? phantomTitle}
     >
       {@render entry(shownEntry)}
-      <ChevronDown class="size-4 shrink-0 text-muted" aria-hidden="true" />
+      <icons.dropdown class="size-4 shrink-0 text-muted" aria-hidden="true" />
     </Menu.Trigger>
     <Portal>
       <Menu.Positioner>
@@ -256,7 +252,7 @@
       title={label}
       onclick={() => (phase = !showsPhase)}
     >
-      {#if showsPhase}<CircleLetterP class="size-4" aria-hidden="true" />{:else}<CircleLetterM class="size-4" aria-hidden="true" />{/if}
+      {#if showsPhase}<icons.image_phase class="size-4" aria-hidden="true" />{:else}<icons.image_magnitude class="size-4" aria-hidden="true" />{/if}
     </button>
   {/if}
   <button
@@ -266,7 +262,7 @@
     title={m.viewer_download()}
     onclick={download}
   >
-    <Download class="size-4" aria-hidden="true" />
+    <icons.download class="size-4" aria-hidden="true" />
   </button>
 {/snippet}
 

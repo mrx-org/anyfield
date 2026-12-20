@@ -9,10 +9,7 @@
   // name (not empty, not taken) and chooses it. Planned modes (mrzero, seq_check) are
   // greyed out.
   import { m } from "../../../paraglide/messages.js";
-  import Plus from "@lucide/svelte/icons/plus";
-  import Save from "@lucide/svelte/icons/save";
-  import Trash from "@lucide/svelte/icons/trash";
-  import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
+  import { icons } from "../../icons";
   import { askConfirm } from "../../dialog.svelte";
   import {
     addBlocker,
@@ -105,7 +102,7 @@
           />
           {#if overwrites}
             <span class="shrink-0 text-warning-500" title={m.scanner_config_overwrites({ name })}>
-              <TriangleAlert class="size-4" aria-label={m.scanner_config_overwrites({ name })} />
+              <icons.status_warning class="size-4" aria-label={m.scanner_config_overwrites({ name })} />
             </span>
           {/if}
         </div>
@@ -162,7 +159,7 @@
           title={name.trim() ? m.scanner_config_save_title({ name }) : m.scanner_config_name_empty()}
           onclick={() => sel.patch(savePatch(scanner))}
         >
-          <Save class="size-4" aria-hidden="true" />
+          <icons.save class="size-4" aria-hidden="true" />
           {m.scanner_config_save()}
         </button>
       </div>
@@ -191,7 +188,7 @@
             title={m.scanner_config_delete({ name: entry })}
             onclick={() => remove(entry)}
           >
-            <Trash class="size-4" aria-hidden="true" />
+            <icons.delete class="size-4" aria-hidden="true" />
           </button>
         </div>
       {:else}
@@ -218,7 +215,7 @@
           title={addTitle}
           onclick={add}
         >
-          <Plus class="size-4" aria-hidden="true" />
+          <icons.add class="size-4" aria-hidden="true" />
           {m.scanner_config_add_button()}
         </button>
       </div>

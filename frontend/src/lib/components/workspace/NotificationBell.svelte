@@ -1,18 +1,14 @@
 <script lang="ts">
   // The workspace's bell: every notice of the page so far (lib/notifications), newest
   // first, in a dropdown. A badge counts those that came since it was last opened.
-  import Bell from "@lucide/svelte/icons/bell";
-  import CircleAlert from "@lucide/svelte/icons/circle-alert";
-  import CircleCheck from "@lucide/svelte/icons/circle-check";
-  import Info from "@lucide/svelte/icons/info";
-  import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
+  import { icons } from "../../icons";
   import { Popover, Portal } from "@skeletonlabs/skeleton-svelte";
   import { m } from "../../../paraglide/messages.js";
   import { formatNumber, formatTime } from "../../i18n.svelte";
   import { notifications, type NoticeKind } from "../../notifications.svelte";
 
   let open = $state(false);
-  const ICON = { success: CircleCheck, error: CircleAlert, warning: TriangleAlert, info: Info, loading: Info };
+  const ICON = { success: icons.status_success, error: icons.status_error, warning: icons.status_warning, info: icons.status_info, loading: icons.status_info };
   const COLOR: Record<NoticeKind, string> = {
     success: "text-success-500",
     error: "text-error-500",
@@ -33,7 +29,7 @@
     aria-label={notifications.unread ? m.workspace_notifications_unread({ count: formatNumber(notifications.unread) }) : m.workspace_notifications()}
     title={m.workspace_notifications()}
   >
-    <Bell class="size-4" aria-hidden="true" />
+    <icons.notifications class="size-4" aria-hidden="true" />
     {#if notifications.unread}
       <span
         class="badge-icon preset-filled-error-500 absolute -top-1 -right-1 size-4 text-[10px] leading-none"

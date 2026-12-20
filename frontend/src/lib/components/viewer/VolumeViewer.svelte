@@ -25,8 +25,7 @@
   // moves it, two fingers turn it (after a few degrees) and, spread along a box axis,
   // resize that axis (the axes turn with the box while turning).
   import { m } from "../../../paraglide/messages.js";
-  import Info from "@lucide/svelte/icons/info";
-  import Move from "@lucide/svelte/icons/move";
+  import { icons } from "../../icons";
   import { MULTIPLANAR_TYPE, NVImage, NVMesh, Niivue, SHOW_RENDER, SLICE_TYPE } from "@niivue/niivue";
   import { Popover, Portal } from "@skeletonlabs/skeleton-svelte";
   import { onMount, type Snippet } from "svelte";
@@ -585,14 +584,14 @@
         title={m.viewer_touch_edit()}
         onclick={() => (touchEdit = !touchEdit)}
       >
-        <Move class="size-4" aria-hidden="true" />
+        <icons.touch_edit class="size-4" aria-hidden="true" />
       </button>
     {/if}
     {#if onfov}
       <!-- How to edit the box: behind a button, the view stays free of text -->
       <Popover>
         <Popover.Trigger class="btn-icon btn-icon-sm hover:preset-tonal shrink-0" aria-label={m.viewer_help()}>
-          <Info class="size-4" aria-hidden="true" />
+          <icons.help class="size-4" aria-hidden="true" />
         </Popover.Trigger>
         <Portal>
           <Popover.Positioner>

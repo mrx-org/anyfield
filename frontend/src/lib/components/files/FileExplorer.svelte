@@ -36,25 +36,7 @@
   // again. An action shows at once (applyEdit on the list shown), runs, then the list loads again in the
   // background (the update button turns until it is in).
   import { m } from "../../../paraglide/messages.js";
-  import ArrowDown from "@lucide/svelte/icons/arrow-down";
-  import ArrowUp from "@lucide/svelte/icons/arrow-up";
-  import Check from "@lucide/svelte/icons/check";
-  import ChevronRight from "@lucide/svelte/icons/chevron-right";
-  import Copy from "@lucide/svelte/icons/copy";
-  import Hash from "@lucide/svelte/icons/hash";
-  import Download from "@lucide/svelte/icons/download";
-  import Folder from "@lucide/svelte/icons/folder";
-  import FolderInput from "@lucide/svelte/icons/folder-input";
-  import FileStack from "@lucide/svelte/icons/files";
-  import FolderOpen from "@lucide/svelte/icons/folder-open";
-  import FolderPlus from "@lucide/svelte/icons/folder-plus";
-  import Pencil from "@lucide/svelte/icons/pencil";
-  import Pin from "@lucide/svelte/icons/pin";
-  import RotateCwFadingClock from "@lucide/svelte/icons/rotate-cw-fading-clock";
-  import Search from "@lucide/svelte/icons/search";
-  import Trash from "@lucide/svelte/icons/trash";
-  import Upload from "@lucide/svelte/icons/upload";
-  import X from "@lucide/svelte/icons/x";
+  import { icons, type Icon } from "../../icons";
   import { Menu, Portal, SegmentedControl } from "@skeletonlabs/skeleton-svelte";
   import { chatFiles } from "../../chat-files.svelte";
   import { askText } from "../../dialog.svelte";
@@ -157,11 +139,11 @@
       : [],
   );
   const root = $derived(folderRoot(folder) as Section);
-  const SEGMENTS: { value: Section | "search"; icon: typeof Search; label: () => string }[] = [
-    { value: "tmp", icon: RotateCwFadingClock, label: () => "tmp" },
-    { value: "projects", icon: FileStack, label: () => "projects" },
-    { value: "my_files", icon: FolderOpen, label: () => "my_files" },
-    { value: "search", icon: Search, label: m.files_search },
+  const SEGMENTS: { value: Section | "search"; icon: Icon; label: () => string }[] = [
+    { value: "tmp", icon: icons.files_tmp, label: () => "tmp" },
+    { value: "projects", icon: icons.files_projects, label: () => "projects" },
+    { value: "my_files", icon: icons.files_my_files, label: () => "my_files" },
+    { value: "search", icon: icons.search, label: m.files_search },
   ];
   const segment = $derived(searchOpen ? "search" : root);
   /** A search hit's section, as the segmented control shows it. */
@@ -407,7 +389,7 @@
 
   // --- The context menu of a row --------------------------------------------------
 
-  type Entry = { value: string; label: string; icon: typeof Trash; run: () => void; danger?: boolean };
+  type Entry = { value: string; label: string; icon: Icon; run: () => void; danger?: boolean };
   /** The row right-clicked: its actions. */
   let entries = $state<Entry[]>([]);
 
@@ -416,16 +398,16 @@
     const can = (ok: boolean, e: Entry) => (ok ? [e] : []);
     const mine = managing && !!f.path;
     return [
-      { value: "hash", label: m.files_copy_hash(), icon: Hash, run: () => void copyHash(f.sha256) },
-      ...can(mine && where === "my_files", { value: "rename", label: m.files_rename(), icon: Pencil, run: () => void rename(f.path!, f.name) }),
-      ...can(mine && where === "tmp", { value: "keep", label: m.files_keep(), icon: Pin, run: () => void keep(f) }),
-      ...can(mine && where === "projects", { value: "copy", label: m.files_copy_to_my_files(), icon: Copy, run: () => void copy(f) }),
-      ...can(mine && where === "my_files", { value: "move", label: m.files_move(), icon: FolderInput, run: () => void move(f) }),
-      ...can(showDownload, { value: "download", label: m.files_download(), icon: Download, run: () => void download(f) }),
+      { value: "hash", label: m.files_copy_hash(), icon: icons.copy_hash, run: () => void copyHash(f.sha256) },
+      ...can(mine && where === "my_files", { value: "rename", label: m.files_rename(), icon: icons.rename, run: () => void rename(f.path!, f.name) }),
+      ...can(mine && where === "tmp", { value: "keep", label: m.files_keep(), icon: icons.keep_file, run: () => void keep(f) }),
+      ...can(mine && where === "projects", { value: "copy", label: m.files_copy_to_my_files(), icon: icons.copy_to_my_files, run: () => void copy(f) }),
+      ...can(mine && where === "my_files", { value: "move", label: m.files_move(), icon: icons.move, run: () => void move(f) }),
+      ...can(showDownload, { value: "download", label: m.files_download(), icon: icons.download, run: () => void download(f) }),
       ...can(mine && (where === "tmp" || where === "my_files"), {
         value: "delete",
         label: m.files_delete(),
-        icon: Trash,
+        icon: icons.delete,
         run: () => void remove(f.path!),
         danger: true,
       }),
@@ -435,8 +417,8 @@
   function folderEntries(d: UserFolder): Entry[] {
     if (!managing || folderRoot(d.path) !== "my_files" || d.path === "my_files") return [];
     return [
-      { value: "rename", label: m.files_rename(), icon: Pencil, run: () => void rename(d.path, d.name) },
-      { value: "delete", label: m.files_delete(), icon: Trash, run: () => void remove(d.path), danger: true },
+      { value: "rename", label: m.files_rename(), icon: icons.rename, run: () => void rename(d.path, d.name) },
+      { value: "delete", label: m.files_delete(), icon: icons.delete, run: () => void remove(d.path), danger: true },
     ];
   }
 
@@ -468,7 +450,7 @@
     <div
       class="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center gap-2 rounded border-2 border-dashed border-accent bg-bg/85 p-4 text-center"
     >
-      <Upload class="size-6" aria-hidden="true" />
+      <icons.upload class="size-6" aria-hidden="true" />
       <span>{m.files_drop_here({ folder: uploadTo })}</span>
     </div>
   {/if}
@@ -482,7 +464,7 @@
         title={m.files_upload()}
         onclick={() => picker?.click()}
       >
-        <Upload class="size-4" aria-hidden="true" />
+        <icons.upload class="size-4" aria-hidden="true" />
       </button>
       <input
         bind:this={picker}
@@ -539,7 +521,7 @@
     {:else}
       <nav class="flex min-w-0 flex-wrap items-center justify-center gap-0.5 text-xs" aria-label={m.files_folders()}>
         {#each crumbs as c, i (c.path)}
-          {#if i > 0}<ChevronRight class="size-3 text-muted" aria-hidden="true" />{/if}
+          {#if i > 0}<icons.path_separator class="size-3 text-muted" aria-hidden="true" />{/if}
           <button
             type="button"
             class="btn btn-sm max-w-40 px-1 hover:preset-tonal {c.path === folder ? 'font-semibold' : ''}"
@@ -548,7 +530,7 @@
           >
         {/each}
         {#if newFolder !== null}
-          <ChevronRight class="size-3 text-muted" aria-hidden="true" />
+          <icons.path_separator class="size-3 text-muted" aria-hidden="true" />
           <input
             {@attach (el) => el.focus()}
             class="input h-7 w-36 px-1 py-0 text-xs"
@@ -567,7 +549,7 @@
             }}
           />
           <button type="button" class="btn-icon btn-icon-sm hover:preset-tonal" aria-label={m.common_ok()} title={m.common_ok()} onclick={makeFolder}>
-            <Check class="size-4" aria-hidden="true" />
+            <icons.confirm class="size-4" aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -576,7 +558,7 @@
             title={m.common_cancel()}
             onclick={() => (newFolder = null)}
           >
-            <X class="size-4" aria-hidden="true" />
+            <icons.cancel class="size-4" aria-hidden="true" />
           </button>
         {:else if managing && root === "my_files"}
           <button
@@ -586,7 +568,7 @@
             title={m.files_new_folder()}
             onclick={() => (newFolder = "")}
           >
-            <FolderPlus class="size-4" aria-hidden="true" />
+            <icons.folder_new class="size-4" aria-hidden="true" />
           </button>
         {/if}
       </nav>
@@ -616,7 +598,7 @@
                 <button type="button" class="inline-flex items-center gap-0.5 hover:text-text" onclick={() => sortBy(c.key)}>
                   {c.label()}
                   {#if sortKey === c.key}
-                    {#if ascending}<ArrowUp class="size-3" aria-label={m.files_ascending()} />{:else}<ArrowDown class="size-3" aria-label={m.files_descending()} />{/if}
+                    {#if ascending}<icons.sort_ascending class="size-3" aria-label={m.files_ascending()} />{:else}<icons.sort_descending class="size-3" aria-label={m.files_descending()} />{/if}
                   {/if}
                 </button>
               </th>
@@ -700,7 +682,7 @@
     <td class="max-w-64 px-2 py-1" colspan={columns.length}>
       <button type="button" class="flex max-w-full cursor-pointer items-center gap-2 text-left">
         {#if searchOpen}{@render where(d.path)}{/if}
-        <Folder class="size-4 shrink-0" aria-hidden="true" /><span class="truncate">{rootLabel(d.path) ?? d.name}</span>
+        <icons.folder class="size-4 shrink-0" aria-hidden="true" /><span class="truncate">{rootLabel(d.path) ?? d.name}</span>
       </button>
     </td>
   </tr>

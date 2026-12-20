@@ -18,14 +18,7 @@
   // warnings are toasts, not in the boxes: a measurement's once, when it ends here
   // (afterwards in its badge's tooltip).
   import { m } from "../../../paraglide/messages.js";
-  import Download from "@lucide/svelte/icons/download";
-  import Eye from "@lucide/svelte/icons/eye";
-  import Image from "@lucide/svelte/icons/image";
-  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
-  import Play from "@lucide/svelte/icons/play";
-  import Redo2 from "@lucide/svelte/icons/redo-2";
-  import Settings from "@lucide/svelte/icons/settings";
-  import Square from "@lucide/svelte/icons/square";
+  import { icons } from "../../icons";
   import { Menu, Portal } from "@skeletonlabs/skeleton-svelte";
   import { onMount, untrack } from "svelte";
   import { formatDateTime } from "../../i18n.svelte";
@@ -278,7 +271,7 @@
         title={blocker === "no_token" ? m.scanner_no_token() : runnable ? m.scanner_run_title() : m.scanner_not_runnable()}
         onclick={run}
       >
-        {#if starting}<LoaderCircle class="size-4 animate-spin" aria-hidden="true" />{:else}<Play class="size-4" aria-hidden="true" />{/if}
+        {#if starting}<icons.loading class="size-4 animate-spin" aria-hidden="true" />{:else}<icons.measure_start class="size-4" aria-hidden="true" />{/if}
         {m.scanner_run()}
       </button>
       <ModeIcon mode={scanner.config.mode} class="size-4 shrink-0 text-muted" />
@@ -302,7 +295,7 @@
           title={m.scanner_configure()}
           onclick={configure}
         >
-          <Settings class="size-4" aria-hidden="true" />
+          <icons.scanner_configure class="size-4" aria-hidden="true" />
         </button>
       {/if}
     </div>
@@ -339,7 +332,7 @@
               title={badgeTitle(x, job)}
             >
               {#if status === "running"}<StageProgress stage={job?.status ?? "starting"} />
-              {:else if status === "cancelling"}<LoaderCircle class="size-3 animate-spin" aria-hidden="true" />{/if}
+              {:else if status === "cancelling"}<icons.loading class="size-3 animate-spin" aria-hidden="true" />{/if}
               {statusLabel(status)}
             </span>
           </div>
@@ -351,7 +344,7 @@
                 disabled={busy === x.id}
                 onclick={() => cancel(x)}
               >
-                <Square class="size-4" aria-hidden="true" />
+                <icons.stop class="size-4" aria-hidden="true" />
                 {m.scanner_cancel()}
               </button>
             {/if}
@@ -362,12 +355,12 @@
               title={canApply(x) ? m.scanner_apply_protocol_title() : m.scanner_no_protocol()}
               onclick={() => apply(x)}
             >
-              <Redo2 class="size-4" aria-hidden="true" />
+              <icons.measure_repeat class="size-4" aria-hidden="true" />
               {m.scanner_apply_protocol()}
             </button>
             <span title={m.scanner_coming_later()}>
               <button type="button" class="btn-icon btn-icon-sm" disabled aria-label={m.scanner_seq_view()}>
-                <Eye class="size-4" aria-hidden="true" />
+                <icons.sequence_view class="size-4" aria-hidden="true" />
               </button>
             </span>
             {#if sel.client.openTool && x.files.reco_magnitude}
@@ -379,7 +372,7 @@
                 title={m.scanner_show_reco()}
                 onclick={() => showReco(reco, x.files.reco_phase)}
               >
-                <Image class="size-4" aria-hidden="true" />
+                <icons.image_show class="size-4" aria-hidden="true" />
               </button>
             {/if}
             <span class="flex-1"></span>
@@ -390,10 +383,10 @@
                   {m.scanner_download()}
                   {#if protocolPending}
                     <span role="status" aria-label={m.scanner_protocol_pending()} title={m.scanner_protocol_pending()}>
-                      <LoaderCircle class="size-4 animate-spin" aria-hidden="true" />
+                      <icons.loading class="size-4 animate-spin" aria-hidden="true" />
                     </span>
                   {:else}
-                    <Download class="size-4" aria-hidden="true" />
+                    <icons.download class="size-4" aria-hidden="true" />
                   {/if}
                 </Menu.Trigger>
                 <Portal>
@@ -401,7 +394,7 @@
                     <Menu.Content>
                       {#if protocolPending}
                         <Menu.Item value="protocol-pending" disabled>
-                          <LoaderCircle class="size-3.5 animate-spin" aria-hidden="true" />
+                          <icons.loading class="size-3.5 animate-spin" aria-hidden="true" />
                           <Menu.ItemText class="text-xs">{m.scanner_protocol_pending()}</Menu.ItemText>
                         </Menu.Item>
                       {/if}

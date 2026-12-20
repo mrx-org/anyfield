@@ -3,7 +3,7 @@
   // Lucide icon and name in the UI's language, as on the "add tool" buttons, and a
   // close button; a middle click closes it too, as in browsers. Which tab is active, the underline and when the close button shows
   // are styled in Workspace.svelte on dockview's tab classes.
-  import X from "@lucide/svelte/icons/x";
+  import { icons } from "../../icons";
   import { m } from "../../../paraglide/messages.js";
   import { i18n } from "../../i18n.svelte";
   import { TOOLS } from "../../tools";
@@ -40,6 +40,6 @@
       onclose();
     }}
   >
-    <X class="size-3" aria-hidden="true" />
+    <icons.close class="size-3" aria-hidden="true" />
   </button>
 </div>

@@ -4,9 +4,7 @@
   // with Auto on top and the models grouped by the first word of their name. A setting
   // always lands on a variant the model offers (lib/chat-models: choose).
   import { Menu, Portal, Switch } from "@skeletonlabs/skeleton-svelte";
-  import Check from "@lucide/svelte/icons/check";
-  import ChevronDown from "@lucide/svelte/icons/chevron-down";
-  import ChevronRight from "@lucide/svelte/icons/chevron-right";
+  import { icons } from "../../icons";
   import { m } from "../../../paraglide/messages.js";
   import {
     AUTO,
@@ -68,7 +66,7 @@
   {@const l = label(model, defaultVariant(model))}
   <Menu.Item value={model.id} class={row}>
     <Menu.ItemText class="min-w-0 flex-1 truncate">{l.name} <span class="text-muted">{l.extra}</span></Menu.ItemText>
-    {#if model.id === choice?.model.id}<Check class="size-4 shrink-0" aria-hidden="true" />{/if}
+    {#if model.id === choice?.model.id}<icons.selected class="size-4 shrink-0" aria-hidden="true" />{/if}
   </Menu.Item>
 {/snippet}
 
@@ -76,7 +74,7 @@
   <span class="truncate">
     {#if shown}{shown.name} <span class="text-muted">{shown.extra}</span>{:else}{m.chat_model_default()}{/if}
   </span>
-  <ChevronDown class="size-3 shrink-0 opacity-60" aria-hidden="true" />
+  <icons.dropdown class="size-3 shrink-0 opacity-60" aria-hidden="true" />
 {/snippet}
 
 {#if onlocked}
@@ -107,7 +105,7 @@
                 <Menu.TriggerItem value={`param:${p.id}`} class={row}>
                   <Menu.ItemText class="flex-1">{clean(p.displayName) || p.id}</Menu.ItemText>
                   <span class="text-muted">{valueName(p, value)}</span>
-                  <ChevronRight class="size-4 opacity-60" aria-hidden="true" />
+                  <icons.submenu class="size-4 opacity-60" aria-hidden="true" />
                 </Menu.TriggerItem>
                 <Portal>
                   <Menu.Positioner>
@@ -115,7 +113,7 @@
                       {#each p.values as v (v.value)}
                         <Menu.Item value={v.value} class={row}>
                           <Menu.ItemText class="flex-1">{valueName(p, v.value)}</Menu.ItemText>
-                          {#if v.value === value}<Check class="size-4 shrink-0" aria-hidden="true" />{/if}
+                          {#if v.value === value}<icons.selected class="size-4 shrink-0" aria-hidden="true" />{/if}
                         </Menu.Item>
                       {/each}
                     </Menu.Content>
@@ -130,7 +128,7 @@
           <Menu.TriggerItem value="models" class={row}>
             <Menu.ItemText class="flex-1">{m.chat_model()}</Menu.ItemText>
             {#if choice}<span class="truncate text-muted">{modelName(choice.model)}</span>{/if}
-            <ChevronRight class="size-4 opacity-60" aria-hidden="true" />
+            <icons.submenu class="size-4 opacity-60" aria-hidden="true" />
           </Menu.TriggerItem>
           <Portal>
             <Menu.Positioner>
@@ -143,8 +141,8 @@
                   <Menu onSelect={(d) => pick(d.value)}>
                     <Menu.TriggerItem value={`group:${g.name}`} class={row}>
                       <Menu.ItemText class="flex-1">{g.name}</Menu.ItemText>
-                      {#if g.models.some((x) => x.id === choice?.model.id)}<Check class="size-4 shrink-0" aria-hidden="true" />{/if}
-                      <ChevronRight class="size-4 opacity-60" aria-hidden="true" />
+                      {#if g.models.some((x) => x.id === choice?.model.id)}<icons.selected class="size-4 shrink-0" aria-hidden="true" />{/if}
+                      <icons.submenu class="size-4 opacity-60" aria-hidden="true" />
                     </Menu.TriggerItem>
                     <Portal>
                       <Menu.Positioner>

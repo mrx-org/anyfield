@@ -4,7 +4,7 @@
   // background) it is greyed and turns, and can still be clicked. Bound to one or
   // more resources (e.g. the sources and the files of the open source). `icon`
   // draws only the symbol; the label stays the accessible name.
-  import RefreshCw from "@lucide/svelte/icons/refresh-cw";
+  import { icons } from "../icons";
   import { m } from "../../paraglide/messages.js";
   import { formatAge } from "../i18n.svelte";
   import type { Refreshable } from "../state/resource.svelte";
@@ -34,6 +34,6 @@
   aria-busy={refreshing}
   onclick={refresh}
 >
-  <RefreshCw class="size-4 {refreshing ? 'animate-spin' : ''}" aria-hidden="true" />
+  <icons.refresh class="size-4 {refreshing ? 'animate-spin' : ''}" aria-hidden="true" />
   {#if !icon}{refreshing ? m.cache_updating() : m.cache_refresh()}{/if}
 </button>

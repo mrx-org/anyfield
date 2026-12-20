@@ -3,7 +3,7 @@
   // rating, 1 bad to 5 great; clicking the current star clears it). With a session
   // the server adds a snapshot of it; without one the local state goes along as
   // context. Ctrl/Cmd+Enter sends. Nothing can be read back: after sending, only a thank-you.
-  import Send from "@lucide/svelte/icons/send";
+  import { icons } from "../../icons";
   import { RatingGroup } from "@skeletonlabs/skeleton-svelte";
   import { m } from "../../../paraglide/messages.js";
   import type { Selection } from "../../state/selection";
@@ -90,7 +90,7 @@
     </RatingGroup>
     <p class="text-xs text-muted">{m.feedback_privacy()}</p>
     <button type="button" class="btn btn-sm preset-filled-primary-500 self-end" disabled={!text.trim() || sending} onclick={send}>
-      <Send class="size-4" aria-hidden="true" />
+      <icons.send class="size-4" aria-hidden="true" />
       {m.feedback_send()}
     </button>
   {/if}

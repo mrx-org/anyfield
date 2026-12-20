@@ -4,7 +4,7 @@
   // a dialog is open the page is at least as tall as the dialog (and a margin), so that a
   // chat, which sizes the app's iframe to its content, makes room for it; a page that is
   // tall enough stays as it is.
-  import X from "@lucide/svelte/icons/x";
+  import { icons } from "../icons";
   import { Dialog, Portal } from "@skeletonlabs/skeleton-svelte";
   import { m } from "../../paraglide/messages.js";
   import { dialogs, fitPage } from "../dialog.svelte";
@@ -47,7 +47,7 @@
           <header class="flex items-center gap-2">
             <Dialog.Title class="font-semibold">{d.title}</Dialog.Title>
             <Dialog.CloseTrigger class="btn-icon btn-icon-sm hover:preset-tonal ml-auto" aria-label={m.common_close()}>
-              <X class="size-4" aria-hidden="true" />
+              <icons.close class="size-4" aria-hidden="true" />
             </Dialog.CloseTrigger>
           </header>
           {#if d.message}<Dialog.Description class="text-muted">{d.message}</Dialog.Description>{/if}

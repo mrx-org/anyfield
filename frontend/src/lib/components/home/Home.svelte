@@ -3,21 +3,7 @@
   // (list_projects). Projects are branches that stay open; the indicator only shows
   // that. A session opens when its row is chosen (`navigate` on the website, the
   // host's link in an MCP App). Logout is the website's: only passed in there.
-  import Check from "@lucide/svelte/icons/check";
-  import Info from "@lucide/svelte/icons/info";
-  import Languages from "@lucide/svelte/icons/languages";
-  import LogOut from "@lucide/svelte/icons/log-out";
-  import MessageSquare from "@lucide/svelte/icons/message-square";
-  import MessageSquareOff from "@lucide/svelte/icons/message-square-off";
-  import Moon from "@lucide/svelte/icons/moon";
-  import Palette from "@lucide/svelte/icons/palette";
-  import Pencil from "@lucide/svelte/icons/pencil";
-  import Plus from "@lucide/svelte/icons/plus";
-  import RefreshCw from "@lucide/svelte/icons/refresh-cw";
-  import Sun from "@lucide/svelte/icons/sun";
-  import SunMoon from "@lucide/svelte/icons/sun-moon";
-  import Trash2 from "@lucide/svelte/icons/trash-2";
-  import X from "@lucide/svelte/icons/x";
+  import { icons } from "../../icons";
   import { TreeView, createTreeViewCollection } from "@skeletonlabs/skeleton-svelte";
   import { untrack } from "svelte";
   import { formatDateTime, i18n, LOCALE_NAMES, LOCALES, type Locale } from "../../i18n.svelte";
@@ -205,7 +191,7 @@
     {/if}
     <div class="ml-auto flex flex-wrap items-center justify-end gap-2 text-muted">
     <label class="flex items-center gap-1" title={m.common_language()}>
-      <Languages class="size-4" aria-hidden="true" />
+      <icons.language class="size-4" aria-hidden="true" />
       <select
         class="select w-auto py-0.5 text-xs"
         aria-label={m.common_language()}
@@ -216,7 +202,7 @@
       </select>
     </label>
     <label class="flex items-center gap-1" title={m.settings_theme()}>
-      <Palette class="size-4" aria-hidden="true" />
+      <icons.color_scheme class="size-4" aria-hidden="true" />
       <select
         class="select w-auto py-0.5 text-xs"
         aria-label={m.settings_theme()}
@@ -233,7 +219,7 @@
       title={modeTitle}
       onclick={() => changePrefs({ mode: ({ auto: "light", light: "dark", dark: "auto" } as Record<Mode, Mode>)[mode()] })}
     >
-      {#if mode() === "light"}<Sun class="size-4" aria-hidden="true" />{:else if mode() === "dark"}<Moon class="size-4" aria-hidden="true" />{:else}<SunMoon class="size-4" aria-hidden="true" />{/if}
+      {#if mode() === "light"}<icons.theme_light class="size-4" aria-hidden="true" />{:else if mode() === "dark"}<icons.theme_dark class="size-4" aria-hidden="true" />{:else}<icons.theme_auto class="size-4" aria-hidden="true" />{/if}
     </button>
     <button
       type="button"
@@ -243,10 +229,10 @@
       title={chatTitle}
       onclick={() => changePrefs({ chat_theme: !chatTheme() })}
     >
-      {#if chatTheme()}<MessageSquare class="size-4" aria-hidden="true" />{:else}<MessageSquareOff class="size-4" aria-hidden="true" />{/if}
+      {#if chatTheme()}<icons.chat_theme_on class="size-4" aria-hidden="true" />{:else}<icons.chat_theme_off class="size-4" aria-hidden="true" />{/if}
     </button>
     <button type="button" class="btn-icon btn-icon-sm hover:preset-tonal" onclick={() => (showInfo = true)} aria-haspopup="dialog" aria-label={m.info_title()} title={m.info_title()}>
-      <Info class="size-4" aria-hidden="true" />
+      <icons.about class="size-4" aria-hidden="true" />
     </button>
     </div>
   </div>
@@ -283,16 +269,16 @@
 
   <div class="flex flex-wrap gap-2">
     <button type="button" class="btn preset-outlined-surface-300-700" onclick={create}>
-      <Plus class="size-4" aria-hidden="true" />
+      <icons.project_new class="size-4" aria-hidden="true" />
       {m.app_new_project()}
     </button>
     <button type="button" class="btn preset-outlined-surface-300-700" onclick={() => projectsRes.refresh(true)} aria-busy={projectsRes.refreshing}>
-      <RefreshCw class="size-4 {projectsRes.refreshing ? 'animate-spin' : ''}" aria-hidden="true" />
+      <icons.refresh class="size-4 {projectsRes.refreshing ? 'animate-spin' : ''}" aria-hidden="true" />
       {m.cache_refresh()}
     </button>
     {#if onlogout}
       <button type="button" class="btn preset-outlined-surface-300-700" onclick={onlogout}>
-        <LogOut class="size-4" aria-hidden="true" />
+        <icons.logout class="size-4" aria-hidden="true" />
         {m.app_logout()}
       </button>
     {/if}
@@ -318,11 +304,11 @@
               onkeydown={(e) => onDraftKey(e, project)}
             />
             <button type="button" class="btn btn-sm preset-filled-primary-500 shrink-0" onclick={(e) => { quiet(e); void save(project); }}>
-              <Check class="size-3.5" aria-hidden="true" />
+              <icons.confirm class="size-3.5" aria-hidden="true" />
               {m.common_save()}
             </button>
             <button type="button" class="btn btn-sm preset-outlined-surface-300-700 shrink-0" onclick={(e) => { quiet(e); editing = null; }}>
-              <X class="size-3.5" aria-hidden="true" />
+              <icons.cancel class="size-3.5" aria-hidden="true" />
               {m.common_cancel()}
             </button>
           {:else if deleting === project.id}
@@ -334,7 +320,7 @@
               class="btn btn-sm preset-filled-error-500 shrink-0"
               onclick={(e) => { quiet(e); void remove(project); }}
             >
-              <Trash2 class="size-3.5" aria-hidden="true" />
+              <icons.delete class="size-3.5" aria-hidden="true" />
               {m.app_delete()}
             </button>
             <button
@@ -342,7 +328,7 @@
               class="btn btn-sm preset-outlined-surface-300-700 shrink-0"
               onclick={(e) => { quiet(e); deleting = null; }}
             >
-              <X class="size-3.5" aria-hidden="true" />
+              <icons.cancel class="size-3.5" aria-hidden="true" />
               {m.common_cancel()}
             </button>
           {:else}
@@ -357,7 +343,7 @@
               onpointerdown={quiet}
               onclick={(e) => startRename(project, e)}
             >
-              <Pencil class="size-4" aria-hidden="true" />
+              <icons.rename class="size-4" aria-hidden="true" />
             </button>
             <button
               type="button"
@@ -367,7 +353,7 @@
               onpointerdown={quiet}
               onclick={(e) => startDelete(project, e)}
             >
-              <Trash2 class="size-4" aria-hidden="true" />
+              <icons.delete class="size-4" aria-hidden="true" />
             </button>
           {/if}
         </TreeView.BranchControl>

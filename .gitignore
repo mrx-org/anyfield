@@ -4,3 +4,4 @@ __pycache__/
 .ruff_cache/
 node_modules/
 frontend/dist/
+frontend/src/lib/icons.ts

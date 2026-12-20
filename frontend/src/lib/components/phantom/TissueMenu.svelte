@@ -4,8 +4,7 @@
   // items that stays open. Skeleton's standard anatomy; the Portal puts it on <body>,
   // out of a column that would clip it.
   import { m } from "../../../paraglide/messages.js";
-  import ChevronDown from "@lucide/svelte/icons/chevron-down";
-  import Check from "@lucide/svelte/icons/check";
+  import { icons } from "../../icons";
   import { Menu, Portal } from "@skeletonlabs/skeleton-svelte";
   import { phantomKey } from "../../phantom";
   import type { Selection } from "../../state/selection";
@@ -61,14 +60,14 @@
     title={chosen?.join(", ") ?? m.tissue_all_tissues()}
   >
     <span class="min-w-0 flex-1 truncate">{tissueList ? label : m.tissue_loading()}</span>
-    <ChevronDown class="size-4 shrink-0 text-muted" aria-hidden="true" />
+    <icons.dropdown class="size-4 shrink-0 text-muted" aria-hidden="true" />
   </Menu.Trigger>
   <Portal>
     <Menu.Positioner>
       <Menu.Content>
         <Menu.OptionItem type="checkbox" value="*" checked={chosen === null} onCheckedChange={() => sel.patch({ tissues: null })}>
           <Menu.ItemText>{m.tissue_all()}</Menu.ItemText>
-          <Menu.ItemIndicator><Check class="size-4" /></Menu.ItemIndicator>
+          <Menu.ItemIndicator><icons.selected class="size-4" /></Menu.ItemIndicator>
         </Menu.OptionItem>
         <Menu.Separator />
         {#each tissueList ?? [] as t (t)}
@@ -80,7 +79,7 @@
             onCheckedChange={(on) => toggle(t, on)}
           >
             <Menu.ItemText>{t}</Menu.ItemText>
-            <Menu.ItemIndicator><Check class="size-4" /></Menu.ItemIndicator>
+            <Menu.ItemIndicator><icons.selected class="size-4" /></Menu.ItemIndicator>
           </Menu.OptionItem>
         {/each}
       </Menu.Content>

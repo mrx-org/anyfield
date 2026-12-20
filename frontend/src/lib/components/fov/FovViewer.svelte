@@ -15,9 +15,7 @@
   // (SequenceGeometry). Bound to a Selection, so it works on a session, locally in an
   // MCP App, and on the website.
   import { m } from "../../../paraglide/messages.js";
-  import Check from "@lucide/svelte/icons/check";
-  import Layers from "@lucide/svelte/icons/layers";
-  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { icons } from "../../icons";
   import { Menu, Portal } from "@skeletonlabs/skeleton-svelte";
   import { onDestroy } from "svelte";
   import { boxOf, grown, transformBox, transformOf, withBox } from "../../geometry/fov";
@@ -141,9 +139,9 @@
         <Menu closeOnSelect={false}>
           <Menu.Trigger class="btn-icon btn-icon-sm hover:preset-tonal shrink-0" aria-label={m.fov_layers()} title={m.fov_layers()}>
             {#if geometry.loading || geometry.estimating}
-              <LoaderCircle class="size-4 animate-spin" aria-hidden="true" />
+              <icons.loading class="size-4 animate-spin" aria-hidden="true" />
             {:else}
-              <Layers class="size-4" aria-hidden="true" />
+              <icons.boxes_shown class="size-4" aria-hidden="true" />
             {/if}
           </Menu.Trigger>
           <Portal>
@@ -160,9 +158,9 @@
                     <span class="inline-block size-3 shrink-0 rounded-sm" style={swatch(l.rgba)} aria-hidden="true"></span>
                     <Menu.ItemText class="flex-1">{l.label()}</Menu.ItemText>
                     {#if l.key === "fov_encoded" && geometry.estimating}
-                      <LoaderCircle class="size-3 animate-spin" aria-hidden="true" />
+                      <icons.loading class="size-3 animate-spin" aria-hidden="true" />
                     {/if}
-                    <Menu.ItemIndicator><Check class="size-3" aria-hidden="true" /></Menu.ItemIndicator>
+                    <Menu.ItemIndicator><icons.selected class="size-3" aria-hidden="true" /></Menu.ItemIndicator>
                   </Menu.OptionItem>
                 {/each}
               </Menu.Content>

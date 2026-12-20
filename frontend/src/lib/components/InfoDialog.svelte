@@ -5,7 +5,7 @@
   // English (legal text, as in v3); only the button and the title are translated.
   // An image in info.md names a logo without its variant (`logos/fau.svg`): shown is
   // lib/info/logos/fau-light.svg or fau-dark.svg, whichever suits the colour scheme.
-  import X from "@lucide/svelte/icons/x";
+  import { icons } from "../icons";
   import { Dialog, Portal } from "@skeletonlabs/skeleton-svelte";
   import { m } from "../../paraglide/messages.js";
   import { theme } from "../theme.svelte";
@@ -33,7 +33,7 @@
         <header class="flex items-center">
           <Dialog.Title class="text-sm font-semibold">{m.info_title()}</Dialog.Title>
           <Dialog.CloseTrigger class="btn-icon btn-icon-sm hover:preset-tonal ml-auto" aria-label={m.common_close()}>
-            <X class="size-4" aria-hidden="true" />
+            <icons.close class="size-4" aria-hidden="true" />
           </Dialog.CloseTrigger>
         </header>
         {#if open}

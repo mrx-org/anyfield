@@ -2,8 +2,7 @@
   // A sequence or protocol of the sequence browser in a modal dialog: its docstring
   // as Markdown (from get_sequence_params; a spinner until it is there, the listing's
   // summary if it fails).
-  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
-  import X from "@lucide/svelte/icons/x";
+  import { icons } from "../../icons";
   import Markdown from "../Markdown.svelte";
   import { Dialog, Portal } from "@skeletonlabs/skeleton-svelte";
   import { m } from "../../../paraglide/messages.js";
@@ -66,13 +65,13 @@
                 {m.seq_info()} · <span class="font-mono">{node.func === NOTEBOOK_FUNC ? m.seq_notebook() : (node.func ?? node.name)}</span>
               </Dialog.Title>
               <Dialog.CloseTrigger class="btn-icon btn-icon-sm hover:preset-tonal ml-auto" aria-label={m.common_close()}>
-                <X class="size-4" aria-hidden="true" />
+                <icons.close class="size-4" aria-hidden="true" />
               </Dialog.CloseTrigger>
             </header>
             <Dialog.Description class="truncate text-xs text-muted" title={pinned?.path}>{node.file?.name}</Dialog.Description>
             {#if doc === null && !error}
               <p class="flex items-center gap-2 text-xs text-muted">
-                <LoaderCircle class="size-4 animate-spin" aria-hidden="true" />{m.seq_loading_params()}
+                <icons.loading class="size-4 animate-spin" aria-hidden="true" />{m.seq_loading_params()}
               </p>
             {:else if (doc || listed)?.trim()}
               <div class="max-h-[60vh] overflow-auto"><Markdown source={(doc || listed)!} openLink={client.openLink} /></div>
