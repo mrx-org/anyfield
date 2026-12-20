@@ -8,7 +8,7 @@
   // session or local (MCP App without session, opened for one sequence). Where the
   // sequence measures and acts (FoV, FoE) shows in the visual FOV planner.
   import { m } from "../../../paraglide/messages.js";
-  import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
+  import { icons } from "../../icons";
   import { paramInput, sameValue } from "../../params";
   import { untrack } from "svelte";
   import { formatDefault, isCasSequence, sequenceLabel, sequenceSource, sourcePath } from "../../sequence";
@@ -118,7 +118,7 @@
                           title={m.protocol_reset_to({ value: formatDefault(p.default) })}
                           onclick={() => set(p, undefined)}
                         >
-                          <RotateCcw class="size-3.5" aria-hidden="true" />
+                          <icons.reset_default class="size-3.5" aria-hidden="true" />
                         </button>
                       {/if}
                     </div>

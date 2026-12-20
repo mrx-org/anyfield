@@ -7,11 +7,7 @@
   // shell (`sel.navigate`); without it those controls are hidden too. The state moved
   // to is outlined at once, until the history is loaded again and marks it as current.
   // What a button did not do is a toast; only loading the history fails inline.
-  import Redo2 from "@lucide/svelte/icons/redo-2";
-  import GitBranch from "@lucide/svelte/icons/git-branch";
-  import Pencil from "@lucide/svelte/icons/pencil";
-  import Trash from "@lucide/svelte/icons/trash";
-  import Undo2 from "@lucide/svelte/icons/undo-2";
+  import { icons } from "../../icons";
   import { onDestroy } from "svelte";
   import { m } from "../../../paraglide/messages.js";
   import { askConfirm, askText } from "../../dialog.svelte";
@@ -143,10 +139,10 @@
 <div class="flex h-full min-h-0 flex-col gap-2 p-2 text-sm text-text">
   <div class="flex flex-wrap items-center gap-1">
     <button type="button" class="btn-icon btn-icon-sm hover:preset-tonal" aria-label={m.history_undo()} title={m.history_undo()} disabled={!canUndo || busy} onclick={undo}>
-      <Undo2 class="size-4" aria-hidden="true" />
+      <icons.undo class="size-4" aria-hidden="true" />
     </button>
     <button type="button" class="btn-icon btn-icon-sm hover:preset-tonal" aria-label={m.history_redo()} title={m.history_redo()} disabled={!canRedo || busy} onclick={redo}>
-      <Redo2 class="size-4" aria-hidden="true" />
+      <icons.redo class="size-4" aria-hidden="true" />
     </button>
     {#if switching && history}
       <span class="ml-2 size-3 shrink-0 rounded-full" style="background: {me?.color ?? 'transparent'}" aria-hidden="true"></span>
@@ -159,13 +155,13 @@
         {#each history.sessions as s (s.key)}<option value={s.key}>{s.name}</option>{/each}
       </select>
       <button type="button" class="btn-icon btn-icon-sm hover:preset-tonal" aria-label={m.history_branch()} title={m.history_branch()} disabled={busy} onclick={branch}>
-        <GitBranch class="size-4" aria-hidden="true" />
+        <icons.branch class="size-4" aria-hidden="true" />
       </button>
       <button type="button" class="btn-icon btn-icon-sm hover:preset-tonal" aria-label={m.history_rename()} title={m.history_rename()} disabled={busy} onclick={rename}>
-        <Pencil class="size-4" aria-hidden="true" />
+        <icons.rename class="size-4" aria-hidden="true" />
       </button>
       <button type="button" class="btn-icon btn-icon-sm hover:preset-tonal-error" aria-label={m.history_delete()} title={m.history_delete()} disabled={busy} onclick={remove}>
-        <Trash class="size-4" aria-hidden="true" />
+        <icons.delete class="size-4" aria-hidden="true" />
       </button>
     {:else if me}
       <span class="ml-2 size-3 shrink-0 rounded-full" style="background: {me.color}" aria-hidden="true"></span>

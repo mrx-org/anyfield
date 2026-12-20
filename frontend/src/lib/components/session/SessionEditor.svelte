@@ -7,9 +7,7 @@
   // "Auto-reload" always shows the current state, read only: then neither applies.
   // Bound to a Selection like every tool; the session (polled) or a local selection.
   import { m } from "../../../paraglide/messages.js";
-  import RefreshCw from "@lucide/svelte/icons/refresh-cw";
-  import Save from "@lucide/svelte/icons/save";
-  import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
+  import { icons } from "../../icons";
   import { askConfirm } from "../../dialog.svelte";
   import { diffPatch } from "../../state/patch";
   import type { Selection } from "../../state/selection";
@@ -124,14 +122,14 @@
         title={outdated ? m.session_changed_since() : m.session_discard()}
       >
         {#if outdated && !auto}
-          <TriangleAlert class="size-4 text-warning-500" aria-label={m.session_changed()} />
+          <icons.status_warning class="size-4 text-warning-500" aria-label={m.session_changed()} />
         {:else}
-          <RefreshCw class="size-4" aria-hidden="true" />
+          <icons.refresh class="size-4" aria-hidden="true" />
         {/if}
         {m.session_reload()}
       </button>
       <button type="button" class="btn btn-sm preset-filled-primary-500" onclick={update} disabled={busy || auto || !dirty}>
-        <Save class="size-4" aria-hidden="true" />
+        <icons.save class="size-4" aria-hidden="true" />
         {m.session_update()}
       </button>
     </div>

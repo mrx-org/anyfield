@@ -16,8 +16,7 @@
   import { onDestroy, type Component } from "svelte";
   import { AnyfieldClient } from "../lib/client/anyfield";
   import { McpAppTransport } from "../lib/client/mcp-app";
-  import Maximize2 from "@lucide/svelte/icons/maximize-2";
-  import Minimize2 from "@lucide/svelte/icons/minimize-2";
+  import { icons } from "../lib/icons";
   import Dialogs from "../lib/components/Dialogs.svelte";
   import Paused from "../lib/components/Paused.svelte";
   import ServerStatus from "../lib/components/ServerStatus.svelte";
@@ -207,7 +206,7 @@
         title={fullscreen.active ? m.app_exit_fullscreen() : m.app_fullscreen()}
         onclick={toggleFullscreen}
       >
-        {#if fullscreen.active}<Minimize2 class="size-4" aria-hidden="true" />{:else}<Maximize2 class="size-4" aria-hidden="true" />{/if}
+        {#if fullscreen.active}<icons.fullscreen_exit class="size-4" aria-hidden="true" />{:else}<icons.fullscreen class="size-4" aria-hidden="true" />{/if}
       </button>
     {/if}
   </div>

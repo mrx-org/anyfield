@@ -4,8 +4,7 @@
   // the edited text to the user's files in the CAS and chooses that copy as the
   // sequence, with the function chosen before if it is still in the file. The
   // source itself stays as it is.
-  import Save from "@lucide/svelte/icons/save";
-  import X from "@lucide/svelte/icons/x";
+  import { icons } from "../../icons";
   import { Dialog, Portal } from "@skeletonlabs/skeleton-svelte";
   import { m } from "../../../paraglide/messages.js";
   import { askConfirm, fitPage } from "../../dialog.svelte";
@@ -101,7 +100,7 @@
                 {m.seq_code()} · <span class="font-mono">{file.name}</span>
               </Dialog.Title>
               <button type="button" class="btn-icon btn-icon-sm hover:preset-tonal ml-auto" aria-label={m.common_close()} onclick={close}>
-                <X class="size-4" aria-hidden="true" />
+                <icons.close class="size-4" aria-hidden="true" />
               </button>
             </header>
             <Dialog.Description class="text-xs text-muted">{m.seq_code_hint()}</Dialog.Description>
@@ -126,7 +125,7 @@
                 title={m.seq_code_save_title()}
                 onclick={save}
               >
-                <Save class="size-4" aria-hidden="true" />
+                <icons.save class="size-4" aria-hidden="true" />
                 {saving ? m.seq_code_saving() : m.seq_code_save()}
               </button>
             </div>

@@ -2,8 +2,7 @@
   // Standalone web app: `/` is the projects tool once you are logged in, otherwise
   // a login button and the info (legal notice), which need no login. `/s/{key}` opens
   // a session: without a login the page goes to log in first and comes back.
-  import Info from "@lucide/svelte/icons/info";
-  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { icons } from "../lib/icons";
   import { onMount } from "svelte";
   import { AnyfieldClient } from "../lib/client/anyfield";
   import { LoginRedirect, McpHttpTransport } from "../lib/client/mcp-http";
@@ -176,7 +175,7 @@
       {#if error}
         <p class="text-center text-sm text-red-400">{error}</p>
       {:else}
-        <LoaderCircle class="size-6 animate-spin text-muted" aria-hidden="true" />
+        <icons.loading class="size-6 animate-spin text-muted" aria-hidden="true" />
         <p class="text-sm text-muted">{m.app_logging_in()}</p>
       {/if}
     </main>
@@ -194,7 +193,7 @@
               disabled={phase === "checking"}
               aria-busy={phase === "checking"}
             >
-              {#if phase === "checking"}<LoaderCircle class="size-4 animate-spin" aria-hidden="true" />{/if}
+              {#if phase === "checking"}<icons.loading class="size-4 animate-spin" aria-hidden="true" />{/if}
               {phase === "checking" ? m.app_logging_in() : m.app_login()}
             </button>
             <button
@@ -205,7 +204,7 @@
               aria-label={m.info_title()}
               title={m.info_title()}
             >
-              <Info class="size-4" aria-hidden="true" />
+              <icons.about class="size-4" aria-hidden="true" />
             </button>
           </div>
           <InfoDialog bind:open={showInfo} />

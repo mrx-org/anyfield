@@ -4,20 +4,7 @@
 // backend's list is `layout.TOOLS`. The MCP Apps each import their own component
 // instead: importing this would put every tool (and NiiVue) into every app.
 import type { Component } from "svelte";
-import Atom from "@lucide/svelte/icons/atom";
-import AudioWaveform from "@lucide/svelte/icons/audio-waveform";
-import Braces from "@lucide/svelte/icons/braces";
-import Brain from "@lucide/svelte/icons/brain";
-import FolderOpen from "@lucide/svelte/icons/folder-open";
-import Move3d from "@lucide/svelte/icons/move-3d";
-import ScanEye from "@lucide/svelte/icons/scan-eye";
-import SlidersHorizontal from "@lucide/svelte/icons/sliders-horizontal";
-import GitGraph from "@lucide/svelte/icons/git-graph";
-import ListChecks from "@lucide/svelte/icons/list-checks";
-import Sparkles from "@lucide/svelte/icons/sparkles";
-import MessageSquareHeart from "@lucide/svelte/icons/message-square-heart";
-import ScrollText from "@lucide/svelte/icons/scroll-text";
-import Settings from "@lucide/svelte/icons/settings";
+import { icons } from "./icons";
 import ChatPanel from "./components/chat/ChatPanel.svelte";
 import FeedbackForm from "./components/feedback/FeedbackForm.svelte";
 import FileExplorer from "./components/files/FileExplorer.svelte";
@@ -53,18 +40,18 @@ const tool = (label: () => string, icon: unknown, component: unknown, needsSessi
 });
 
 export const TOOLS: Record<string, ToolDef> = {
-  phantom_browser: tool(m.tool_phantom_browser, Brain, PhantomBrowser),
-  nifti_viewer: tool(m.tool_nifti_viewer, ScanEye, NiftiViewer),
-  fov_viewer: tool(m.tool_fov_viewer, Move3d, FovViewer),
-  fov_planner: tool(m.tool_fov_planner, SlidersHorizontal, FovPlanner),
-  sequence_browser: tool(m.tool_sequence_browser, AudioWaveform, SequenceBrowser),
-  protocol: tool(m.tool_protocol, ListChecks, Protocol),
-  scanner: tool(m.tool_scanner, Atom, Scanner),
-  scanner_config: tool(m.tool_scanner_config, Settings, ScannerConfig),
-  file_explorer: tool(m.tool_file_explorer, FolderOpen, FileExplorer),
-  history: tool(m.tool_history, GitGraph, History, true),
-  state: tool(m.tool_state, Braces, SessionEditor, true),
-  log_viewer: tool(m.tool_log_viewer, ScrollText, LogViewer, true),
-  chat: tool(m.tool_chat, Sparkles, ChatPanel, true),
-  feedback: tool(m.tool_feedback, MessageSquareHeart, FeedbackForm),
+  phantom_browser: tool(m.tool_phantom_browser, icons.tool_phantom_browser, PhantomBrowser),
+  nifti_viewer: tool(m.tool_nifti_viewer, icons.tool_nifti_viewer, NiftiViewer),
+  fov_viewer: tool(m.tool_fov_viewer, icons.tool_fov_viewer, FovViewer),
+  fov_planner: tool(m.tool_fov_planner, icons.tool_fov_planner, FovPlanner),
+  sequence_browser: tool(m.tool_sequence_browser, icons.tool_sequence_browser, SequenceBrowser),
+  protocol: tool(m.tool_protocol, icons.tool_protocol, Protocol),
+  scanner: tool(m.tool_scanner, icons.tool_scanner, Scanner),
+  scanner_config: tool(m.tool_scanner_config, icons.tool_scanner_config, ScannerConfig),
+  file_explorer: tool(m.tool_file_explorer, icons.tool_file_explorer, FileExplorer),
+  history: tool(m.tool_history, icons.tool_history, History, true),
+  state: tool(m.tool_state, icons.tool_state, SessionEditor, true),
+  log_viewer: tool(m.tool_log_viewer, icons.tool_log_viewer, LogViewer, true),
+  chat: tool(m.tool_chat, icons.tool_chat, ChatPanel, true),
+  feedback: tool(m.tool_feedback, icons.tool_feedback, FeedbackForm),
 };

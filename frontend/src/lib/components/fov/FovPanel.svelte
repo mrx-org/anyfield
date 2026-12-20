@@ -8,7 +8,7 @@
   // moves to the reconstruction settings (an info icon says so). Emits changes; the
   // Selection applies them.
   import { m } from "../../../paraglide/messages.js";
-  import Info from "@lucide/svelte/icons/info";
+  import { icons } from "../../icons";
   import { SegmentedControl, Slider } from "@skeletonlabs/skeleton-svelte";
   import { formatNumber } from "../../i18n.svelte";
   import { boxOf, MAX_SCALE, MIN_SCALE, scaleOf, withMode } from "../../geometry/fov";
@@ -152,7 +152,7 @@
     <legend class="{legend} flex items-center gap-1">
       {m.fov_reco_matrix()}
       <Tip>
-        <Info class="size-3.5" aria-label={m.fov_reco_matrix_info()} />
+        <icons.status_info class="size-3.5" aria-label={m.fov_reco_matrix_info()} />
         {#snippet content()}<p class="max-w-64 text-xs normal-case tracking-normal">{m.fov_reco_matrix_info()}</p>{/snippet}
       </Tip>
     </legend>

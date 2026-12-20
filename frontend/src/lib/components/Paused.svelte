@@ -5,7 +5,7 @@
   // Mounted once per page or app; shown only where something polls (a session).
   // Built like a dialog's backdrop: in <body>, the blurred layer empty, the panel in
   // a layer of its own.
-  import Moon from "@lucide/svelte/icons/moon";
+  import { icons } from "../icons";
   import { Portal } from "@skeletonlabs/skeleton-svelte";
   import { m } from "../../paraglide/messages.js";
   import { activity } from "../state/activity.svelte";
@@ -19,7 +19,7 @@
     ></div>
     <div class="fixed inset-0 z-[calc(var(--z-popup)+1)] flex items-center justify-center" role="status" title={m.paused_hint()}>
       <span class="card flex items-center gap-2 border border-border bg-bg px-3 py-1.5 text-sm shadow-overlay">
-        <Moon class="size-4 text-muted" aria-hidden="true" />
+        <icons.paused class="size-4 text-muted" aria-hidden="true" />
         {m.paused_label()}
       </span>
     </div>

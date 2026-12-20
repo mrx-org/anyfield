@@ -6,18 +6,7 @@
   // the secondary colour). Live: polls with the cursor of the last answer. Routine
   // calls the UI repeats (`ROUTINE_TOOLS`) are hidden unless asked for. A click on an
   // entry shows its details. Only with a session.
-  import Bot from "@lucide/svelte/icons/bot";
-  import ChevronDown from "@lucide/svelte/icons/chevron-down";
-  import ChevronRight from "@lucide/svelte/icons/chevron-right";
-  import Cloud from "@lucide/svelte/icons/cloud";
-  import CircleAlert from "@lucide/svelte/icons/circle-alert";
-  import Copy from "@lucide/svelte/icons/copy";
-  import Info from "@lucide/svelte/icons/info";
-  import MousePointerClick from "@lucide/svelte/icons/mouse-pointer-click";
-  import Pause from "@lucide/svelte/icons/pause";
-  import Play from "@lucide/svelte/icons/play";
-  import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
-  import Zap from "@lucide/svelte/icons/zap";
+  import { icons } from "../../icons";
   import { onDestroy } from "svelte";
   import { m } from "../../../paraglide/messages.js";
   import { actorName } from "../../history";
@@ -143,7 +132,7 @@
       title={live ? m.log_pause() : m.log_resume()}
       onclick={() => (live = !live)}
     >
-      {#if live}<Pause class="size-4" aria-hidden="true" />{:else}<Play class="size-4" aria-hidden="true" />{/if}
+      {#if live}<icons.live_pause class="size-4" aria-hidden="true" />{:else}<icons.live_resume class="size-4" aria-hidden="true" />{/if}
       {m.log_live()}
     </button>
     <label class="flex items-center gap-1">
@@ -183,29 +172,29 @@
             aria-expanded={expanded}
             onclick={() => (open = expanded ? null : e.id)}
           >
-            {#if expanded}<ChevronDown class="size-3 shrink-0" aria-hidden="true" />{:else}<ChevronRight class="size-3 shrink-0" aria-hidden="true" />{/if}
+            {#if expanded}<icons.disclosure_open class="size-3 shrink-0" aria-hidden="true" />{:else}<icons.disclosure class="size-3 shrink-0" aria-hidden="true" />{/if}
             <span class="shrink-0 text-muted">{time(e.time)}</span>
             {#if e.kind === "event"}
-              {#if e.event === "error"}<CircleAlert class="size-3.5 shrink-0" aria-label={m.log_event_error()} />
-              {:else if e.event === "warning"}<TriangleAlert class="size-3.5 shrink-0 text-warning-500" aria-label={m.log_event_warning()} />
-              {:else if e.event === "action"}<Zap class="size-3.5 shrink-0 text-muted" aria-label={m.log_event_action()} />
-              {:else}<Info class="size-3.5 shrink-0 text-muted" aria-label={m.log_event_info()} />{/if}
+              {#if e.event === "error"}<icons.status_error class="size-3.5 shrink-0" aria-label={m.log_event_error()} />
+              {:else if e.event === "warning"}<icons.status_warning class="size-3.5 shrink-0 text-warning-500" aria-label={m.log_event_warning()} />
+              {:else if e.event === "action"}<icons.log_action class="size-3.5 shrink-0 text-muted" aria-label={m.log_event_action()} />
+              {:else}<icons.status_info class="size-3.5 shrink-0 text-muted" aria-label={m.log_event_info()} />{/if}
             {:else if byAi(e)}
-              <Bot class="size-3.5 shrink-0 text-primary-500" aria-label={m.log_by_ai()} />
+              <icons.log_by_ai class="size-3.5 shrink-0 text-primary-500" aria-label={m.log_by_ai()} />
             {:else}
-              <MousePointerClick class="size-3.5 shrink-0 text-muted" aria-label={m.log_by_ui()} />
+              <icons.log_by_ui class="size-3.5 shrink-0 text-muted" aria-label={m.log_by_ui()} />
             {/if}
             {#if allSessions}
               <span class="size-2.5 shrink-0 rounded-full" style="background: {session?.color ?? 'transparent'}" title={session?.name ?? e.session}></span>
             {/if}
             <span class="min-w-0 shrink truncate font-semibold {viaGateway && !failed ? 'text-secondary-600-400' : ''}" title={title(e)}>{title(e)}</span>
             {#if viaGateway}
-              <Cloud
+              <icons.log_gateway
                 class="size-3.5 shrink-0 {failed ? '' : 'text-secondary-600-400'}"
                 aria-label={m.log_via_gateway({ count: formatNumber(viaGateway) })}
               />
             {/if}
-            {#if e.kind === "call" && e.error}<CircleAlert class="size-3.5 shrink-0 text-error-500" aria-label={m.log_error()} />{/if}
+            {#if e.kind === "call" && e.error}<icons.status_error class="size-3.5 shrink-0 text-error-500" aria-label={m.log_error()} />{/if}
             {#if (e.count ?? 1) > 1}<span class="badge preset-tonal shrink-0 px-1 py-0 text-[10px]">{m.log_count({ count: formatNumber(e.count ?? 1) })}</span>{/if}
             <span class="min-w-0 flex-1 truncate text-muted" title={(e.change ?? []).join(", ")}>{(e.change ?? []).join(", ")}</span>
             <span class="shrink-0 truncate text-muted" style="max-width: 9rem" title={e.actor}>{e.app ?? actorName(e.actor)}</span>
@@ -221,7 +210,7 @@
                 {#if e.rev !== undefined}<span>rev {e.rev}</span>{/if}
                 <span class="flex-1"></span>
                 <button type="button" class="btn-icon btn-icon-sm hover:preset-tonal" title={m.log_copy()} aria-label={m.log_copy()} onclick={() => copy(e)}>
-                  <Copy class="size-3.5" aria-hidden="true" />
+                  <icons.copy class="size-3.5" aria-hidden="true" />
                 </button>
               </div>
               {#if e.error}

@@ -783,8 +783,16 @@ MCP-App-iframe ohne `allow-modals` nicht, ein `<form>` sendet es ohne `allow-for
 In MCP Apps wird die Seite bei offenem Dialog höher, damit der Chat Platz macht.
 
 UI-Bausteine kommen aus Skeleton (`@skeletonlabs/skeleton-svelte`), Icons **immer** aus
-Lucide (`@lucide/svelte`, je Icon importiert: `import ChevronRight from
-"@lucide/svelte/icons/chevron-right"`). Keine Unicode-Zeichen oder eigenen SVGs als Icons.
+Lucide (`@lucide/svelte`), und zwar nach Zweck: `frontend/icons.json` ordnet jedem Zweck
+(Schlüssel in snake_case, z. B. `close`, `delete`, `tool_chat`, `status_error`) ein
+Lucide-Icon zu, daraus macht `pnpm icons` (läuft vor `dev`, `check`, `test`, `build`)
+`src/lib/icons.ts` (nicht eingecheckt). Im Code `import { icons } from "…/lib/icons"` und
+`<icons.close class="size-4" aria-hidden="true" />`, zum Weiterreichen der Typ `Icon`. Ein
+Icon tauscht man nur in `icons.json`; ein neuer Zweck bekommt dort einen eigenen Schlüssel,
+auch wenn er dasselbe Icon wie ein anderer nutzt. `pnpm icons` bricht bei unbekannten
+Namen ab (aktuelle Lucide-Namen, keine Aliase wie `trash-2`), ein Test prüft, dass jeder
+Schlüssel benutzt wird und nur `icons.ts` Lucide importiert. Keine Unicode-Zeichen oder
+eigenen SVGs als Icons.
 
 Markdown zeigt `Markdown.svelte` (markdown-it, `lib/markdown.ts`) in Tailwinds
 Typografie (`prose`), deren Farben in `app.css` auf die Theme-Farben zeigen. Rohes HTML

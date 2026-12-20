@@ -58,17 +58,7 @@
   import SequenceCode from "./SequenceCode.svelte";
   import SequenceDetail from "./SequenceDetail.svelte";
   import SourcesEditor from "./SourcesEditor.svelte";
-  import AudioLines from "@lucide/svelte/icons/audio-lines";
-  import AudioWaveform from "@lucide/svelte/icons/audio-waveform";
-  import Code from "@lucide/svelte/icons/code";
-  import FileChartLine from "@lucide/svelte/icons/file-chart-line";
-  import FileCode from "@lucide/svelte/icons/file-code";
-  import FileCog from "@lucide/svelte/icons/file-cog";
-  import FileX from "@lucide/svelte/icons/file-x";
-  import Info from "@lucide/svelte/icons/info";
-  import ListChecks from "@lucide/svelte/icons/list-checks";
-  import NotebookText from "@lucide/svelte/icons/notebook-text";
-  import Package from "@lucide/svelte/icons/package";
+  import { icons } from "../../icons";
 
   let { sel }: { sel: Selection } = $props();
 
@@ -253,7 +243,7 @@
       title={m.seq_sources_title()}
       onclick={() => (sourcesOpen = true)}
     >
-      <FileCog class="size-4" aria-hidden="true" />
+      <icons.seq_sources class="size-4" aria-hidden="true" />
       {m.seq_sources()}
     </button>
   </div>
@@ -417,21 +407,21 @@
 {#snippet icon(node: SeqNode)}
   {@const cls = "size-3.5 shrink-0 text-muted"}
   {#if node.kind === "seq"}
-    <AudioWaveform class={cls} aria-hidden="true" />
+    <icons.seq_node_sequence class={cls} aria-hidden="true" />
   {:else if node.kind === "group"}
-    <AudioLines class={cls} aria-hidden="true" />
+    <icons.seq_node_group class={cls} aria-hidden="true" />
   {:else if node.kind === "prot"}
-    <ListChecks class={cls} aria-hidden="true" />
+    <icons.seq_node_protocol class={cls} aria-hidden="true" />
   {:else if node.file?.error}
-    <FileX class={cls} aria-hidden="true" />
+    <icons.seq_file_error class={cls} aria-hidden="true" />
   {:else if node.file?.type === "ipynb"}
-    <NotebookText class={cls} aria-hidden="true" />
+    <icons.seq_file_notebook class={cls} aria-hidden="true" />
   {:else if node.file?.type === "seq"}
-    <FileChartLine class={cls} aria-hidden="true" />
+    <icons.seq_file_seq class={cls} aria-hidden="true" />
   {:else if node.file?.type === "module"}
-    <Package class={cls} aria-hidden="true" />
+    <icons.seq_file_module class={cls} aria-hidden="true" />
   {:else}
-    <FileCode class={cls} aria-hidden="true" />
+    <icons.seq_file_code class={cls} aria-hidden="true" />
   {/if}
 {/snippet}
 
@@ -453,7 +443,7 @@
         }}
         onkeydown={(e) => e.stopPropagation()}
       >
-        <Code class="size-3.5" aria-hidden="true" />
+        <icons.source_code class="size-3.5" aria-hidden="true" />
       </button>
     {/if}
     {#if (node.kind === "seq" || node.kind === "prot") && pinned}
@@ -469,7 +459,7 @@
         }}
         onkeydown={(e) => e.stopPropagation()}
       >
-        <Info class="size-3.5" aria-hidden="true" />
+        <icons.details class="size-3.5" aria-hidden="true" />
       </button>
     {/if}
   </span>

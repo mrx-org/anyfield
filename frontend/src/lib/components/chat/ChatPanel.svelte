@@ -12,17 +12,7 @@
   // is read again when the page gets the focus back, and a chat another browser wrote to
   // is loaded again. The Cursor API key stays in this browser: reading a chat needs
   // none, writing in it does. "Open in Cursor" shows the agent on Cursor's site.
-  import Sparkles from "@lucide/svelte/icons/sparkles";
-  import ChevronRight from "@lucide/svelte/icons/chevron-right";
-  import ExternalLink from "@lucide/svelte/icons/external-link";
-  import KeyRound from "@lucide/svelte/icons/key-round";
-  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
-  import Plus from "@lucide/svelte/icons/plus";
-  import Send from "@lucide/svelte/icons/send";
-  import Square from "@lucide/svelte/icons/square";
-  import Trash2 from "@lucide/svelte/icons/trash-2";
-  import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
-  import Wrench from "@lucide/svelte/icons/wrench";
+  import { icons } from "../../icons";
   import { onDestroy, tick } from "svelte";
   import { m } from "../../../paraglide/messages.js";
   import {
@@ -374,10 +364,10 @@
         disabled={!!run || !agentId}
         onclick={() => open(null)}
       >
-        <Plus class="size-4" aria-hidden="true" />
+        <icons.chat_new class="size-4" aria-hidden="true" />
       </button>
       <span class="flex-1"></span>
-      {#if loading}<LoaderCircle class="size-4 animate-spin text-muted" aria-hidden="true" />{/if}
+      {#if loading}<icons.loading class="size-4 animate-spin text-muted" aria-hidden="true" />{/if}
       {#if url}
         <a
           href={url}
@@ -394,7 +384,7 @@
             }
           }}
         >
-          <ExternalLink class="size-4" aria-hidden="true" />
+          <icons.open_external class="size-4" aria-hidden="true" />
         </a>
       {/if}
       <button
@@ -405,18 +395,18 @@
         disabled={!!run || !chats.some((c) => c.agent_id === agentId)}
         onclick={remove}
       >
-        <Trash2 class="size-4" aria-hidden="true" />
+        <icons.delete class="size-4" aria-hidden="true" />
       </button>
     </div>
 
     <div bind:this={list} class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2">
       {#if !items.length && !loading}
         <div class="m-auto flex max-w-sm flex-col items-center gap-4 text-center text-muted">
-          <Sparkles class="size-8" aria-hidden="true" />
+          <icons.chat_empty class="size-8" aria-hidden="true" />
           <p>{m.chat_empty()}</p>
           {#if !hasKey}
             <button type="button" class="btn btn-sm preset-tonal" onclick={enterKey}>
-              <KeyRound class="size-4" aria-hidden="true" />
+              <icons.api_key class="size-4" aria-hidden="true" />
               {m.chat_key_enter()}
             </button>
           {/if}
@@ -431,11 +421,11 @@
         {:else if item.kind === "tool"}
           <details class="group text-xs text-muted">
             <summary class="flex cursor-pointer list-none items-center gap-1">
-              <ChevronRight class="size-3 transition-transform group-open:rotate-90" aria-hidden="true" />
+              <icons.disclosure class="size-3 transition-transform group-open:rotate-90" aria-hidden="true" />
               {#if item.done}
-                <Wrench class="size-3" aria-hidden="true" />
+                <icons.tool_call class="size-3" aria-hidden="true" />
               {:else}
-                <LoaderCircle class="size-3 animate-spin" aria-hidden="true" />
+                <icons.loading class="size-3 animate-spin" aria-hidden="true" />
               {/if}
               <span class="font-mono">{item.name}</span>
             </summary>
@@ -448,14 +438,14 @@
           </details>
         {:else}
           <p class="flex items-start gap-1 text-error-600-400">
-            <TriangleAlert class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            <icons.status_error class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
             <span class="whitespace-pre-wrap">{item.text}</span>
           </p>
         {/if}
       {/each}
       {#if run && items.at(-1)?.kind !== "assistant"}
         <p class="flex items-center gap-1 text-xs text-muted">
-          <LoaderCircle class="size-3 animate-spin" aria-hidden="true" />
+          <icons.loading class="size-3 animate-spin" aria-hidden="true" />
           {run.id ? m.chat_working() : agentId ? m.chat_sending() : m.chat_starting()}
         </p>
       {/if}
@@ -478,7 +468,7 @@
       ></textarea>
       <div class="flex items-center gap-2">
         <button type="button" class="btn-icon btn-icon-sm hover:preset-tonal" title={m.chat_key_title()} aria-label={m.chat_key_title()} onclick={enterKey}>
-          <KeyRound class="size-4" aria-hidden="true" />
+          <icons.api_key class="size-4" aria-hidden="true" />
         </button>
         <span class="flex-1"></span>
         <ModelMenu
@@ -493,7 +483,7 @@
         />
         {#if run}
           <button type="button" class="btn-icon preset-tonal-error" title={m.chat_stop()} aria-label={m.chat_stop()} onclick={stop}>
-            <Square class="size-4" aria-hidden="true" />
+            <icons.stop class="size-4" aria-hidden="true" />
           </button>
         {:else}
           <button
@@ -504,7 +494,7 @@
             disabled={!text.trim()}
             onclick={send}
           >
-            <Send class="size-4" aria-hidden="true" />
+            <icons.send class="size-4" aria-hidden="true" />
           </button>
         {/if}
       </div>

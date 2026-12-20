@@ -2,7 +2,7 @@
   // A notice while anyfield or the MRX gateway is starting (both stop when idle and
   // the next call waits for them): nothing while all is well. Mounted once per page or
   // app; on mount it asks once, which wakes the gateway early.
-  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import { icons } from "../icons";
   import { onMount } from "svelte";
   import { m } from "../../paraglide/messages.js";
   import type { AnyfieldClient } from "../client/anyfield";
@@ -23,7 +23,7 @@
 
 {#if text}
   <span class="badge preset-tonal-warning shrink-0 gap-1 text-xs {cls}" role="status" title={m.status_starting_title()}>
-    <LoaderCircle class="size-3.5 animate-spin" aria-hidden="true" />
+    <icons.loading class="size-3.5 animate-spin" aria-hidden="true" />
     {text}
   </span>
 {/if}

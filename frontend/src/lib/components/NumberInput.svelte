@@ -4,8 +4,7 @@
   // only with an integer `step`); text that is none is marked and not sent. `min` and
   // `max` bound the steps and what is typed. `onchange` gets the new number,
   // undefined for an emptied field.
-  import Minus from "@lucide/svelte/icons/minus";
-  import Plus from "@lucide/svelte/icons/plus";
+  import { icons } from "../icons";
   import { m } from "../../paraglide/messages.js";
   import { formatValue, parseValue, snap } from "../params";
 
@@ -82,7 +81,7 @@
     onlostpointercapture={stopHold}
     onclick={(e) => e.detail === 0 && stepBy(value ?? 0, dir)}
   >
-    {#if dir < 0}<Minus class="size-3.5" aria-hidden="true" />{:else}<Plus class="size-3.5" aria-hidden="true" />{/if}
+    {#if dir < 0}<icons.decrease class="size-3.5" aria-hidden="true" />{:else}<icons.increase class="size-3.5" aria-hidden="true" />{/if}
   </button>
 {/snippet}
 

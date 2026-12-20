@@ -19,14 +19,7 @@
   } from "dockview";
   import "dockview/dist/styles/dockview.css";
   import { mount, onDestroy, onMount, unmount } from "svelte";
-  import Check from "@lucide/svelte/icons/check";
-  import ChevronRight from "@lucide/svelte/icons/chevron-right";
-  import LogOut from "@lucide/svelte/icons/log-out";
-  import Maximize2 from "@lucide/svelte/icons/maximize-2";
-  import Minimize2 from "@lucide/svelte/icons/minimize-2";
-  import Plus from "@lucide/svelte/icons/plus";
-  import User from "@lucide/svelte/icons/user";
-  import X from "@lucide/svelte/icons/x";
+  import { icons } from "../../icons";
   import {
     DEFAULT_LAYOUT,
     ensureIds,
@@ -440,7 +433,7 @@
     <div class="flex min-w-0 items-center gap-2">
     <Menu onSelect={(d) => TOOLS[d.value] && add(d.value)}>
       <Menu.Trigger class={menuBtn}>
-        <Plus class="size-4" aria-hidden="true" />
+        <icons.tool_add class="size-4" aria-hidden="true" />
         {m.workspace_add_tool()}
       </Menu.Trigger>
       <Portal>
@@ -455,7 +448,7 @@
                   <Menu.TriggerItem value={`group:${entry.id}`} class="flex w-full items-center justify-start gap-2 text-left">
                     <lead.icon class="size-4 shrink-0" aria-hidden="true" />
                     <Menu.ItemText>{groupLabel[entry.id]()}</Menu.ItemText>
-                    <ChevronRight class="ml-auto size-4 opacity-60" aria-hidden="true" />
+                    <icons.submenu class="ml-auto size-4 opacity-60" aria-hidden="true" />
                   </Menu.TriggerItem>
                   <Portal>
                     <Menu.Positioner>
@@ -485,7 +478,7 @@
                 {#each projects as project (project.id)}
                   <Menu.Item value={project.id} class="flex items-center gap-2">
                     <Menu.ItemText class="min-w-0 flex-1 truncate">{project.name}</Menu.ItemText>
-                    {#if project.id === here?.id}<Check class="size-4 shrink-0" aria-hidden="true" />{/if}
+                    {#if project.id === here?.id}<icons.selected class="size-4 shrink-0" aria-hidden="true" />{/if}
                   </Menu.Item>
                 {/each}
               </Menu.Content>
@@ -504,7 +497,7 @@
                   <Menu.Item value={session.key} class="flex items-center gap-2">
                     <span class="size-2.5 shrink-0 rounded-full" style="background: {session.color}" aria-hidden="true"></span>
                     <Menu.ItemText class="min-w-0 flex-1 truncate">{session.name}</Menu.ItemText>
-                    {#if session.key === sel.sessionKey}<Check class="size-4 shrink-0" aria-hidden="true" />{/if}
+                    {#if session.key === sel.sessionKey}<icons.selected class="size-4 shrink-0" aria-hidden="true" />{/if}
                   </Menu.Item>
                 {/each}
               </Menu.Content>
@@ -524,7 +517,7 @@
           title={fullscreen.active ? m.app_exit_fullscreen() : m.app_fullscreen()}
           onclick={toggleFullscreen}
         >
-          {#if fullscreen.active}<Minimize2 class="size-4" aria-hidden="true" />{:else}<Maximize2 class="size-4" aria-hidden="true" />{/if}
+          {#if fullscreen.active}<icons.fullscreen_exit class="size-4" aria-hidden="true" />{:else}<icons.fullscreen class="size-4" aria-hidden="true" />{/if}
         </button>
       {/if}
       <NotificationBell />
@@ -534,12 +527,12 @@
         aria-haspopup="dialog"
         onclick={() => (showHome = true)}
       >
-        <User class="size-4" aria-hidden="true" />
+        <icons.account class="size-4" aria-hidden="true" />
         {m.workspace_home()}
       </button>
       {#if onlogout}
         <button type="button" class="btn-icon btn-icon-sm hover:preset-tonal" aria-label={m.app_logout()} title={m.app_logout()} onclick={onlogout}>
-          <LogOut class="size-4" aria-hidden="true" />
+          <icons.logout class="size-4" aria-hidden="true" />
         </button>
       {/if}
     </div>
@@ -554,7 +547,7 @@
           <header class="flex items-center">
             <Dialog.Title class="text-sm font-semibold">{m.workspace_home()}</Dialog.Title>
             <Dialog.CloseTrigger class="btn-icon btn-icon-sm hover:preset-tonal ml-auto" aria-label={m.common_close()}>
-              <X class="size-4" aria-hidden="true" />
+              <icons.close class="size-4" aria-hidden="true" />
             </Dialog.CloseTrigger>
           </header>
           {#if showHome}
