@@ -190,6 +190,35 @@ export interface FolderListing {
   next_cursor?: string | null;
 }
 
+/** Every file of the wiki (`list_wiki`), as the gateway's knowledge_list gives it. */
+export interface WikiListing {
+  notes: { path: string; title: string; status?: string }[];
+  files: { path: string; size?: number }[];
+}
+
+/** The wiki's links (`get_wiki_graph`): from the linking file to the linked one. */
+export interface WikiGraph {
+  nodes: { path: string; title: string; kind: "note" | "file" }[];
+  edges: { source: string; target: string }[];
+}
+
+/** A file of the wiki (`read_wiki`): a note or text file with its `content`, an image
+ * with `images` (data: URLs), anything else with neither. */
+export interface WikiFile {
+  path: string;
+  title?: string;
+  status?: string;
+  /** Without the YAML header. */
+  content?: string;
+  /** The YAML header. */
+  properties?: Record<string, unknown>;
+  links?: string[];
+  backlinks?: string[];
+  /** Each link as written in the text -> the path it leads to (null: no such note). */
+  link_map?: Record<string, string | null>;
+  images?: string[];
+}
+
 /** What `edit_user_files` does. */
 export type FileAction = "move" | "copy" | "delete" | "rename" | "make_folder";
 

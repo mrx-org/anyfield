@@ -1,9 +1,10 @@
 import { phantomArgs, phantomKey } from "../phantom";
 import { isCasSequence, sequenceArgs } from "../sequence";
 import type { FileMode } from "../files";
-import type { AppliedProtocol, CasSequenceFunctions, ChatList, EncodedFovView, FovChoice, SequenceGeometryView, ChatTranscript, MeasurementList, MeasurementResult, State, FovChange, History, Layout, LogEntry, LogEvent, PhantomChoice, PhantomCollection, PhantomMaps, PhantomTree, PhantomZip, ProjectSummary, ScanGrid, SeqSource, SequenceChoice, SequenceCode, SequenceListing, SequenceParams, SequenceSources, SequenceSourcesText, Session, SessionLog, SessionLogQuery, StatePatch, Vec3, FileAction, FolderListing } from "../types";
+import { isImage } from "../wiki-paths";
+import type { AppliedProtocol, CasSequenceFunctions, ChatList, EncodedFovView, FovChoice, SequenceGeometryView, ChatTranscript, MeasurementList, MeasurementResult, State, FovChange, History, Layout, LogEntry, LogEvent, PhantomChoice, PhantomCollection, PhantomMaps, PhantomTree, PhantomZip, ProjectSummary, ScanGrid, SeqSource, SequenceChoice, SequenceCode, SequenceListing, SequenceParams, SequenceSources, SequenceSourcesText, Session, SessionLog, SessionLogQuery, StatePatch, Vec3, FileAction, FolderListing, WikiFile, WikiGraph, WikiListing } from "../types";
 import type { UserSettings } from "../settings.svelte";
-import { DAY, Resource, type Loaded, type Policy } from "../state/resource.svelte";
+import { DAY, MINUTE, Resource, type Loaded, type Policy } from "../state/resource.svelte";
 import { ServerStatus, type StatusAnswer } from "../state/status.svelte";
 import { browserCache, type CacheStore } from "./cache";
 import type { Transport } from "./transport";
@@ -21,6 +22,8 @@ const PINNED: Policy = { maxAge: Infinity, persist: true };
 /** The user's files: they change with an upload (which reloads them). */
 /** The user's own data that changes anytime: shown at once, loaded again on every open. */
 const USER_LIVE: Policy = { maxAge: 0, persist: true };
+/** The wiki: people edit it, so what is shown at once is loaded again soon. */
+const WIKI: Policy = { maxAge: 10 * MINUTE, persist: true };
 /** Only for this page (the maps' URLs point into the gateway's CAS, which evicts). */
 const PAGE: Policy = { maxAge: Infinity, persist: false };
 
@@ -250,6 +253,18 @@ export class AnyfieldClient {
       xhr.send(file);
     });
   }
+
+  // The wiki (the gateway's knowledge base)
+  wikiFiles = () => this.resource<WikiListing>("list_wiki", {}, WIKI);
+  wikiGraph = () => this.resource<WikiGraph>("get_wiki_graph", {}, WIKI);
+  /** A note with its links, or an image (large: kept for this page only). */
+  wikiFile = (path: string) => this.resource<WikiFile>("read_wiki", { path }, isImage(path) ? PAGE : WIKI);
+  /** An image of the wiki as a data: URL. */
+  wikiImage = async (path: string): Promise<string> => {
+    const url = (await this.wikiFile(path).value()).images?.[0];
+    if (!url) throw new Error(`No image: ${path}`);
+    return url;
+  };
 
   // Phantoms (BIfTI catalog from the gateway)
   phantomCollections = () => this.resource<PhantomCollection[]>("list_phantom_collections", {}, CATALOG);

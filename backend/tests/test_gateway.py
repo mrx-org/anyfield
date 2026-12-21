@@ -109,6 +109,14 @@ def test_answer_keeps_resource_links_of_structured_results():
         answer_of("t", [SimpleNamespace(type="text", text="broken")], None, True)
 
 
+def test_answer_gives_images_only_when_asked():
+    image = SimpleNamespace(type="image", data="aGk=", mime_type="image/png")
+    structured = {"path": "a.png"}
+    assert answer_of("knowledge_read", [image], structured, False) == structured
+    r = answer_of("knowledge_read", [image], structured, False, images=True)
+    assert r == {"path": "a.png", "images": ["data:image/png;base64,aGk="]}
+
+
 class Gateway:
     """An in-memory gateway, and every MCP client anyfield opens to it."""
 

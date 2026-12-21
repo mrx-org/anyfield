@@ -153,13 +153,18 @@ class GatewayClient:
         return body["access_token"]
 
     async def call_tool(
-        self, name: str, arguments: dict[str, Any] | None = None, progress: ProgressHandler | None = None
+        self,
+        name: str,
+        arguments: dict[str, Any] | None = None,
+        progress: ProgressHandler | None = None,
+        *,
+        images: bool = False,
     ) -> Any:
         """Call a gateway tool for the caller of the current request (see
         `token`). Returns the tool's structured result (or its text parsed as
         JSON); raises `ToolError` if it failed. `progress` gets the tool's progress
-        notifications."""
-        return await self.call_tool_with(await self.current_token(), name, arguments, progress)
+        notifications; `images`: see `answer_of`."""
+        return await self.call_tool_with(await self.current_token(), name, arguments, progress, images=images)
 
     async def current_token(self) -> str:
         """The gateway token for the caller of the current request (see `token`)."""
@@ -172,6 +177,8 @@ class GatewayClient:
         name: str,
         arguments: dict[str, Any] | None = None,
         progress: ProgressHandler | None = None,
+        *,
+        images: bool = False,
     ) -> Any:
         """As `call_tool`, with a gateway token got before (e.g. in another container)."""
         connection = self._connection(token)
@@ -190,7 +197,7 @@ class GatewayClient:
             connection.last = time.monotonic()
             if connection.active == 0 and self._connections.get(token) is not connection:
                 self._close(connection)
-        return answer_of(name, result.content, result.structured_content, result.is_error)
+        return answer_of(name, result.content, result.structured_content, result.is_error, images)
 
     def _connection(self, token: str) -> _Connection:
         """The open connection for `token`, else a new one. Closes the ones
@@ -237,11 +244,13 @@ class GatewayClient:
             return await http.post(url, **kwargs)
 
 
-def answer_of(name: str, content: list[Any], structured: Any, is_error: bool) -> Any:
+def answer_of(name: str, content: list[Any], structured: Any, is_error: bool, images: bool = False) -> Any:
     """A gateway tool's answer: its structured result, else its text parsed as JSON (or
     the text). A structured result that is an object also gets the resource links of
     the content as `resource_links` ([{uri, name}]), which it may not name itself (e.g.
     bifti_get_phantom: the archive is a link, the structured result only its grid).
+    With `images` it also gets the content's images, as data: URLs under `images` (left
+    out otherwise: they are large, and most callers only need the links).
     Raises `ToolError` if the tool failed."""
     text = "\n".join(c.text for c in content if isinstance(getattr(c, "text", None), str))
     if is_error:
@@ -253,7 +262,13 @@ def answer_of(name: str, content: list[Any], structured: Any, is_error: bool) ->
             if getattr(c, "type", None) == "resource_link"
         ]
         if links and isinstance(structured, dict) and "resource_links" not in structured:
-            return {**structured, "resource_links": links}
+            structured = {**structured, "resource_links": links}
+        if images and isinstance(structured, dict):
+            shown = [
+                f"data:{c.mime_type};base64,{c.data}" for c in content if getattr(c, "type", None) == "image"
+            ]
+            if shown:
+                structured = {**structured, "images": shown}
         return structured
     try:
         return json.loads(text)

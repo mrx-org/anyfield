@@ -61,6 +61,16 @@ class NiftiViewerOptions(BaseModel):
     )
 
 
+class WikiOptions(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    path: str | None = Field(
+        default=None,
+        max_length=500,
+        description="Note to show first, e.g. 'Sequences/TSE.md' or, at a heading, "
+        "'Sequences/TSE.md#Code'; default: the file tree",
+    )
+
+
 class _NoOptions(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -77,6 +87,7 @@ TOOLS: dict[str, type[BaseModel]] = {
     "scanner": _NoOptions,
     "scanner_config": _NoOptions,
     "file_explorer": _FileExplorerOptions,
+    "wiki": WikiOptions,
     "state": _NoOptions,
     "history": _HistoryOptions,
     "log_viewer": _NoOptions,

@@ -181,6 +181,7 @@ Der Text ist Markdown und bleibt englisch (Rechtstext, wie in v3):
 | Sessions, Verlauf | `list_sessions`, `create_session` (abzweigen), `rename_session`, `delete_session`, `get_history`, `undo`, `redo`, `goto_state`, `open_history` |
 | Zustand | `get_state` (`at`: ein früherer Zustand), `patch_state` (JSON Merge Patch), `open_state` (JSON-Editor) |
 | Dateien | `list_user_files`, `edit_user_files`, `create_file_upload_url`, `open_file_explorer` |
+| Wiki | `list_wiki`, `read_wiki`, `get_wiki_graph`, `open_wiki` (für die UI, siehe unten) |
 | FOV-Planer | `set_fov`, `move_fov`, `rotate_fov`, `open_fov_planner`, `open_fov_viewer` |
 | Phantom (BIfTI) | `list_phantom_collections`, `list_phantoms`, `list_phantom_tissues`, `select_phantom`, `set_phantom_property`, `get_phantom_maps`, `get_phantom_zip`, `open_phantom_browser`, `open_nifti_viewer` |
 | Einstellungen | `get_user_settings`, `set_user_settings` (pro Nutzer, siehe unten) |
@@ -581,6 +582,23 @@ Zustand; hat sich die Session seit dem Laden geändert, zeigt er ein Warn-Icon.
 „Auto-reload“ zeigt immer den aktuellen Stand, schreibgeschützt; „Update“ und „Reload“
 sind dann aus (pro Ansicht, nicht im Zustand). Im Workspace ist er ein Panel.
 
+Das **Wiki** (`wiki`, `open_wiki`, Workspace-Panel) zeigt die Wissensbasis des Gateways
+(`knowledge_list`, `knowledge_read`, `knowledge_graph`), nur zum Lesen. Eine KI liest sie
+direkt über die Gateway-Tools (mit Suche); `list_wiki`, `read_wiki` und `get_wiki_graph`
+sind für die UI. Oben ein Segmented Control mit drei Ansichten, daneben Zurück und Vor
+durch das Gelesene:
+
+- **Dateien**: Baum mit Filter nach Titel oder Pfad.
+- **Lesen**: die Notiz, darüber eine Zeile mit Pfad, Status und Zahl der Links und
+  Backlinks. Sie ist zugeklappt; aufgeklappt zeigt sie die Eigenschaften des
+  YAML-Headers, Links und Backlinks zum Anklicken. Ohne gewählte Notiz öffnet `AGENTS.md`.
+- **Graph**: alle Notizen und ihre Links (`force-graph`), Farbe nach Top-Ordner, Bilder
+  auf Wunsch. Zeigen auf eine Notiz hebt ihre Nachbarn hervor.
+
+Ein Klick im Baum, im Graph oder auf einen Link öffnet die Datei in „Lesen“. Option `path`:
+Notiz zum Start, auch mit Überschrift (`Sequences/TSE.md#Code`). Was offen ist, steht nicht
+im Zustand; ohne Session erfährt der Chat, welche Notiz der Nutzer liest.
+
 Die **Datei-Tools** zeigen die Dateien des Nutzers im Speicher (CAS) des Gateways.
 anyfield hält keine Dateien, die Bytes gehen direkt zwischen Browser und Gateway. Ein
 Tool, der **File Explorer** (`file_explorer`, `open_file_explorer`, Workspace-Panel):
@@ -662,6 +680,7 @@ backend/   Python (uv), FastMCP, Modal
   src/anyfield/views.py      Form der Tool-Ergebnisse, die das Frontend liest (für die Typen)
   src/anyfield/schema.py     JSON-Schema der Modelle für `pnpm gen`
   src/anyfield/file_tools.py     Datei-Tools (Upload, Liste, Ordner, Download über das Gateway)
+  src/anyfield/wiki_tools.py Wiki-Tools (Wissensbasis des Gateways, mit Cache)
   src/anyfield/agent.py      KI-Chat: Proxy zu Cursors Cloud Agents (`/agent/...`)
   src/anyfield/modal_app.py  Deployment
 frontend/  Svelte 5, TypeScript, Vite, NiiVue, Skeleton (UI), Lucide (Icons)
@@ -677,6 +696,7 @@ frontend/  Svelte 5, TypeScript, Vite, NiiVue, Skeleton (UI), Lucide (Icons)
   src/lib/components/history/  History-Tool (Graph aus src/lib/history.ts)
   src/lib/components/log/    Log Viewer (Helfer in src/lib/log.ts, Ereignisse aus src/lib/events.ts)
   src/lib/components/files/    File Explorer
+  src/lib/components/wiki/     Wiki: Dateibaum, Lesen, Graph (Helfer in src/lib/wiki*.ts)
   src/lib/components/chat/     KI-Chat (Client, SSE, Verlauf in src/lib/agent.ts)
   src/lib/components/sequence/ Sequenz-Browser
   src/lib/components/scanner/  Scanner und Scanner-Konfiguration (Helfer in src/lib/measure.ts)
@@ -797,7 +817,9 @@ eigenen SVGs als Icons.
 Markdown zeigt `Markdown.svelte` (markdown-it, `lib/markdown.ts`) in Tailwinds
 Typografie (`prose`), deren Farben in `app.css` auf die Theme-Farben zeigen. Rohes HTML
 wird escaped und unsichere Links fallen weg, also taugt sie auch für fremden Text wie
-Docstrings. Links öffnet in MCP Apps der Host (`openLink`), sonst ein neuer Tab. Für
+Docstrings. Links öffnet in MCP Apps der Host (`openLink`), sonst ein neuer Tab. Die
+Notizen des Wikis bringen einen eigenen Renderer mit (`render`, `lib/wiki-markdown.ts`:
+Links zwischen Notizen, Bilder, Formeln als MathML mit Temml). Für
 längere Tooltips gibt es `Tip.svelte`, einen Skeleton-Tooltip, der seinen Inhalt erst
 beim Öffnen rendert. Man kann hineinfahren, Text markieren und scrollen: Scrollen schließt
 ihn nicht, und wer mit gedrückter Taste über den Rand hinausfährt (Markieren,

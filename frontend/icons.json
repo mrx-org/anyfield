@@ -8,6 +8,7 @@
   "tool_scanner": "play",
   "tool_scanner_config": "settings",
   "tool_file_explorer": "folder-open",
+  "tool_wiki": "library",
   "tool_history": "git-graph",
   "tool_state": "database",
   "tool_log_viewer": "scroll-text",
@@ -108,5 +109,16 @@
   "log_by_ui": "pointer",
   "log_gateway": "cloud",
   "live_pause": "pause",
-  "live_resume": "play"
+  "live_resume": "play",
+  "wiki_tree": "folder-tree",
+  "wiki_read": "book-open-text",
+  "wiki_graph": "waypoints",
+  "wiki_back": "arrow-left",
+  "wiki_forward": "arrow-right",
+  "wiki_links": "arrow-up-right",
+  "wiki_backlinks": "arrow-down-left",
+  "wiki_note": "file-text",
+  "wiki_image": "image",
+  "wiki_file": "file",
+  "wiki_graph_fit": "scan"
 }

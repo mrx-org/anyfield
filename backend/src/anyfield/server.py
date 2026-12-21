@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import Awaitable, Callable
+from functools import partial
 from pathlib import Path
 from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
@@ -35,6 +36,7 @@ from . import (
     phantom_tools,
     project_tools,
     seq_tools,
+    wiki_tools,
 )
 from . import fov as fov_ops
 from . import layout as layout_ops
@@ -114,6 +116,7 @@ def build(
     files: UserFiles | None = None,
     project_files: ProjectFiles | None = None,
     sequences: SequenceCatalog | None = None,
+    wiki: wiki_tools.Wiki | None = None,
     call_log: CallLog | None = None,
     feedback_box: feedback.FeedbackBox | None = None,
     gateway_cache: KV | None = None,
@@ -126,7 +129,7 @@ def build(
     """`gateway` serves the phantom catalog, CAS phantoms, maps and the user's
     files; tests pass `catalog`, `maps` and `files` instead. `project_files`: keeps the
     files of the projects at the gateway (default: with `gateway`; tests). `sequences`: the
-    sequence sources (tests; else from the gateway). `feedback_box`: where
+    sequence sources, `wiki`: the knowledge base (tests; else from the gateway). `feedback_box`: where
     send_feedback puts feedback (default: in memory). `gateway_cache`: where the
     last known catalog answers outlive the container (cache.py; default: memory).
     `measure_kv`: the measurements' records (default: memory); `measure_runner`:
@@ -143,6 +146,11 @@ def build(
     sequences = sequences or SequenceCatalog(
         call, store=gateway_cache, read=read_cas(gateway.url) if gateway else None
     )
+    if wiki is None:
+        # The images of the notes come as content of the answer, not as links
+        with_images = partial(gateway.call_tool, images=True) if gateway else None
+        wiki_call = calllog.traced(status.track(with_images)) if with_images else None
+        wiki = wiki_tools.Wiki(wiki_call, store=gateway_cache)
     geometry = SequenceGeometry(sequences, maps, call, read_cas_bytes(gateway.url) if gateway else read_bytes)
     # The gateway for a measurement's job: untraced (it outlives the tool call that
     # starts it), with the tool's progress notifications
@@ -329,6 +337,10 @@ def build(
         opened=lambda key: opened(key),
         app_html=html,
     )
+
+    # --- Wiki (the gateway's knowledge base) ------------------------------------
+
+    wiki_tools.register(mcp, wiki, opened=lambda key: opened(key), app_html=html)
 
     # --- Workspace arrangement (per user and session, not in the state) -----
 

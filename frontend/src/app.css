@@ -98,6 +98,17 @@
   content: none;
 }
 
+/* The wiki's notes (lib/wiki-markdown.ts): links to notes that do not exist, and room
+   for an image that is not loaded yet */
+.prose .wiki-missing {
+  color: var(--color-muted);
+  text-decoration: underline dotted;
+}
+.prose img[data-file] {
+  display: block;
+  min-height: 8rem;
+}
+
 /* Number fields without the browser's spin buttons (NumberInput has minus and plus). */
 @utility no-spin {
   appearance: textfield;

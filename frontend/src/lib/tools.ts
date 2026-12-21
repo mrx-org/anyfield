@@ -18,6 +18,7 @@ import Scanner from "./components/scanner/Scanner.svelte";
 import ScannerConfig from "./components/scanner/ScannerConfig.svelte";
 import SequenceBrowser from "./components/sequence/SequenceBrowser.svelte";
 import SessionEditor from "./components/session/SessionEditor.svelte";
+import Wiki from "./components/wiki/Wiki.svelte";
 import NiftiViewer from "./components/viewer/NiftiViewer.svelte";
 import { m } from "../paraglide/messages.js";
 import type { Selection } from "./state/selection";
@@ -49,6 +50,7 @@ export const TOOLS: Record<string, ToolDef> = {
   scanner: tool(m.tool_scanner, icons.tool_scanner, Scanner),
   scanner_config: tool(m.tool_scanner_config, icons.tool_scanner_config, ScannerConfig),
   file_explorer: tool(m.tool_file_explorer, icons.tool_file_explorer, FileExplorer),
+  wiki: tool(m.tool_wiki, icons.tool_wiki, Wiki),
   history: tool(m.tool_history, icons.tool_history, History, true),
   state: tool(m.tool_state, icons.tool_state, SessionEditor, true),
   log_viewer: tool(m.tool_log_viewer, icons.tool_log_viewer, LogViewer, true),
