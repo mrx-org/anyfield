@@ -49,18 +49,6 @@ export class McpAppTransport implements Transport {
     await this.app.updateModelContext({ content: [{ type: "text", text }] });
   }
 
-  fullscreen(): { available: boolean; active: boolean } {
-    const ctx = this.app.getHostContext();
-    return {
-      available: !!ctx?.availableDisplayModes?.includes("fullscreen"),
-      active: ctx?.displayMode === "fullscreen",
-    };
-  }
-
-  async setFullscreen(on: boolean): Promise<void> {
-    await this.app.requestDisplayMode({ mode: on ? "fullscreen" : "inline" });
-  }
-
   /** In the workspace app: there; else the AI is asked in the chat (like "In den Chat"). */
   async openTool(tool: string, options: Record<string, unknown> = {}): Promise<void> {
     if (openInWorkspace(tool, options)) return;

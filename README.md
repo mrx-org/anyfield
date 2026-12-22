@@ -244,9 +244,8 @@ arbeitet es auf der Session; ohne wählt der Nutzer lokal, jede Änderung geht a
 Kontext an das Modell (`updateModelContext`), „In den Chat“ schickt die Auswahl als
 Nachricht. Die Apps haben keinen eigenen Rahmen und bitten den Host um keinen
 (`_meta.ui.prefersBorder: false`); die Safe-Area-Ränder des Hosts (`safeAreaInsets`) werden
-zu Innenabstand. Jede App meldet `availableDisplayModes: inline, fullscreen` und zeigt
-oben rechts einen schwebenden Vollbild-Knopf (über dem Inhalt, ohne eigene Zeile), wo der Host Vollbild anbietet (der Workspace in seiner
-Leiste). `select_phantom` geht auch ohne Session (prüft nur die Wahl). Die Website
+zu Innenabstand. Jede App meldet `availableDisplayModes: inline, fullscreen`; den Knopf für
+Vollbild zeigt der Host. `select_phantom` geht auch ohne Session (prüft nur die Wahl). Die Website
 zeigt unter `/s/{key}` den Workspace der Session (siehe unten). `open_home` braucht
 ein Login und keine Session: Sprache, Farbschema, Hell/Dunkel und die Projekte des
 angemeldeten Nutzers, jede Session mit `web_url`. Dieselbe Ansicht hängt die Website
@@ -481,7 +480,7 @@ nötig) und wird mit der Session gelöscht. Zwei Leute
 mit demselben Session-Link haben jeder ihre eigene Anordnung. Die Seite schickt das Layout,
 wenn das Ziehen fertig ist, und fragt es regelmäßig neu ab; ein anderswo geändertes Layout
 baut die Panels neu auf. Schmal (Handy) zeigt der Workspace die Panels als Reiter, ohne das
-Layout zu ändern. Im Chat bietet er Vollbild an, wo der Host es kann. Die Workspace-App
+Layout zu ändern. Die Workspace-App
 enthält alle Tools und ist die größte App (etwa 1,2 MB gzip); die einzelnen Apps importieren
 nur ihr Tool.
 

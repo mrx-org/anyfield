@@ -30,8 +30,6 @@
   "refresh": "refresh-cw",
   "download": "download",
   "logout": "log-out",
-  "fullscreen": "maximize-2",
-  "fullscreen_exit": "minimize-2",
   "account": "user",
   "send": "send",
   "stop": "square",

@@ -4,9 +4,8 @@
   // the website and the AI). Without: a local selection; every change updates
   // the chat's model context, and "In den Chat" sends the choice as a message.
   // No frame of its own and `prefersBorder: false` (backend): the chat's card is the
-  // frame. The host's safe-area insets (mobile) become padding. Every app offers
-  // fullscreen (`availableDisplayModes`); a button floating top right asks for it where the host allows
-  // it (the workspace has its own in its bar).
+  // frame. The host's safe-area insets (mobile) become padding. Every app can
+  // run fullscreen (`availableDisplayModes`); the button for it is the host's.
   // The app is as tall as its content: the SDK reports that height to the host
   // (`ui/notifications/size-changed`, autoResize). Only a height or maxHeight the
   // host gives (`containerDimensions`) limits it; then the content scrolls inside.
@@ -16,7 +15,6 @@
   import { onDestroy, type Component } from "svelte";
   import { AnyfieldClient } from "../lib/client/anyfield";
   import { McpAppTransport } from "../lib/client/mcp-app";
-  import { icons } from "../lib/icons";
   import Dialogs from "../lib/components/Dialogs.svelte";
   import Paused from "../lib/components/Paused.svelte";
   import ServerStatus from "../lib/components/ServerStatus.svelte";
@@ -67,9 +65,6 @@
   let sent = $state(false);
   let container = $state<McpUiHostContext["containerDimensions"]>(undefined);
   let insets = $state<McpUiHostContext["safeAreaInsets"]>(undefined);
-  let fullscreen = $state({ available: false, active: false });
-  /** The workspace has its own fullscreen button in its bar. */
-  const fullscreenButton = $derived(fullscreen.available && toolName !== "workspace");
   /** The host's limit on our height and its safe area, as inline style ("" = as tall as the content). */
   const sizeStyle = $derived(
     [
@@ -85,15 +80,6 @@
       .filter(Boolean)
       .join("; "),
   );
-
-  async function toggleFullscreen() {
-    try {
-      await transport.setFullscreen(!fullscreen.active);
-    } catch {
-      // the host said no: the button stays as it is
-    }
-    fullscreen = transport.fullscreen();
-  }
 
   applyPrefs();
 
@@ -176,7 +162,6 @@
     if (ctx.styles?.css?.fonts && chatTheme()) applyHostFonts(ctx.styles.css.fonts);
     if (ctx.containerDimensions) container = ctx.containerDimensions;
     if (ctx.safeAreaInsets) insets = ctx.safeAreaInsets;
-    if (ctx.availableDisplayModes || ctx.displayMode) fullscreen = transport.fullscreen();
   }
   app.onhostcontextchanged = applyHost;
   app.connect().then(
@@ -196,19 +181,8 @@
 
 <div class="relative flex w-full flex-col" style={sizeStyle}>
   <!-- Floats over the tool, top right inside the safe area: no room of its own -->
-  <div class="absolute z-10 flex items-center gap-1" style="top: {(insets?.top ?? 0) + 4}px; right: {(insets?.right ?? 0) + 4}px">
+  <div class="absolute z-10" style="top: {(insets?.top ?? 0) + 4}px; right: {(insets?.right ?? 0) + 4}px">
     <ServerStatus {client} />
-    {#if fullscreenButton}
-      <button
-        type="button"
-        class="btn-icon btn-icon-sm preset-tonal opacity-60 hover:opacity-100"
-        aria-label={fullscreen.active ? m.app_exit_fullscreen() : m.app_fullscreen()}
-        title={fullscreen.active ? m.app_exit_fullscreen() : m.app_fullscreen()}
-        onclick={toggleFullscreen}
-      >
-        {#if fullscreen.active}<icons.fullscreen_exit class="size-4" aria-hidden="true" />{:else}<icons.fullscreen class="size-4" aria-hidden="true" />{/if}
-      </button>
-    {/if}
   </div>
   <div class="flex min-h-0 min-w-0 flex-1 flex-col">
     {#if sel}

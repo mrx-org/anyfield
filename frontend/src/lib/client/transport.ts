@@ -22,10 +22,6 @@ export interface Transport {
   openLink?(url: string): Promise<void>;
   /** In a chat: hand a text file to the host to download (the iframe may not). */
   downloadText?(name: string, mimeType: string, text: string): Promise<void>;
-  /** In a chat: whether the host can show the app fullscreen, and whether it does now. */
-  fullscreen?(): { available: boolean; active: boolean };
-  /** In a chat: ask the host for fullscreen (true) or back inline (false). */
-  setFullscreen?(on: boolean): Promise<void>;
   /** Show another tool (its name without `open_`, as in the layout) with its options:
    * in the page's workspace (website, workspace app) to the front if it is there,
    * else as a new tab over the current one; in a chat without one, as a request in

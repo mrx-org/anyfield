@@ -114,8 +114,6 @@
   let timer: ReturnType<typeof setTimeout> | undefined;
   const POLL_MS = 1000;
   const HIDDEN_POLL_MS = 5000;
-  // svelte-ignore state_referenced_locally
-  let fullscreen = $state(sel.client.transport.fullscreen?.() ?? { available: false, active: false });
 
   /** A panel's content: the tool's component on the workspace's Selection, with its options. */
   class ToolPanel implements IContentRenderer {
@@ -408,11 +406,6 @@
     tab = there.id;
   }
 
-  async function toggleFullscreen() {
-    await sel.client.transport.setFullscreen?.(!fullscreen.active);
-    fullscreen = sel.client.transport.fullscreen?.() ?? fullscreen;
-  }
-
   // Narrow: one tab per panel
   const narrowPanels = $derived(panelsOf(layout));
   let tab = $state<string>("");
@@ -509,17 +502,6 @@
       <div></div>
     {/if}
     <div class="flex shrink-0 items-center justify-end gap-1">
-      {#if fullscreen.available}
-        <button
-          type="button"
-          class="btn-icon btn-icon-sm hover:preset-tonal"
-          aria-label={fullscreen.active ? m.app_exit_fullscreen() : m.app_fullscreen()}
-          title={fullscreen.active ? m.app_exit_fullscreen() : m.app_fullscreen()}
-          onclick={toggleFullscreen}
-        >
-          {#if fullscreen.active}<icons.fullscreen_exit class="size-4" aria-hidden="true" />{:else}<icons.fullscreen class="size-4" aria-hidden="true" />{/if}
-        </button>
-      {/if}
       <NotificationBell />
       <button
         type="button"

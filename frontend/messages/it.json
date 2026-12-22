@@ -26,8 +26,6 @@
   "workspace_notifications": "Notifiche",
   "workspace_notifications_unread": "Notifiche, {count} non lette",
   "workspace_no_notifications": "Ancora nessuna notifica.",
-  "app_fullscreen": "Schermo intero",
-  "app_exit_fullscreen": "Esci da schermo intero",
   "workspace_empty": "Vuoto. Aggiungi uno strumento in alto.",
   "workspace_needs_session": "{tool}: solo con una sessione.",
   "workspace_unknown_tool": "Strumento sconosciuto: {tool}",
